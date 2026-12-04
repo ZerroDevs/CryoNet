@@ -213,6 +213,7 @@ namespace CryoNet.Views
             InitializeComponent();
             FlowDirection = LocalizationService.Instance.FlowDirection;
             SizeChanged += (_, _) => UpdateHeaderOverflow();
+            StatsBarCanvas.SizeChanged += (_, _) => { if (TabStats.IsChecked == true && SubPanelTrafficStats.Visibility == Visibility.Visible) RenderStatsAndHistory(); };
             LstActiveApps.ItemsSource = _activeAppsObs;
             LstBlockedApps.ItemsSource = _blockedAppsObs;
             string ver = Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "0.0.100";
@@ -2279,7 +2280,7 @@ namespace CryoNet.Views
 
             StatsBarCanvas.Children.Clear();
             double cw = StatsBarCanvas.ActualWidth > 40 ? StatsBarCanvas.ActualWidth : 680;
-            double ch = StatsBarCanvas.ActualHeight > 30 ? StatsBarCanvas.ActualHeight : 115;
+            double ch = StatsBarCanvas.ActualHeight > 30 ? StatsBarCanvas.ActualHeight : 118;
             if (report.Buckets.Count > 0)
             {
                 long maxBucket = Math.Max(1024, report.Buckets.Max(b => Math.Max(b.InternetInBytes + b.LocalInBytes, b.InternetOutBytes + b.LocalOutBytes)));
@@ -2290,7 +2291,7 @@ namespace CryoNet.Views
 
                 double plotTop = 18;
                 double plotBottom = ch - 18;
-                double plotH = Math.Max(20, plotBottom - plotTop);
+                double plotH = Math.Max(24, plotBottom - plotTop);
 
                 foreach (double frac in new[] { 0.25, 0.5, 0.75 })
                 {
@@ -2337,9 +2338,9 @@ namespace CryoNet.Views
 
                     if (i % labelStep == 0)
                     {
-                        var xLbl = new TextBlock { Text = tLbl, Foreground = mutedBrush, FontSize = 9, FontFamily = new FontFamily("Consolas") };
-                        Canvas.SetLeft(xLbl, Math.Max(0, gx + pairW / 2.0 - 14));
-                        Canvas.SetTop(xLbl, plotBottom + 3);
+                        var xLbl = new TextBlock { Text = tLbl, Foreground = mutedBrush, FontSize = 9.5, FontFamily = new FontFamily("Consolas") };
+                        Canvas.SetLeft(xLbl, Math.Max(0, gx + pairW / 2.0 - 15));
+                        Canvas.SetTop(xLbl, plotBottom + 2);
                         StatsBarCanvas.Children.Add(xLbl);
                     }
                 }
