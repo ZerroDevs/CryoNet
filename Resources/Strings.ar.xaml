@@ -156,4 +156,27 @@
     <sys:String x:Key="Info_HashGuard">حماية بصمة الملف (كشف التلاعب)</sys:String>
     <sys:String x:Key="Lan_WakeBtn">تشغيل (WoL)</sys:String>
     <sys:String x:Key="Lan_RenameBtn">تسمية</sys:String>
+    <sys:String x:Key="Set_SmartLagShield">درع التباطؤ الذكي (تقييد برامج الخلفية تلقائياً عند ارتفاع البنق)</sys:String>
+    <sys:String x:Key="Set_FirstSeenGuard">حماية البرامج الجديدة (تنبيه عند اتصال أي تطبيق جديد لأول مرة)</sys:String>
+    <sys:String x:Key="Dns_AutoBest">اختيار أسرع DNS تلقائياً</sys:String>
+    <sys:String x:Key="Dns_DohActive">تشفير DoH: مفعّل</sys:String>
+    <sys:String x:Key="Dns_DohPlain">تشفير DoH: UDP عادي</sys:String>
+    <sys:String x:Key="Set_ExportProfile">تصدير الإعدادات (.json)</sys:String>
+    <sys:String x:Key="Set_ImportProfile">استيراد الإعدادات (.json)</sys:String>
+    <sys:String x:Key="Set_PanicRecovery">استعادة الطوارئ الآمنة</sys:String>
+    <sys:String x:Key="WinDivert_Downloading">جارٍ تنزيل والتحقق من تعريف WinDivert 2.2...</sys:String>
+    <sys:String x:Key="WinDivert_Ready">التعريف جاهز ✓</sys:String>
+    <sys:String x:Key="WinDivert_Retry">إعادة التثبيت</sys:String>
+    <sys:String x:Key="WinDivert_Install">تثبيت التعريف</sys:String>
+    <sys:String x:Key="Rules_SubFilters">الفلاتر والقوالب</sys:String>
+    <sys:String x:Key="Rules_SubSchedules">الجداول والمنافذ والقوائم</sys:String>
+    <sys:String x:Key="Rules_SubSecurity">الأمان وملف Hosts</sys:String>
+    <sys:String x:Key="Mon_TopHogsTitle">أعلى 3 تطبيقات استهلاكاً الآن</sys:String>
+    <sys:String x:Key="Sec_RadarTitle">رادار الأمان (المنافذ الخطرة، التلاعب، والبرامج الجديدة)</sys:String>
+    <sys:String x:Key="Sec_UpnpTitle">فاحص منافذ الراوتر (UPnP / NAT والمنافذ المفتوحة)</sys:String>
+    <sys:String x:Key="Sec_AuditUpnpBtn">فحص UPnP بالراوتر</sys:String>
+    <sys:String x:Key="Sec_ClearRadar">مسح السجل</sys:String>
+    <sys:String x:Key="Tb_Focus30">تركيز 30د</sys:String>
+    <sys:String x:Key="Flyout_OpenApp">فتح التطبيق</sys:String>
+    <sys:String x:Key="Flyout_TopApps">أكثر التطبيقات استهلاكاً</sys:String>
 </ResourceDictionary>

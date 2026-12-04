@@ -23,6 +23,7 @@ namespace CryoNet
         private MainWindow? _mainWindow;
         private NetOverlayWindow? _overlay;
         private MiniDockWindow? _miniDock;
+        private TrayFlyoutWindow? _flyout;
         private DispatcherTimer? _sampleTimer;
         private Mutex? _singleInstance;
         private bool _exiting;
@@ -46,6 +47,9 @@ namespace CryoNet
         private bool _prevVpnUp;
         private bool _vpnKillEngaged;
 
+        public SecurityRadarService SecurityRadar { get; } = new();
+        public FocusModeService FocusMode { get; } = new();
+        public SmartLagShieldService SmartLagShield { get; } = new();
         public GameSessionScorecardService GameScorecards { get; } = new();
         public WinDivertShaperService WinDivert { get; } = new();
         public TrafficHistoryAndStatsService StatsService { get; } = new();
@@ -117,6 +121,7 @@ namespace CryoNet
 
             _tray = new TrayIconService();
             _tray.OpenRequested += () => Dispatcher.BeginInvoke(new Action(ShowMainWindow));
+            _tray.FlyoutRequested += () => Dispatcher.BeginInvoke(new Action(ToggleTrayFlyout));
             _tray.OpenGameAnalyzerRequested += () => Dispatcher.BeginInvoke(() => { ShowMainWindow(); _mainWindow?.SelectGameAnalyzerTab(); });
             _tray.ToggleOverlayRequested += () => Dispatcher.BeginInvoke(new Action(ToggleOverlay));
             _tray.ToggleClickThroughRequested += () => Dispatcher.BeginInvoke(() =>
@@ -576,16 +581,63 @@ namespace CryoNet
                         }
                     }
 
+                    if (tick % 4 == 0)
+                    {
+                        SecurityRadar.ScanRiskySockets(s, LatestApps, DateTime.UtcNow);
+                    }
+
+                    if (FocusMode.CheckExpired(s, DateTime.UtcNow))
+                    {
+                        _ = ShapingProfileService.ApplyProfileAndSyncAsync(s, FocusMode.PreviousProfile);
+                        if (s.AlertsEnabled) _tray?.ShowNotification("Focus Reserve Ended", $"Restored {FocusMode.PreviousProfile} profile.");
+                        _ = Dispatcher.BeginInvoke(() => RulesUpdatedExternally?.Invoke());
+                    }
+
+                    SmartLagShield.UpdatePingSample(_pingMs, _pingOk);
+                    if (tick % 2 == 1 && (s.SmartLagShieldEnabled || SmartLagShield.ActiveThrottledExes.Count > 0))
+                    {
+                        int fgPidLag = NetworkMonitorService.GetForegroundPid();
+                        var lagEval = SmartLagShield.EvaluateHogs(s, LatestApps, fgPidLag, _pingMs, _jitterMs, _autoGameActive, DateTime.UtcNow);
+                        foreach (var hog in lagEval.HogsToThrottle)
+                        {
+                            var capRule = new AppNetworkRule
+                            {
+                                ExePath = hog.ExePath,
+                                AppName = hog.AppName,
+                                Priority = NetPriorityLevel.Lowest,
+                                UploadThrottleKbps = Math.Max(32, s.SmartLagShieldCapKbps)
+                            };
+                            _ = FirewallAndQosService.ApplyRuleAsync(capRule, s, includeQos: true);
+                        }
+                        foreach (string restoreExe in lagEval.ExesToRestore)
+                        {
+                            if (!s.AppRules.ContainsKey(restoreExe))
+                            {
+                                _ = FirewallAndQosService.ClearTemporaryQosAsync(restoreExe);
+                            }
+                        }
+                    }
+
                     if (s.WinDivertEnabled && tick % 2 == 0)
                     {
                         var portCaps = new Dictionary<int, int>();
+                        var lagSet = SmartLagShield.ActiveThrottledExes.ToHashSet(StringComparer.OrdinalIgnoreCase);
                         foreach (var app in LatestApps)
                         {
+                            int capKbps = 0;
                             if (s.AppRules.TryGetValue(app.ExePath, out var r) && r.Enabled && r.ThrottleKbps > 0)
+                            {
+                                capKbps = r.ThrottleKbps;
+                            }
+                            else if (lagSet.Contains(app.ExePath))
+                            {
+                                capKbps = Math.Max(32, s.SmartLagShieldCapKbps);
+                            }
+                            if (capKbps > 0)
                             {
                                 foreach (var c in app.Connections)
                                 {
-                                    if (c.LocalPort > 0) portCaps[c.LocalPort] = r.ThrottleKbps;
+                                    if (c.LocalPort > 0) portCaps[c.LocalPort] = capKbps;
                                 }
                             }
                         }
@@ -603,6 +655,7 @@ namespace CryoNet
                                 r.Action = NetRuleAction.Block;
                                 SettingsService.Instance.Save(notify: false);
                                 _ = FirewallAndQosService.ApplyRuleAsync(r, s, includeQos: false);
+                                SecurityRadar.RecordEvent("tamper_" + r.ExePath, TimeSpan.FromMinutes(15), RadarSeverity.Critical, "Tamper Guard", $"{r.AppName} binary changed", $"SHA-256 mismatch detected at {r.ExePath}", r.ExePath);
                                 if (s.AlertsEnabled) _tray?.ShowNotification("CryoNet Hash Guard Alert", $"{r.AppName} executable changed on disk — outbound blocked.", isWarning: true);
                                 _ = Dispatcher.BeginInvoke(() => RulesUpdatedExternally?.Invoke());
                             }
@@ -755,11 +808,15 @@ namespace CryoNet
                         }
                     }
 
-                    if (!_promptOpen && s.BlockerAskMode)
+                    if (!_promptOpen && (s.BlockerAskMode || s.FirstSeenGuardEnabled))
                     {
-                        var candidate = BlockerPrompt.FindNextUnruledOutbound(s, LatestApps, DateTime.UtcNow);
+                        var candidate = s.BlockerAskMode
+                            ? BlockerPrompt.FindNextUnruledOutbound(s, LatestApps, DateTime.UtcNow)
+                            : null;
+                        candidate ??= BlockerPrompt.FindFirstSeenOutbound(s, LatestApps, DateTime.UtcNow);
                         if (candidate != null)
                         {
+                            SecurityRadar.RecordEvent("seen_" + candidate.ExePath, TimeSpan.FromMinutes(10), RadarSeverity.Info, "First-Seen App", $"{candidate.AppName} outbound", $"First external connection to {candidate.RemoteAddr}:{candidate.RemotePort}", candidate.ExePath, $"{candidate.RemoteAddr}:{candidate.RemotePort}");
                             _promptOpen = true;
                             _ = Dispatcher.BeginInvoke(() => ShowBlockerPrompt(candidate));
                         }
@@ -775,6 +832,10 @@ namespace CryoNet
                     s.TrayBadgeMode,
                     LatestSnapshot.PingMs);
                 TelemetryUpdated?.Invoke(LatestSnapshot, LatestWifi);
+                if (_flyout != null && _flyout.IsVisible)
+                {
+                    _flyout.UpdateTelemetry(LatestSnapshot, LatestApps, s, FocusMode);
+                }
             }
             finally
             {
@@ -801,6 +862,7 @@ namespace CryoNet
                         ExpiresUtc = win.IsTemporary ? DateTime.UtcNow.AddMinutes(15) : null
                     };
                     s.AppRules[conn.ExePath] = rule;
+                    s.KnownSeenExes.Add(conn.ExePath);
                     SettingsService.Instance.Save();
                     _ = FirewallAndQosService.ApplyRuleAsync(rule, s, includeQos: false);
                     StatsService.RecordLog(new ConnectionLogEntry
@@ -921,6 +983,48 @@ namespace CryoNet
             _mainWindow.Activate();
         }
 
+        public void NotifyRulesUpdated() => RulesUpdatedExternally?.Invoke();
+
+        public async Task ToggleFocusReserveAsync(int minutes = 30)
+        {
+            var s = SettingsService.Instance.Current;
+            if (FocusMode.IsActive)
+            {
+                var prev = FocusMode.PreviousProfile;
+                FocusMode.Deactivate(s);
+                await ShapingProfileService.ApplyProfileAndSyncAsync(s, prev);
+            }
+            else
+            {
+                int fgPid = NetworkMonitorService.GetForegroundPid();
+                var fg = LatestApps.FirstOrDefault(a => a.ProcessId == fgPid);
+                FocusMode.Activate(s, minutes, fg?.AppName ?? "Foreground App", fg?.ExePath ?? "");
+                await ShapingProfileService.ApplyProfileAndSyncAsync(s, ShapingProfile.Gaming);
+                if (fg != null && !string.IsNullOrWhiteSpace(fg.ExePath) && !s.AppRules.ContainsKey(fg.ExePath))
+                {
+                    var boost = new AppNetworkRule { ExePath = fg.ExePath, AppName = fg.AppName, Priority = NetPriorityLevel.Highest };
+                    await FirewallAndQosService.ApplyRuleAsync(boost, s, includeQos: true);
+                }
+            }
+            RulesUpdatedExternally?.Invoke();
+        }
+
+        public void ToggleTrayFlyout()
+        {
+            if (_flyout == null)
+            {
+                _flyout = new TrayFlyoutWindow();
+                _flyout.Closed += (_, _) => _flyout = null;
+            }
+            if (_flyout.IsVisible)
+            {
+                _flyout.Hide();
+                return;
+            }
+            _flyout.UpdateTelemetry(LatestSnapshot, LatestApps, SettingsService.Instance.Current, FocusMode);
+            _flyout.ShowAboveTray();
+        }
+
         public void ToggleOverlay()
         {
             var s = SettingsService.Instance.Current;
@@ -960,6 +1064,7 @@ namespace CryoNet
             WinDivert.Dispose();
             KeyboardLed.Dispose();
             _miniDock?.Close();
+            _flyout?.Close();
             _overlay?.Close();
             _mainWindow?.Close();
             _tray?.Dispose();

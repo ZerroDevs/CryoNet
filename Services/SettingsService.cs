@@ -63,5 +63,11 @@ namespace CryoNet.Services
                 SettingsChanged?.Invoke();
             }
         }
+
+        public void ReplaceAll(NetSettings next)
+        {
+            Current = next ?? new NetSettings();
+            Save(notify: true);
+        }
     }
 }

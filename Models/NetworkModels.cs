@@ -23,6 +23,7 @@ namespace CryoNet.Models
         public long SessionUploadedBytes { get; init; }
         public IReadOnlyList<double> DownloadHistory { get; init; } = Array.Empty<double>();
         public IReadOnlyList<double> UploadHistory { get; init; } = Array.Empty<double>();
+        public IReadOnlyList<int> PingHistory { get; init; } = Array.Empty<int>();
         public int PingMs { get; init; }
         public int JitterMs { get; init; }
         public int LossPercent { get; init; }

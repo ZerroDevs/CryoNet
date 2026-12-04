@@ -541,6 +541,98 @@ namespace CryoNet.Tests
                 finally { try { Directory.Delete(tmpDir, true); } catch { } }
             });
 
+            Test("Wave 6: SmartLagShield, Win11 DoH parser, RiskyPorts, FirstSeenGuard, and ProfileRecovery work", () =>
+            {
+                var s = new NetSettings { SmartLagShieldEnabled = true, SmartLagShieldCapKbps = 180, FirstSeenGuardEnabled = true };
+                var shield = new SmartLagShieldService();
+                shield.UpdatePingSample(20, true);
+                shield.UpdatePingSample(22, true);
+                var t0 = DateTime.UtcNow;
+                var apps = new List<AppNetworkEntry>
+                {
+                    new() { AppName = "steam", ExePath = @"C:\Steam\steam.exe", ProcessId = 500, DownloadBytesPerSec = 1_500_000 },
+                    new() { AppName = "game", ExePath = @"C:\Games\game.exe", ProcessId = 700, DownloadBytesPerSec = 50_000 }
+                };
+                var evalSpike = shield.EvaluateHogs(s, apps, foregroundPid: 700, pingMs: 95, jitterMs: 28, isGameActive: false, t0);
+                AssertTrue(evalSpike.ShieldActive && evalSpike.HogsToThrottle.Count == 1 && evalSpike.HogsToThrottle[0].AppName == "steam");
+
+                var evalCalm = shield.EvaluateHogs(s, apps, foregroundPid: 700, pingMs: 21, jitterMs: 2, isGameActive: false, t0.AddSeconds(20));
+                AssertTrue(!evalCalm.ShieldActive && evalCalm.ExesToRestore.Contains(@"C:\Steam\steam.exe"));
+
+                const string dohOut = "Encryption settings for 1.1.1.1\n-----------------------------------\nDNS-over-HTTPS template     : https://cloudflare-dns.com/dns-query\n";
+                AssertTrue(DnsService.ParseDohEncryptionOutput(dohOut, "1.1.1.1"));
+                AssertTrue(!DnsService.ParseDohEncryptionOutput(dohOut, "9.9.9.9"));
+
+                AssertTrue(NetworkMonitorService.IsRiskyWanPort(3389, NetZone.Internet));
+                AssertTrue(!NetworkMonitorService.IsRiskyWanPort(3389, NetZone.LocalNetwork));
+                AssertTrue(NetworkMonitorService.DescribePort(80).Contains("Plaintext"));
+
+                var bp = new BlockerPromptService();
+                var unseenApps = new List<AppNetworkEntry>
+                {
+                    new()
+                    {
+                        AppName = "unknown", ExePath = @"C:\Temp\unknown.exe", ProcessId = 900,
+                        Connections = new List<ConnectionDetailItem>
+                        {
+                            new() { AppName = "unknown", ExePath = @"C:\Temp\unknown.exe", IsOutbound = true, Zone = NetZone.Internet, RemoteAddr = "93.184.216.34", RemotePort = 443 }
+                        }
+                    }
+                };
+                var firstSeen = bp.FindFirstSeenOutbound(s, unseenApps, t0);
+                AssertTrue(firstSeen != null && firstSeen.ExePath == @"C:\Temp\unknown.exe");
+                s.KnownSeenExes.Add(@"C:\Temp\unknown.exe");
+                AssertTrue(bp.FindFirstSeenOutbound(s, unseenApps, t0.AddMinutes(10)) == null);
+
+                string tmpDir = Path.Combine(Path.GetTempPath(), "CryoNet_W6_" + Guid.NewGuid().ToString("N"));
+                Directory.CreateDirectory(tmpDir);
+                try
+                {
+                    string bundlePath = Path.Combine(tmpDir, "backup.json");
+                    ProfileRecoveryService.ExportProfileBundle(s, bundlePath);
+                    var imp = ProfileRecoveryService.ImportProfileBundle(bundlePath);
+                    AssertTrue(imp.Ok && imp.Settings != null && imp.Settings.SmartLagShieldCapKbps == 180);
+
+                    string panicScript = ProfileRecoveryService.BuildPanicRecoveryScript(new[] { "Ethernet" });
+                    AssertTrue(panicScript.Contains("CryoNet_KillSwitch_Out") && panicScript.Contains("source=dhcp"));
+
+                    foreach (string th in new[] { "Dark", "CryoTray", "CryoUtils", "Midnight", "Nord", "WarmPaper", "Light", "System" })
+                    {
+                        ThemeService.Apply(th, "CryoBlue", "Copper");
+                    }
+                }
+                finally { try { Directory.Delete(tmpDir, true); } catch { } }
+            });
+
+            Test("Wave 7: SecurityRadar, UpnpAuditor parsers, FocusMode timer, and PingHistory work", () =>
+            {
+                var radar = new SecurityRadarService();
+                var t0 = DateTime.UtcNow;
+                AssertTrue(radar.RecordEvent("k1", TimeSpan.FromMinutes(5), RadarSeverity.Warning, "Risky Port", "app -> :80", "HTTP", @"C:\app.exe", "1.2.3.4:80", t0));
+                AssertTrue(!radar.RecordEvent("k1", TimeSpan.FromMinutes(5), RadarSeverity.Warning, "Risky Port", "app -> :80", "HTTP", @"C:\app.exe", "1.2.3.4:80", t0.AddSeconds(10)));
+                AssertTrue(radar.GetSnapshot().Count == 1);
+                radar.Clear();
+                AssertTrue(radar.GetSnapshot().Count == 0);
+
+                const string ssdp = "HTTP/1.1 200 OK\r\nCACHE-CONTROL: max-age=120\r\nLOCATION: http://192.168.1.1:49152/gatedesc.xml\r\n";
+                AssertTrue(UpnpAuditorService.ParseSsdpLocation(ssdp) == "http://192.168.1.1:49152/gatedesc.xml");
+
+                const string soap = @"<s:Envelope xmlns:s=""http://schemas.xmlsoap.org/soap/envelope/""><s:Body><u:GetGenericPortMappingEntryResponse xmlns:u=""urn:schemas-upnp-org:service:WANIPConnection:1""><NewExternalPort>25565</NewExternalPort><NewProtocol>TCP</NewProtocol><NewInternalPort>25565</NewInternalPort><NewInternalClient>192.168.1.50</NewInternalClient><NewPortMappingDescription>Minecraft</NewPortMappingDescription></u:GetGenericPortMappingEntryResponse></s:Body></s:Envelope>";
+                var map = UpnpAuditorService.ParseUpnpMappingXml(soap);
+                AssertTrue(map != null && map.ExternalPort == 25565 && map.InternalClient == "192.168.1.50" && map.Description == "Minecraft");
+
+                var s = new NetSettings { ActiveShapingProfile = ShapingProfile.Balanced, SmartLagShieldEnabled = false };
+                var focus = new FocusModeService();
+                focus.Activate(s, 30, "cs2", @"C:\cs2.exe", t0);
+                AssertTrue(focus.IsActive && s.SmartLagShieldEnabled && focus.GetRemainingLabel(t0.AddMinutes(10)).StartsWith("20:"));
+                AssertTrue(!focus.CheckExpired(s, t0.AddMinutes(10)));
+                AssertTrue(focus.CheckExpired(s, t0.AddMinutes(31)) && !focus.IsActive && !s.SmartLagShieldEnabled);
+
+                var mon = new NetworkMonitorService();
+                var snap = mon.Sample(null, 27, 3, 0, true);
+                AssertTrue(snap.PingHistory.Count == 1 && snap.PingHistory[0] == 27);
+            });
+
             Console.WriteLine($"CHECKS={_checks} FAILURES={_failures}");
             return _failures == 0 ? 0 : 1;
         }

@@ -205,6 +205,7 @@ namespace CryoNet.Views
         private System.Threading.CancellationTokenSource? _updateCts;
         private double[] _lastDownHist = Array.Empty<double>();
         private double[] _lastUpHist = Array.Empty<double>();
+        private int[] _lastPingHist = Array.Empty<int>();
         private IReadOnlyList<GameAnalyzerSample> _lastGaSamples = Array.Empty<GameAnalyzerSample>();
 
         public MainWindow()
@@ -340,9 +341,14 @@ namespace CryoNet.Views
             ChkAutoGaming.IsChecked = s.AutoGamingProfileEnabled;
             ChkSuppressBgGame.IsChecked = s.SuppressBgUpdatesInGame;
             ChkVpnKillSwitch.IsChecked = s.VpnKillSwitchEnabled;
+            ChkSmartLagShield.IsChecked = s.SmartLagShieldEnabled;
+            ChkFirstSeenGuard.IsChecked = s.FirstSeenGuardEnabled;
             ChkWinDivertRx.IsChecked = s.WinDivertEnabled;
-            BtnInstallWinDivert.Content = WinDivertShaperService.IsDriverAvailable ? "Driver Ready ✓" : "Install Driver";
+            BtnInstallWinDivert.Content = WinDivertShaperService.IsDriverAvailable
+                ? LocalizationService.Get("WinDivert_Ready")
+                : LocalizationService.Get("WinDivert_Install");
             BtnInstallWinDivert.IsEnabled = !WinDivertShaperService.IsDriverAvailable;
+            _ = RefreshDohStatusAsync();
             TxtIspCapGb.Text = s.IspMonthlyCapGb.ToString("0.#");
             TxtIspBillingDay.Text = s.IspBillingDay.ToString();
             ChkHostsEnabled.IsChecked = s.HostsBlockerEnabled;
@@ -438,9 +444,16 @@ namespace CryoNet.Views
 
         private void UpdateTelemetryUi(NetworkSnapshot snap, WifiStatusInfo wifi)
         {
+            var unit = SettingsService.Instance.Current.RateUnitMode;
+            TxtRailDown.Text = NetworkMonitorService.FormatSpeed(snap.DownloadBytesPerSec, unit);
+            TxtRailUp.Text = NetworkMonitorService.FormatSpeed(snap.UploadBytesPerSec, unit);
+            TxtRailPing.Text = snap.PingReachable ? $"{snap.PingMs} ms" : "--";
+            bool frozen = SettingsService.Instance.Current.KillSwitchActive;
+            TxtRailShield.Text = frozen ? "FROZEN" : "Live Guard";
+            DotRailShield.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, frozen ? "DangerBrush" : "SuccessBrush");
+
             if (PanelMonitor.Visibility == Visibility.Visible)
             {
-                var unit = SettingsService.Instance.Current.RateUnitMode;
                 TxtDownSpeed.Text = NetworkMonitorService.FormatSpeed(snap.DownloadBytesPerSec, unit);
                 TxtUpSpeed.Text = NetworkMonitorService.FormatSpeed(snap.UploadBytesPerSec, unit);
                 TxtDownTotal.Text = $"Session: {NetworkMonitorService.FormatBytes(snap.SessionDownloadedBytes)}";
@@ -456,7 +469,8 @@ namespace CryoNet.Views
                     : active != null ? $"{active.Name} · {active.KindLabel}" : "Monitoring network";
                 TxtHeroSub.Text = active?.Description ?? "Monitoring active interface";
 
-                RenderGraph(snap.DownloadHistory, snap.UploadHistory);
+                RenderGraph(snap.DownloadHistory, snap.UploadHistory, snap.PingHistory);
+                RenderTopHogsCard(unit);
                 RenderTrafficSlotsBar();
                 UpdatePingHealthAndSpeedGuideUi();
                 UpdateIspCapMonitorUi();
@@ -493,12 +507,17 @@ namespace CryoNet.Views
             bool step4 = _lastProbedMtu > 0 || s.TcpProfile != TcpTuningProfile.Balanced;
             TxtSpeedGuideSummary.Text =
                 $"Speed Guide: {(step1 ? "[OK]" : "[!]")} Admin QoS  ·  {(step2 ? "[OK]" : "[!]")} Ping Health (>=50%)  ·  {(step3 ? "[OK]" : "[ ]")} Line Calibrated  ·  {(step4 ? "[OK]" : "[ ]")} MTU/TCP Checked";
+            if (App.CurrentApp?.FocusMode is { } focus)
+            {
+                BtnFocusToggle.Content = focus.IsActive ? $"Focus {focus.GetRemainingLabel()}" : LocalizationService.Get("Tb_Focus30");
+            }
         }
 
-        private void RenderGraph(IReadOnlyList<double> down, IReadOnlyList<double> up)
+        private void RenderGraph(IReadOnlyList<double> down, IReadOnlyList<double> up, IReadOnlyList<int>? ping = null)
         {
             _lastDownHist = down.ToArray();
             _lastUpHist = up.ToArray();
+            _lastPingHist = ping?.ToArray() ?? Array.Empty<int>();
             double w = GraphCanvas.ActualWidth > 10 ? GraphCanvas.ActualWidth : 580;
             double h = GraphCanvas.ActualHeight > 10 ? GraphCanvas.ActualHeight : 120;
             double maxVal = Math.Max(64 * 1024, Math.Max(down.DefaultIfEmpty(0).Max(), up.DefaultIfEmpty(0).Max()));
@@ -510,6 +529,79 @@ namespace CryoNet.Views
             LineUpload.Points = ulPts;
             AreaDownload.Points = BuildAreaPoints(dlPts, h);
             AreaUpload.Points = BuildAreaPoints(ulPts, h);
+
+            if (_lastPingHist.Length >= 2)
+            {
+                double maxPing = Math.Max(100, _lastPingHist.Max());
+                LinePingOverlay.Points = BuildPoints(_lastPingHist.Select(p => (double)p).ToArray(), w, h, maxPing);
+            }
+        }
+
+        private void RenderTopHogsCard(RateUnitMode unit)
+        {
+            var apps = App.CurrentApp?.LatestApps;
+            var s = SettingsService.Instance.Current;
+            var top = (apps ?? Array.Empty<AppNetworkEntry>())
+                .Where(a => !string.IsNullOrWhiteSpace(a.ExePath) && a.TotalBytesPerSec > 0)
+                .OrderByDescending(a => a.TotalBytesPerSec)
+                .Take(3)
+                .ToList();
+            double topRate = Math.Max(1, top.FirstOrDefault()?.TotalBytesPerSec ?? 1);
+            var rows = top.Select(a =>
+            {
+                bool blocked = s.AppRules.TryGetValue(a.ExePath, out var r) && r.Action == NetRuleAction.Block;
+                return new
+                {
+                    a.AppName,
+                    a.ExePath,
+                    RateLabel = $"↓ {NetworkMonitorService.FormatSpeed(a.DownloadBytesPerSec, unit)} · ↑ {NetworkMonitorService.FormatSpeed(a.UploadBytesPerSec, unit)}",
+                    PercentOfTop = Math.Clamp((a.TotalBytesPerSec / topRate) * 100.0, 4, 100),
+                    BlockText = blocked ? "Allow" : "Block"
+                };
+            }).ToList();
+            LstMonitorTopHogs.ItemsSource = rows;
+            TxtEmptyTopHogs.Visibility = rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        private async void BtnFocusToggle_Click(object sender, RoutedEventArgs e)
+        {
+            if (App.CurrentApp == null) return;
+            await App.CurrentApp.ToggleFocusReserveAsync(30);
+            var f = App.CurrentApp.FocusMode;
+            BtnFocusToggle.Content = f.IsActive ? $"Focus {f.GetRemainingLabel()}" : LocalizationService.Get("Tb_Focus30");
+            TxtFooterStatus.Text = f.IsActive ? "Timed Focus Reserve active (30m) — Gaming QoS locked" : "Focus Reserve ended";
+        }
+
+        private async void BtnMonitorHogCap_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is not Button b || b.Tag is not string exe || string.IsNullOrWhiteSpace(exe)) return;
+            var s = SettingsService.Instance.Current;
+            if (!s.AppRules.TryGetValue(exe, out var rule))
+            {
+                rule = new AppNetworkRule { ExePath = exe, AppName = System.IO.Path.GetFileNameWithoutExtension(exe) };
+                s.AppRules[exe] = rule;
+            }
+            rule.Action = NetRuleAction.Allow;
+            rule.ThrottleKbps = 250;
+            rule.UploadThrottleKbps = 250;
+            SettingsService.Instance.Save();
+            await FirewallAndQosService.ApplyRuleAsync(rule, s, includeQos: true);
+            TxtFooterStatus.Text = $"Capped {rule.AppName} to 250 KB/s";
+        }
+
+        private async void BtnMonitorHogBlock_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is not Button b || b.Tag is not string exe || string.IsNullOrWhiteSpace(exe)) return;
+            var s = SettingsService.Instance.Current;
+            if (!s.AppRules.TryGetValue(exe, out var rule))
+            {
+                rule = new AppNetworkRule { ExePath = exe, AppName = System.IO.Path.GetFileNameWithoutExtension(exe) };
+                s.AppRules[exe] = rule;
+            }
+            rule.Action = rule.Action == NetRuleAction.Block ? NetRuleAction.Allow : NetRuleAction.Block;
+            SettingsService.Instance.Save();
+            await FirewallAndQosService.ApplyRuleAsync(rule, s, includeQos: false);
+            TxtFooterStatus.Text = $"{rule.AppName}: {rule.Action}";
         }
 
         private void GraphGrid_MouseMove(object sender, MouseEventArgs e)
@@ -527,7 +619,8 @@ namespace CryoNet.Views
             MonitorCrosshair.Visibility = Visibility.Visible;
             double dl = _lastDownHist[idx];
             double ul = idx < _lastUpHist.Length ? _lastUpHist[idx] : 0;
-            TxtMonitorTooltip.Text = $"{(secAgo == 0 ? "Now" : $"-{secAgo}s")}  ·  ↓ {NetworkMonitorService.FormatSpeed(dl, unit)}  ·  ↑ {NetworkMonitorService.FormatSpeed(ul, unit)}";
+            int pg = idx < _lastPingHist.Length ? _lastPingHist[idx] : 0;
+            TxtMonitorTooltip.Text = $"{(secAgo == 0 ? "Now" : $"-{secAgo}s")}  ·  ↓ {NetworkMonitorService.FormatSpeed(dl, unit)}  ·  ↑ {NetworkMonitorService.FormatSpeed(ul, unit)}  ·  {pg} ms";
             MonitorTooltipBox.Visibility = Visibility.Visible;
         }
 
@@ -1341,41 +1434,41 @@ namespace CryoNet.Views
                     TxtFooterStatus.Text = "Added Voice & Video Calls priority rule";
                     break;
                 case "CapUpdates":
-                {
-                    var f = new CustomFilterRule
                     {
-                        Name = "Cap Windows Update",
-                        ExePattern = "UsoClient.exe",
-                        Action = NetRuleAction.Allow,
-                        Priority = NetPriorityLevel.Lowest,
-                        DownloadLimitKbps = 1024
-                    };
-                    s.CustomFilters.Add(f);
-                    SettingsService.Instance.Save(notify: false);
-                    RefreshRulesLists();
-                    await FirewallAndQosService.ApplyFilterRuleAsync(f, s);
-                    TxtFooterStatus.Text = "Capped Windows Update at 1 MB/s";
-                    break;
-                }
+                        var f = new CustomFilterRule
+                        {
+                            Name = "Cap Windows Update",
+                            ExePattern = "UsoClient.exe",
+                            Action = NetRuleAction.Allow,
+                            Priority = NetPriorityLevel.Lowest,
+                            DownloadLimitKbps = 1024
+                        };
+                        s.CustomFilters.Add(f);
+                        SettingsService.Instance.Save(notify: false);
+                        RefreshRulesLists();
+                        await FirewallAndQosService.ApplyFilterRuleAsync(f, s);
+                        TxtFooterStatus.Text = "Capped Windows Update at 1 MB/s";
+                        break;
+                    }
                 case "Telemetry":
-                {
-                    var f = new CustomFilterRule
                     {
-                        Name = "Block Telemetry Hosts",
-                        ExePattern = "*",
-                        Domains = "vortex.data.microsoft.com,telemetry.microsoft.com",
-                        Protocol = "TCP",
-                        Ports = "443",
-                        Zone = NetZone.Internet,
-                        Action = NetRuleAction.Block
-                    };
-                    s.CustomFilters.Add(f);
-                    SettingsService.Instance.Save(notify: false);
-                    RefreshRulesLists();
-                    await FirewallAndQosService.ApplyFilterRuleAsync(f, s);
-                    TxtFooterStatus.Text = "Added telemetry block filter";
-                    break;
-                }
+                        var f = new CustomFilterRule
+                        {
+                            Name = "Block Telemetry Hosts",
+                            ExePattern = "*",
+                            Domains = "vortex.data.microsoft.com,telemetry.microsoft.com",
+                            Protocol = "TCP",
+                            Ports = "443",
+                            Zone = NetZone.Internet,
+                            Action = NetRuleAction.Block
+                        };
+                        s.CustomFilters.Add(f);
+                        SettingsService.Instance.Save(notify: false);
+                        RefreshRulesLists();
+                        await FirewallAndQosService.ApplyFilterRuleAsync(f, s);
+                        TxtFooterStatus.Text = "Added telemetry block filter";
+                        break;
+                    }
             }
         }
 
@@ -2031,6 +2124,69 @@ namespace CryoNet.Views
             LstDnsPresets.ItemsSource = rows;
         }
 
+        private async Task RefreshDohStatusAsync()
+        {
+            try
+            {
+                string primaryIp = SettingsService.Instance.Current.CustomDnsPrimary;
+                if (string.IsNullOrWhiteSpace(primaryIp)) primaryIp = "1.1.1.1";
+                bool active = await DnsService.IsDohActiveForIpAsync(primaryIp);
+                TxtDohStatus.Text = LocalizationService.Get(active ? "Dns_DohActive" : "Dns_DohPlain");
+            }
+            catch { }
+        }
+
+        private async void BtnAutoBestDns_Click(object sender, RoutedEventArgs e)
+        {
+            BtnAutoBestDns.IsEnabled = false;
+            TxtFooterStatus.Text = "Probing DNS servers to select fastest...";
+            try
+            {
+                var (best, bestMs, all) = await DnsService.SelectFastestDnsAsync();
+                _dnsBenchmarks.Clear();
+                foreach (var r in all) _dnsBenchmarks[r.PresetId] = r;
+                RenderDnsList();
+
+                if (best == null)
+                {
+                    TxtFooterStatus.Text = "No reachable DNS presets responded";
+                    return;
+                }
+
+                var adapters = NetworkMonitorService.GetAdapters();
+                string selId = SettingsService.Instance.Current.SelectedAdapterId;
+                var adapter = (!string.IsNullOrEmpty(selId) ? adapters.FirstOrDefault(a => a.Id == selId) : null)
+                              ?? adapters.FirstOrDefault(a => a.IsUp);
+                if (adapter == null)
+                {
+                    TxtFooterStatus.Text = "No active network adapter found";
+                    return;
+                }
+
+                bool doh = ChkEnableDoh.IsChecked == true;
+                bool ok = await Task.Run(() => DnsService.ApplyPreset(adapter.Name, best, doh));
+                if (ok)
+                {
+                    var s = SettingsService.Instance.Current;
+                    s.CustomDnsPrimary = best.Primary;
+                    s.CustomDnsSecondary = best.Secondary;
+                    SettingsService.Instance.Save(notify: false);
+                    TxtCustomDnsPrimary.Text = best.Primary;
+                    TxtCustomDnsSecondary.Text = best.Secondary;
+                    await RefreshDohStatusAsync();
+                    TxtFooterStatus.Text = $"Applied fastest DNS: {best.Name} ({bestMs} ms)";
+                }
+                else
+                {
+                    TxtFooterStatus.Text = $"Failed to apply {best.Name} (Admin required)";
+                }
+            }
+            finally
+            {
+                BtnAutoBestDns.IsEnabled = true;
+            }
+        }
+
         private async void BtnCheckAllDns_Click(object sender, RoutedEventArgs e)
         {
             BtnCheckAllDns.IsEnabled = false;
@@ -2204,17 +2360,31 @@ namespace CryoNet.Views
             }
         }
 
+        private void BtnToggleSidebar_Click(object sender, RoutedEventArgs e)
+        {
+            bool collapsing = ColSidebar.Width.Value > 100;
+            ColSidebar.Width = new GridLength(collapsing ? 56 : 196);
+            PnlSidebarBrand.Visibility = collapsing ? Visibility.Collapsed : Visibility.Visible;
+            PnlSidebarTelemetry.Visibility = collapsing ? Visibility.Collapsed : Visibility.Visible;
+        }
+
         private void BtnToggleCompact_Click(object sender, RoutedEventArgs e)
         {
-            if (Width > 580)
+            if (Width > 760)
             {
-                Width = 505;
+                Width = 660;
+                ColSidebar.Width = new GridLength(56);
+                PnlSidebarBrand.Visibility = Visibility.Collapsed;
+                PnlSidebarTelemetry.Visibility = Visibility.Collapsed;
                 ColInfoView.Width = new GridLength(0);
             }
             else
             {
-                Width = 640;
-                ColInfoView.Width = new GridLength(225);
+                Width = 980;
+                ColSidebar.Width = new GridLength(196);
+                PnlSidebarBrand.Visibility = Visibility.Visible;
+                PnlSidebarTelemetry.Visibility = Visibility.Visible;
+                ColInfoView.Width = new GridLength(250);
             }
             PositionAboveTray();
         }
@@ -2238,9 +2408,81 @@ namespace CryoNet.Views
         }
         private void BtnToggleOverlay_Click(object sender, RoutedEventArgs e) => App.CurrentApp?.ToggleOverlay();
 
+        private void SubTabRules_Checked(object sender, RoutedEventArgs e)
+        {
+            if (PnlRulesFiltersGroup == null || PnlRulesQuotasGroup == null || PnlRulesSecurityGroup == null || PnlRulesPortsGroup == null) return;
+            bool showFilters = SubTabRulesFilters.IsChecked == true;
+            bool showQuotas = SubTabRulesQuotas.IsChecked == true;
+            bool showSec = SubTabRulesSecurity.IsChecked == true;
+            PnlRulesFiltersGroup.Visibility = showFilters ? Visibility.Visible : Visibility.Collapsed;
+            PnlRulesQuotasGroup.Visibility = showQuotas ? Visibility.Visible : Visibility.Collapsed;
+            PnlRulesPortsGroup.Visibility = showQuotas ? Visibility.Visible : Visibility.Collapsed;
+            PnlRulesSecurityGroup.Visibility = showSec ? Visibility.Visible : Visibility.Collapsed;
+            if (showSec) RefreshSecurityRadar();
+        }
+
+        private void RefreshSecurityRadar()
+        {
+            var items = App.CurrentApp?.SecurityRadar.GetSnapshot() ?? new List<SecurityAlertItem>();
+            LstSecurityRadar.ItemsSource = items;
+            TxtEmptyRadar.Visibility = items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        private void BtnClearRadar_Click(object sender, RoutedEventArgs e)
+        {
+            App.CurrentApp?.SecurityRadar.Clear();
+            RefreshSecurityRadar();
+        }
+
+        private async void BtnRadarTrust_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is not Button b || b.Tag is not string exe || string.IsNullOrWhiteSpace(exe)) return;
+            var s = SettingsService.Instance.Current;
+            s.KnownSeenExes.Add(exe);
+            if (!s.AppRules.ContainsKey(exe))
+            {
+                s.AppRules[exe] = new AppNetworkRule { ExePath = exe, AppName = System.IO.Path.GetFileNameWithoutExtension(exe), Action = NetRuleAction.Allow };
+            }
+            SettingsService.Instance.Save();
+            await FirewallAndQosService.ApplyRuleAsync(s.AppRules[exe], s, includeQos: false);
+            TxtFooterStatus.Text = $"Trusted {System.IO.Path.GetFileName(exe)}";
+        }
+
+        private async void BtnRadarBlock_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is not Button b || b.Tag is not string exe || string.IsNullOrWhiteSpace(exe)) return;
+            var s = SettingsService.Instance.Current;
+            var rule = new AppNetworkRule { ExePath = exe, AppName = System.IO.Path.GetFileNameWithoutExtension(exe), Action = NetRuleAction.Block };
+            s.AppRules[exe] = rule;
+            SettingsService.Instance.Save();
+            await FirewallAndQosService.ApplyRuleAsync(rule, s, includeQos: false);
+            TxtFooterStatus.Text = $"Blocked {rule.AppName}";
+        }
+
+        private async void BtnAuditUpnp_Click(object sender, RoutedEventArgs e)
+        {
+            BtnAuditUpnp.IsEnabled = false;
+            TxtUpnpSummary.Text = "Probing router SSDP / UPnP IGD & local listening ports...";
+            try
+            {
+                var apps = App.CurrentApp?.LatestApps ?? Array.Empty<AppNetworkEntry>();
+                var res = await UpnpAuditorService.AuditRouterAndLocalSocketsAsync(apps);
+                TxtUpnpSummary.Text = res.Summary;
+                LstUpnpMappings.ItemsSource = res.Mappings;
+            }
+            finally
+            {
+                BtnAuditUpnp.IsEnabled = true;
+            }
+        }
+
         private void Tab_Checked(object sender, RoutedEventArgs e)
         {
             if (PanelMonitor == null || PanelGame == null || PanelApps == null || PanelRules == null || PanelStats == null || PanelDns == null || PanelHotspot == null || PanelSettings == null) return;
+            if (sender is RadioButton rb && rb.Content is string title && TxtActivePageTitle != null)
+            {
+                TxtActivePageTitle.Text = title;
+            }
             PanelMonitor.Visibility = TabMonitor.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
             PanelGame.Visibility = TabGame.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
             PanelApps.Visibility = TabApps.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
@@ -2524,6 +2766,8 @@ namespace CryoNet.Views
             s.AutoGamingProfileEnabled = ChkAutoGaming.IsChecked == true;
             s.SuppressBgUpdatesInGame = ChkSuppressBgGame.IsChecked == true;
             s.VpnKillSwitchEnabled = ChkVpnKillSwitch.IsChecked == true;
+            s.SmartLagShieldEnabled = ChkSmartLagShield.IsChecked == true;
+            s.FirstSeenGuardEnabled = ChkFirstSeenGuard.IsChecked == true;
             s.WinDivertEnabled = ChkWinDivertRx.IsChecked == true;
             s.AlertsEnabled = ChkAlertsEnabled.IsChecked == true;
             PanelAlertTypes.IsEnabled = s.AlertsEnabled;
@@ -2829,9 +3073,9 @@ namespace CryoNet.Views
         private async void BtnInstallWinDivert_Click(object sender, RoutedEventArgs e)
         {
             BtnInstallWinDivert.IsEnabled = false;
-            TxtFooterStatus.Text = "Downloading & verifying WinDivert 2.2 driver...";
+            TxtFooterStatus.Text = LocalizationService.Get("WinDivert_Downloading");
             var res = await WinDivertShaperService.DownloadAndInstallDriverAsync();
-            BtnInstallWinDivert.Content = res.Ok ? "Driver Ready ✓" : "Retry Install";
+            BtnInstallWinDivert.Content = LocalizationService.Get(res.Ok ? "WinDivert_Ready" : "WinDivert_Retry");
             BtnInstallWinDivert.IsEnabled = !res.Ok;
             TxtFooterStatus.Text = res.Detail;
         }
@@ -3106,6 +3350,62 @@ namespace CryoNet.Views
             UpdaterService.DeleteBackup();
             RefreshUpdateCacheAndRollbackUi();
             TxtFooterStatus.Text = "Rollback backup removed";
+        }
+
+        private void BtnExportProfile_Click(object sender, RoutedEventArgs e)
+        {
+            var dlg = new SaveFileDialog
+            {
+                Filter = "CryoNet Profile (*.json)|*.json",
+                FileName = $"CryoNet-Profile-{DateTime.Now:yyyyMMdd}.json"
+            };
+            if (dlg.ShowDialog() != true) return;
+            try
+            {
+                ProfileRecoveryService.ExportProfileBundle(SettingsService.Instance.Current, dlg.FileName);
+                TxtFooterStatus.Text = $"Exported CryoNet profile to {System.IO.Path.GetFileName(dlg.FileName)}";
+            }
+            catch (Exception ex)
+            {
+                TxtFooterStatus.Text = $"Export failed: {ex.Message}";
+            }
+        }
+
+        private async void BtnImportProfile_Click(object sender, RoutedEventArgs e)
+        {
+            var dlg = new OpenFileDialog { Filter = "CryoNet Profile (*.json)|*.json" };
+            if (dlg.ShowDialog() != true) return;
+            var res = ProfileRecoveryService.ImportProfileBundle(dlg.FileName);
+            if (!res.Ok || res.Settings == null)
+            {
+                TxtFooterStatus.Text = res.Message;
+                return;
+            }
+            SettingsService.Instance.ReplaceAll(res.Settings);
+            await FirewallAndQosService.SyncAllRulesAsync(SettingsService.Instance.Current);
+            LoadSettingsUi();
+            RefreshRulesLists();
+            TxtFooterStatus.Text = res.Message;
+        }
+
+        private async void BtnPanicRecovery_Click(object sender, RoutedEventArgs e)
+        {
+            var confirm = MessageBox.Show(
+                "Reset all CryoNet firewall rules, QoS caps, kill-switches, hosts blocks, and restore DHCP DNS?",
+                "CryoNet Safe Panic Recovery",
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Warning);
+            if (confirm != MessageBoxResult.Yes) return;
+
+            var app = App.CurrentApp;
+            var adapters = app?.LatestAdapters ?? Array.Empty<NetworkAdapterItem>();
+            bool ok = await ProfileRecoveryService.RunPanicRecoveryAsync(SettingsService.Instance.Current, adapters, app?.WinDivert);
+            LoadSettingsUi();
+            BtnFreezeToggle.Content = LocalizationService.Get("Tb_Freeze");
+            await RefreshDohStatusAsync();
+            TxtFooterStatus.Text = ok
+                ? "Safe Panic Recovery completed — firewall, QoS, hosts & DHCP restored"
+                : "Panic Recovery ran (some actions require Administrator elevation)";
         }
 
         private void BtnExportDiagnostics_Click(object sender, RoutedEventArgs e)

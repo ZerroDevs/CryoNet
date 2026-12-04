@@ -48,6 +48,7 @@ namespace CryoNet.Services
 
         private readonly Queue<double> _downHistory = new();
         private readonly Queue<double> _upHistory = new();
+        private readonly Queue<int> _pingHistory = new();
         private string _lastAdapterId = "";
         private long _prevRx;
         private long _prevTx;
@@ -145,24 +146,30 @@ namespace CryoNet.Services
             return NetZone.Internet;
         }
 
+        public static bool IsRiskyWanPort(int port, NetZone zone) =>
+            zone == NetZone.Internet && port is 20 or 21 or 23 or 80 or 135 or 137 or 138 or 139 or 445 or 3389 or 4444 or 6667 or 8080;
+
         public static string DescribePort(int port) => port switch
         {
             0 => "Listen / Unbound",
-            20 or 21 => "FTP",
+            20 or 21 => "FTP [Plaintext]",
             22 => "SSH",
+            23 => "Telnet [Plaintext]",
             25 or 465 or 587 => "SMTP Mail",
             53 or 853 => "DNS",
             67 or 68 => "DHCP",
-            80 or 8080 => "HTTP",
+            80 or 8080 => "HTTP [Plaintext]",
             123 => "NTP Time",
-            137 or 138 or 139 => "NetBIOS",
+            135 => "RPC [Risky WAN]",
+            137 or 138 or 139 => "NetBIOS [Risky WAN]",
             143 or 993 => "IMAP Mail",
             110 or 995 => "POP3 Mail",
             443 or 8443 => "HTTPS / TLS",
-            445 => "SMB Share",
+            445 => "SMB Share [Risky WAN]",
             1900 => "SSDP Discovery",
             3306 => "MySQL",
-            3389 => "RDP Remote Desktop",
+            3389 => "RDP Remote Desktop [WAN]",
+            4444 or 6667 => "Suspicious Port",
             5353 => "mDNS",
             5432 => "PostgreSQL",
             6881 => "BitTorrent",
@@ -456,6 +463,8 @@ namespace CryoNet.Services
 
             PushHistory(_downHistory, downRate);
             PushHistory(_upHistory, upRate);
+            _pingHistory.Enqueue(reachable && pingMs > 0 ? pingMs : 0);
+            while (_pingHistory.Count > HistoryLength) _pingHistory.Dequeue();
 
             return new NetworkSnapshot
             {
@@ -465,6 +474,7 @@ namespace CryoNet.Services
                 SessionUploadedBytes = _sessionTx,
                 DownloadHistory = _downHistory.ToArray(),
                 UploadHistory = _upHistory.ToArray(),
+                PingHistory = _pingHistory.ToArray(),
                 PingMs = pingMs,
                 JitterMs = jitterMs,
                 LossPercent = lossPct,

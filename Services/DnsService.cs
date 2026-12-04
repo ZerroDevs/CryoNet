@@ -291,5 +291,60 @@ namespace CryoNet.Services
 
         public static bool FlushDnsCache() =>
             FirewallAndQosService.RunElevatedPowerShell("ipconfig /flushdns | Out-Null");
+
+        public static bool ParseDohEncryptionOutput(string output, string dnsIp)
+        {
+            if (string.IsNullOrWhiteSpace(output) || string.IsNullOrWhiteSpace(dnsIp)) return false;
+            bool sawIp = false;
+            foreach (string raw in output.Split('\n'))
+            {
+                string line = raw.Trim();
+                if (line.Contains(dnsIp, StringComparison.OrdinalIgnoreCase)) sawIp = true;
+                else if (string.IsNullOrWhiteSpace(line)) sawIp = false;
+
+                if (sawIp && line.Contains("https://", StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        public static Task<bool> IsDohActiveForIpAsync(string dnsIp) => Task.Run(() =>
+        {
+            if (string.IsNullOrWhiteSpace(dnsIp)) return false;
+            try
+            {
+                var psi = new ProcessStartInfo
+                {
+                    FileName = "netsh",
+                    Arguments = "dns show encryption",
+                    UseShellExecute = false,
+                    RedirectStandardOutput = true,
+                    CreateNoWindow = true
+                };
+                using var p = Process.Start(psi);
+                if (p == null) return false;
+                string outText = p.StandardOutput.ReadToEnd();
+                p.WaitForExit(4000);
+                return ParseDohEncryptionOutput(outText, dnsIp.Trim());
+            }
+            catch
+            {
+                return false;
+            }
+        });
+
+        public static async Task<(DnsPreset? Best, int BestMs, List<DnsBenchmarkResult> All)> SelectFastestDnsAsync()
+        {
+            var all = await CheckAllDnsAsync();
+            var winner = all
+                .Where(r => r.Reachable && r.AvgMs >= 0)
+                .OrderBy(r => r.AvgMs)
+                .FirstOrDefault();
+            if (winner == null) return (null, -1, all);
+            var preset = Presets.FirstOrDefault(p => p.Id == winner.PresetId);
+            return (preset, winner.AvgMs, all);
+        }
     }
 }

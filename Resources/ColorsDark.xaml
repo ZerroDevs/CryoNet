@@ -1,38 +1,41 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
     <SolidColorBrush x:Key="WindowBorderBrush" Color="#2B88D8"/>
-    <SolidColorBrush x:Key="WindowBackgroundBrush" Color="#141414"/>
-    <SolidColorBrush x:Key="TitleBarBackgroundBrush" Color="#141414"/>
-    <SolidColorBrush x:Key="HeaderBackgroundBrush" Color="#1B1B1B"/>
-    <SolidColorBrush x:Key="CardBackgroundBrush" Color="#242424"/>
-    <SolidColorBrush x:Key="CardAltBackgroundBrush" Color="#262626"/>
-    <SolidColorBrush x:Key="InsetBackgroundBrush" Color="#121212"/>
-    <SolidColorBrush x:Key="ChartBackgroundBrush" Color="#0D0D0D"/>
-    <SolidColorBrush x:Key="ChartGridBrush" Color="#242424"/>
-    <SolidColorBrush x:Key="TrackBackgroundBrush" Color="#2A2A2A"/>
-    <SolidColorBrush x:Key="InputBackgroundBrush" Color="#1E1E1E"/>
-    <SolidColorBrush x:Key="InputBorderBrush" Color="#4A4A4A"/>
-    <SolidColorBrush x:Key="HoverBackgroundBrush" Color="#2A2A2A"/>
-    <SolidColorBrush x:Key="DividerBrush" Color="#262626"/>
-    <SolidColorBrush x:Key="BorderStrongBrush" Color="#383838"/>
-    <SolidColorBrush x:Key="TextTitleBrush" Color="#D5D5D5"/>
-    <SolidColorBrush x:Key="TextPrimaryBrush" Color="#FFFFFF"/>
-    <SolidColorBrush x:Key="TextSecondaryBrush" Color="#B8B8B8"/>
-    <SolidColorBrush x:Key="TextMutedBrush" Color="#9D9D9D"/>
+    <SolidColorBrush x:Key="WindowBackgroundBrush" Color="#0B0F17"/>
+    <SolidColorBrush x:Key="TitleBarBackgroundBrush" Color="#0E131E"/>
+    <SolidColorBrush x:Key="SidebarBackgroundBrush" Color="#0F1522"/>
+    <SolidColorBrush x:Key="SidebarActiveBgBrush" Color="#19253A"/>
+    <SolidColorBrush x:Key="HeaderBackgroundBrush" Color="#111827"/>
+    <SolidColorBrush x:Key="SegmentBgBrush" Color="#0D121C"/>
+    <SolidColorBrush x:Key="CardBackgroundBrush" Color="#141B29"/>
+    <SolidColorBrush x:Key="CardAltBackgroundBrush" Color="#182233"/>
+    <SolidColorBrush x:Key="InsetBackgroundBrush" Color="#0D121C"/>
+    <SolidColorBrush x:Key="ChartBackgroundBrush" Color="#090D16"/>
+    <SolidColorBrush x:Key="ChartGridBrush" Color="#1C2638"/>
+    <SolidColorBrush x:Key="TrackBackgroundBrush" Color="#232E42"/>
+    <SolidColorBrush x:Key="InputBackgroundBrush" Color="#0F1624"/>
+    <SolidColorBrush x:Key="InputBorderBrush" Color="#2E3C54"/>
+    <SolidColorBrush x:Key="HoverBackgroundBrush" Color="#1E293B"/>
+    <SolidColorBrush x:Key="DividerBrush" Color="#1E293B"/>
+    <SolidColorBrush x:Key="BorderStrongBrush" Color="#334155"/>
+    <SolidColorBrush x:Key="TextTitleBrush" Color="#F8FAFC"/>
+    <SolidColorBrush x:Key="TextPrimaryBrush" Color="#F1F5F9"/>
+    <SolidColorBrush x:Key="TextSecondaryBrush" Color="#94A3B8"/>
+    <SolidColorBrush x:Key="TextMutedBrush" Color="#64748B"/>
     <SolidColorBrush x:Key="AccentBrush" Color="#2B88D8"/>
-    <SolidColorBrush x:Key="AccentTextBrush" Color="#5BB2FF"/>
+    <SolidColorBrush x:Key="AccentTextBrush" Color="#60A5FA"/>
     <SolidColorBrush x:Key="AccentButtonTextBrush" Color="#FFFFFF"/>
-    <SolidColorBrush x:Key="DownloadBrush" Color="#4FC3F7"/>
-    <SolidColorBrush x:Key="UploadBrush" Color="#8B5CF6"/>
-    <SolidColorBrush x:Key="SuccessBrush" Color="#ABD068"/>
-    <SolidColorBrush x:Key="DangerBrush" Color="#FAAA9A"/>
-    <SolidColorBrush x:Key="SuccessBannerBgBrush" Color="#162920"/>
-    <SolidColorBrush x:Key="SuccessBannerBorderBrush" Color="#2E6B47"/>
-    <SolidColorBrush x:Key="SuccessBannerTextBrush" Color="#86EFAC"/>
-    <SolidColorBrush x:Key="WarnBannerBgBrush" Color="#332510"/>
-    <SolidColorBrush x:Key="WarnBannerBorderBrush" Color="#B45309"/>
+    <SolidColorBrush x:Key="DownloadBrush" Color="#38BDF8"/>
+    <SolidColorBrush x:Key="UploadBrush" Color="#A78BFA"/>
+    <SolidColorBrush x:Key="SuccessBrush" Color="#34D399"/>
+    <SolidColorBrush x:Key="DangerBrush" Color="#F87171"/>
+    <SolidColorBrush x:Key="SuccessBannerBgBrush" Color="#0C291E"/>
+    <SolidColorBrush x:Key="SuccessBannerBorderBrush" Color="#10B981"/>
+    <SolidColorBrush x:Key="SuccessBannerTextBrush" Color="#6EE7B7"/>
+    <SolidColorBrush x:Key="WarnBannerBgBrush" Color="#2A1D08"/>
+    <SolidColorBrush x:Key="WarnBannerBorderBrush" Color="#D97706"/>
     <SolidColorBrush x:Key="WarnBannerTextBrush" Color="#FCD34D"/>
-    <SolidColorBrush x:Key="DangerBannerBgBrush" Color="#241616"/>
-    <SolidColorBrush x:Key="DangerBannerBorderBrush" Color="#7F1D1D"/>
+    <SolidColorBrush x:Key="DangerBannerBgBrush" Color="#2B1215"/>
+    <SolidColorBrush x:Key="DangerBannerBorderBrush" Color="#DC2626"/>
     <SolidColorBrush x:Key="DangerBannerTextBrush" Color="#FCA5A5"/>
 </ResourceDictionary>

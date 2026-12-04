@@ -217,7 +217,7 @@ namespace CryoNet.Models
 
     public sealed class NetSettings
     {
-        public string Theme { get; set; } = "Dark"; // Dark, Light, System
+        public string Theme { get; set; } = "Nord"; // Nord, Dark, CryoTray, CryoUtils, Midnight, WarmPaper, Light, System
         public string AccentPreset { get; set; } = "CryoBlue";
         public string BorderColorPreset { get; set; } = "CryoBlue"; // CryoBlue, Copper, Cyan, Emerald, Violet, Crimson
         public string Language { get; set; } = "English"; // English or العربية
@@ -310,6 +310,12 @@ namespace CryoNet.Models
         public bool MiniDockRightSide { get; set; } = true;
         public Dictionary<string, string> LanDeviceAliases { get; set; } = new(StringComparer.OrdinalIgnoreCase);
         public List<string> KnownLanMacs { get; set; } = new();
+
+        // Smart Lag Shield & First-Seen Outbound Guard
+        public bool SmartLagShieldEnabled { get; set; } = false;
+        public int SmartLagShieldCapKbps { get; set; } = 250;
+        public bool FirstSeenGuardEnabled { get; set; } = false;
+        public HashSet<string> KnownSeenExes { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 
         // Hotspot settings
         public bool HotspotAutoStartOnBoot { get; set; } = false;

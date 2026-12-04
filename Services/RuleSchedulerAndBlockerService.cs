@@ -157,5 +157,32 @@ namespace CryoNet.Services
                 _promptedOrSnoozed[exePath] = DateTime.UtcNow.Add(duration);
             }
         }
+
+        public ConnectionDetailItem? FindFirstSeenOutbound(
+            NetSettings settings,
+            IReadOnlyList<AppNetworkEntry> apps,
+            DateTime nowUtc)
+        {
+            if (!settings.FirstSeenGuardEnabled) return null;
+
+            foreach (var app in apps)
+            {
+                if (string.IsNullOrWhiteSpace(app.ExePath)) continue;
+                if (settings.AppRules.ContainsKey(app.ExePath)) continue;
+                if (settings.KnownSeenExes.Contains(app.ExePath)) continue;
+                if (_promptedOrSnoozed.TryGetValue(app.ExePath, out var snoozeUntil) && snoozeUntil > nowUtc) continue;
+
+                var outbound = app.Connections.FirstOrDefault(c =>
+                    c.IsOutbound &&
+                    c.Zone == NetZone.Internet);
+                if (outbound != null)
+                {
+                    _promptedOrSnoozed[app.ExePath] = nowUtc.AddMinutes(5);
+                    return outbound;
+                }
+            }
+
+            return null;
+        }
     }
 }

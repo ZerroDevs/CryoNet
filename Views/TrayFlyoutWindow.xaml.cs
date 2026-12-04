@@ -1,0 +1,172 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using CryoNet.Models;
+using CryoNet.Services;
+
+namespace CryoNet.Views
+{
+    public sealed class FlyoutAppItem
+    {
+        public string AppName { get; init; } = "";
+        public string ExePath { get; init; } = "";
+        public string RateLabel { get; init; } = "";
+        public string BlockText { get; init; } = "Block";
+    }
+
+    public partial class TrayFlyoutWindow : Window
+    {
+        private DateTime _shownUtc = DateTime.MinValue;
+
+        public TrayFlyoutWindow()
+        {
+            InitializeComponent();
+        }
+
+        public void ShowAboveTray()
+        {
+            var area = SystemParameters.WorkArea;
+            Left = area.Right - Width - 10;
+            Top = area.Bottom - Height - 10;
+            _shownUtc = DateTime.UtcNow;
+            Show();
+            Activate();
+        }
+
+        public void UpdateTelemetry(
+            NetworkSnapshot snap,
+            IReadOnlyList<AppNetworkEntry> apps,
+            NetSettings settings,
+            FocusModeService focus)
+        {
+            var unit = settings.RateUnitMode;
+            TxtFlyoutDown.Text = NetworkMonitorService.FormatSpeed(snap.DownloadBytesPerSec, unit);
+            TxtFlyoutUp.Text = NetworkMonitorService.FormatSpeed(snap.UploadBytesPerSec, unit);
+            TxtFlyoutPing.Text = snap.PingReachable ? $"{snap.PingMs} ms" : "-- ms";
+
+            RenderSparkline(snap.DownloadHistory, snap.UploadHistory);
+
+            RadFlyBalanced.IsChecked = settings.ActiveShapingProfile == ShapingProfile.Balanced;
+            RadFlyGaming.IsChecked = settings.ActiveShapingProfile == ShapingProfile.Gaming;
+            RadFlyStreaming.IsChecked = settings.ActiveShapingProfile == ShapingProfile.Streaming;
+            RadFlyMaxDl.IsChecked = settings.ActiveShapingProfile == ShapingProfile.MaxDownload;
+
+            BtnFlyFreeze.Content = settings.KillSwitchActive ? "Unfreeze Internet" : "Freeze Internet";
+            BtnFlyFocus.Content = focus.IsActive ? $"Focus {focus.GetRemainingLabel()}" : "Focus 30m";
+
+            var top = apps
+                .Where(a => !string.IsNullOrWhiteSpace(a.ExePath) && a.TotalBytesPerSec > 0)
+                .OrderByDescending(a => a.TotalBytesPerSec)
+                .Take(3)
+                .Select(a =>
+                {
+                    bool isBlocked = settings.AppRules.TryGetValue(a.ExePath, out var r) && r.Action == NetRuleAction.Block;
+                    return new FlyoutAppItem
+                    {
+                        AppName = a.AppName,
+                        ExePath = a.ExePath,
+                        RateLabel = $"↓ {NetworkMonitorService.FormatSpeed(a.DownloadBytesPerSec, unit)} · ↑ {NetworkMonitorService.FormatSpeed(a.UploadBytesPerSec, unit)}",
+                        BlockText = isBlocked ? "Allow" : "Block"
+                    };
+                })
+                .ToList();
+            LstFlyoutApps.ItemsSource = top;
+        }
+
+        private void RenderSparkline(IReadOnlyList<double> down, IReadOnlyList<double> up)
+        {
+            double w = 274;
+            double h = 34;
+            var dSlice = down.TakeLast(24).ToArray();
+            var uSlice = up.TakeLast(24).ToArray();
+            double maxVal = Math.Max(32 * 1024, Math.Max(dSlice.DefaultIfEmpty(0).Max(), uSlice.DefaultIfEmpty(0).Max()));
+            FlyoutDownLine.Points = BuildPts(dSlice, w, h, maxVal);
+            FlyoutUpLine.Points = BuildPts(uSlice, w, h, maxVal);
+        }
+
+        private static PointCollection BuildPts(double[] vals, double w, double h, double maxVal)
+        {
+            var pts = new PointCollection();
+            if (vals.Length < 2) return pts;
+            for (int i = 0; i < vals.Length; i++)
+            {
+                double x = (i / (double)(vals.Length - 1)) * w;
+                double y = h - 3 - Math.Clamp(vals[i] / maxVal, 0, 1) * (h - 6);
+                pts.Add(new Point(x, y));
+            }
+            return pts;
+        }
+
+        private void Window_Deactivated(object sender, EventArgs e)
+        {
+            if ((DateTime.UtcNow - _shownUtc).TotalMilliseconds > 250)
+            {
+                Hide();
+            }
+        }
+
+        private void BtnOpenMain_Click(object sender, RoutedEventArgs e)
+        {
+            Hide();
+            App.CurrentApp?.ShowMainWindow();
+        }
+
+        private async void FlyProfile_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is RadioButton rb && rb.Tag is string tag && Enum.TryParse<ShapingProfile>(tag, out var profile))
+            {
+                await ShapingProfileService.ApplyProfileAndSyncAsync(SettingsService.Instance.Current, profile);
+                App.CurrentApp?.NotifyRulesUpdated();
+            }
+        }
+
+        private async void BtnFlyCap_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is not Button b || b.Tag is not string exe || string.IsNullOrWhiteSpace(exe)) return;
+            var s = SettingsService.Instance.Current;
+            if (!s.AppRules.TryGetValue(exe, out var rule))
+            {
+                rule = new AppNetworkRule { ExePath = exe, AppName = System.IO.Path.GetFileNameWithoutExtension(exe) };
+                s.AppRules[exe] = rule;
+            }
+            rule.Action = NetRuleAction.Allow;
+            rule.ThrottleKbps = 250;
+            rule.UploadThrottleKbps = 250;
+            SettingsService.Instance.Save();
+            await FirewallAndQosService.ApplyRuleAsync(rule, s, includeQos: true);
+            App.CurrentApp?.NotifyRulesUpdated();
+        }
+
+        private async void BtnFlyBlock_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is not Button b || b.Tag is not string exe || string.IsNullOrWhiteSpace(exe)) return;
+            var s = SettingsService.Instance.Current;
+            if (!s.AppRules.TryGetValue(exe, out var rule))
+            {
+                rule = new AppNetworkRule { ExePath = exe, AppName = System.IO.Path.GetFileNameWithoutExtension(exe) };
+                s.AppRules[exe] = rule;
+            }
+            rule.Action = rule.Action == NetRuleAction.Block ? NetRuleAction.Allow : NetRuleAction.Block;
+            SettingsService.Instance.Save();
+            await FirewallAndQosService.ApplyRuleAsync(rule, s, includeQos: false);
+            App.CurrentApp?.NotifyRulesUpdated();
+        }
+
+        private async void BtnFlyFocus_Click(object sender, RoutedEventArgs e)
+        {
+            var app = App.CurrentApp;
+            if (app == null) return;
+            await app.ToggleFocusReserveAsync(30);
+        }
+
+        private async void BtnFlyFreeze_Click(object sender, RoutedEventArgs e)
+        {
+            var app = App.CurrentApp;
+            if (app == null) return;
+            await app.ToggleKillSwitchAsync();
+        }
+    }
+}

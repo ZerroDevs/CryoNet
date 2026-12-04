@@ -1,0 +1,121 @@
+<Window x:Class="CryoNet.Views.TrayFlyoutWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="CryoNet Quick Flyout"
+        Width="324" Height="404"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        Topmost="True"
+        ShowInTaskbar="False"
+        ResizeMode="NoResize"
+        Deactivated="Window_Deactivated">
+
+    <Border Background="{DynamicResource WindowBackgroundBrush}"
+            BorderBrush="{DynamicResource WindowBorderBrush}"
+            BorderThickness="1"
+            CornerRadius="8"
+            Padding="12">
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+
+            <!-- Header -->
+            <DockPanel Grid.Row="0" Margin="0,0,0,10">
+                <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center">
+                    <Border Background="{DynamicResource InsetBackgroundBrush}" BorderBrush="{DynamicResource BorderStrongBrush}" BorderThickness="1" CornerRadius="5" Padding="7,3" Margin="0,0,6,0">
+                        <TextBlock x:Name="TxtFlyoutPing" Text="-- ms" Foreground="{DynamicResource SuccessBrush}" FontSize="10.5" FontWeight="Bold" FontFamily="Consolas"/>
+                    </Border>
+                    <Button Content="{DynamicResource Flyout_OpenApp}" Style="{StaticResource PrimaryBtn}" Padding="9,4" FontSize="10" Click="BtnOpenMain_Click"/>
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <Image Source="pack://application:,,,/Images/CryoNet-Icon.png" Width="18" Height="18" RenderOptions.BitmapScalingMode="HighQuality" Margin="0,0,7,0"/>
+                    <StackPanel>
+                        <TextBlock Text="CryoNet" Foreground="{DynamicResource TextTitleBrush}" FontSize="12.5" FontWeight="Bold"/>
+                        <TextBlock Text="v0.0.100" Foreground="{DynamicResource TextMutedBrush}" FontSize="9" FontFamily="Consolas"/>
+                    </StackPanel>
+                </StackPanel>
+            </DockPanel>
+
+            <!-- Live Mini Sparkline Card -->
+            <Border Grid.Row="1" Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1" CornerRadius="8" Padding="10,8" Margin="0,0,0,8">
+                <StackPanel>
+                    <Grid Margin="0,0,0,6">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0">
+                            <TextBlock Text="DOWNLOAD" Foreground="{DynamicResource DownloadBrush}" FontSize="9" FontWeight="SemiBold"/>
+                            <TextBlock x:Name="TxtFlyoutDown" Text="0 B/s" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="14" FontWeight="Bold"/>
+                        </StackPanel>
+                        <StackPanel Grid.Column="1">
+                            <TextBlock Text="UPLOAD" Foreground="{DynamicResource UploadBrush}" FontSize="9" FontWeight="SemiBold"/>
+                            <TextBlock x:Name="TxtFlyoutUp" Text="0 B/s" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="14" FontWeight="Bold"/>
+                        </StackPanel>
+                    </Grid>
+                    <Canvas x:Name="FlyoutSparkCanvas" Width="274" Height="34" Background="{DynamicResource ChartBackgroundBrush}" ClipToBounds="True">
+                        <Polyline x:Name="FlyoutDownLine" Stroke="{DynamicResource DownloadBrush}" StrokeThickness="1.7" StrokeLineJoin="Round"/>
+                        <Polyline x:Name="FlyoutUpLine" Stroke="{DynamicResource UploadBrush}" StrokeThickness="1.3" StrokeLineJoin="Round"/>
+                    </Canvas>
+                </StackPanel>
+            </Border>
+
+            <!-- Profile Selector Pills -->
+            <Border Grid.Row="2" Background="{DynamicResource SegmentBgBrush}" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1" CornerRadius="7" Padding="3" Margin="0,0,0,8">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <RadioButton Grid.Column="0" x:Name="RadFlyBalanced" Content="Balanced" GroupName="FlyProf" Style="{StaticResource SegmentedTabBtn}" Padding="4,4" FontSize="9.5" Click="FlyProfile_Click" Tag="Balanced"/>
+                    <RadioButton Grid.Column="1" x:Name="RadFlyGaming" Content="Gaming" GroupName="FlyProf" Style="{StaticResource SegmentedTabBtn}" Padding="4,4" FontSize="9.5" Click="FlyProfile_Click" Tag="Gaming"/>
+                    <RadioButton Grid.Column="2" x:Name="RadFlyStreaming" Content="Stream" GroupName="FlyProf" Style="{StaticResource SegmentedTabBtn}" Padding="4,4" FontSize="9.5" Click="FlyProfile_Click" Tag="Streaming"/>
+                    <RadioButton Grid.Column="3" x:Name="RadFlyMaxDl" Content="MaxDL" GroupName="FlyProf" Style="{StaticResource SegmentedTabBtn}" Padding="4,4" FontSize="9.5" Click="FlyProfile_Click" Tag="MaxDownload"/>
+                </Grid>
+            </Border>
+
+            <!-- Top 3 Active Apps Label -->
+            <TextBlock Grid.Row="3" Text="{DynamicResource Flyout_TopApps}" Foreground="{DynamicResource TextMutedBrush}" FontSize="10" FontWeight="SemiBold" Margin="2,0,0,5"/>
+
+            <!-- Top 3 Active Apps List -->
+            <ItemsControl Grid.Row="4" x:Name="LstFlyoutApps">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <Border Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1" CornerRadius="6" Padding="9,6" Margin="0,0,0,5">
+                            <DockPanel>
+                                <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center">
+                                    <Button Content="250K" Style="{StaticResource SecondaryBtn}" Padding="6,2" FontSize="9" Tag="{Binding ExePath}" Click="BtnFlyCap_Click" Margin="0,0,4,0" ToolTip="Cap at 250 KB/s"/>
+                                    <Button Content="{Binding BlockText}" Style="{StaticResource DangerBtn}" Padding="6,2" FontSize="9" Tag="{Binding ExePath}" Click="BtnFlyBlock_Click"/>
+                                </StackPanel>
+                                <StackPanel Margin="0,0,6,0">
+                                    <TextBlock Text="{Binding AppName}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="11" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                                    <TextBlock Text="{Binding RateLabel}" Foreground="{DynamicResource DownloadBrush}" FontSize="9.5"/>
+                                </StackPanel>
+                            </DockPanel>
+                        </Border>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+
+            <!-- Bottom Quick Switches -->
+            <Grid Grid.Row="5" Margin="0,4,0,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="8"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <Button Grid.Column="0" x:Name="BtnFlyFocus" Content="Focus 30m" Style="{StaticResource SecondaryBtn}" Padding="8,6" FontSize="10" Click="BtnFlyFocus_Click"/>
+                <Button Grid.Column="2" x:Name="BtnFlyFreeze" Content="Freeze Internet" Style="{StaticResource DangerBtn}" Padding="8,6" FontSize="10" Click="BtnFlyFreeze_Click"/>
+            </Grid>
+        </Grid>
+    </Border>
+</Window>

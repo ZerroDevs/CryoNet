@@ -156,4 +156,27 @@
     <sys:String x:Key="Info_HashGuard">Protect EXE Hash (Tamper Watch)</sys:String>
     <sys:String x:Key="Lan_WakeBtn">Wake (WoL)</sys:String>
     <sys:String x:Key="Lan_RenameBtn">Alias</sys:String>
+    <sys:String x:Key="Set_SmartLagShield">Smart Lag Shield (auto-throttle background hogs on ping spikes)</sys:String>
+    <sys:String x:Key="Set_FirstSeenGuard">First-Seen Outbound Guard (prompt on unseen .exe internet access)</sys:String>
+    <sys:String x:Key="Dns_AutoBest">Auto-Pick Fastest DNS</sys:String>
+    <sys:String x:Key="Dns_DohActive">DoH Encrypted: Active</sys:String>
+    <sys:String x:Key="Dns_DohPlain">DoH Encrypted: Plain UDP</sys:String>
+    <sys:String x:Key="Set_ExportProfile">Export Profile (.json)</sys:String>
+    <sys:String x:Key="Set_ImportProfile">Import Profile (.json)</sys:String>
+    <sys:String x:Key="Set_PanicRecovery">Safe Panic Recovery</sys:String>
+    <sys:String x:Key="WinDivert_Downloading">Downloading &amp; verifying WinDivert 2.2 driver...</sys:String>
+    <sys:String x:Key="WinDivert_Ready">Driver Ready ✓</sys:String>
+    <sys:String x:Key="WinDivert_Retry">Retry Install</sys:String>
+    <sys:String x:Key="WinDivert_Install">Install Driver</sys:String>
+    <sys:String x:Key="Rules_SubFilters">Filters &amp; Templates</sys:String>
+    <sys:String x:Key="Rules_SubSchedules">Schedules, Ports &amp; Lists</sys:String>
+    <sys:String x:Key="Rules_SubSecurity">Security &amp; Hosts</sys:String>
+    <sys:String x:Key="Mon_TopHogsTitle">Top 3 Live Bandwidth Consumers</sys:String>
+    <sys:String x:Key="Sec_RadarTitle">Security Radar Feed (Risky Ports, Tamper &amp; Unseen Apps)</sys:String>
+    <sys:String x:Key="Sec_UpnpTitle">Router UPnP / NAT &amp; Open-Port Auditor</sys:String>
+    <sys:String x:Key="Sec_AuditUpnpBtn">Audit Router UPnP</sys:String>
+    <sys:String x:Key="Sec_ClearRadar">Clear Feed</sys:String>
+    <sys:String x:Key="Tb_Focus30">Focus 30m</sys:String>
+    <sys:String x:Key="Flyout_OpenApp">Open App</sys:String>
+    <sys:String x:Key="Flyout_TopApps">TOP ACTIVE APPS</sys:String>
 </ResourceDictionary>

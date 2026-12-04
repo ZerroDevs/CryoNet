@@ -46,6 +46,7 @@ namespace CryoNet.Services
         private ContextMenu? _contextMenu;
 
         public event Action? OpenRequested;
+        public event Action? FlyoutRequested;
         public event Action? OpenGameAnalyzerRequested;
         public event Action? ToggleOverlayRequested;
         public event Action? ToggleClickThroughRequested;
@@ -455,7 +456,7 @@ namespace CryoNet.Services
                 int mouseMsg = lParam.ToInt32() & 0xFFFF;
                 if (mouseMsg == WM_LBUTTONUP)
                 {
-                    OpenRequested?.Invoke();
+                    (FlyoutRequested ?? OpenRequested)?.Invoke();
                     handled = true;
                 }
                 else if (mouseMsg == WM_RBUTTONUP)
