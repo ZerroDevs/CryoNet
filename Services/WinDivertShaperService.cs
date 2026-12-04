@@ -346,6 +346,9 @@ namespace CryoNet.Services
         private readonly ConcurrentDictionary<uint, (int DlKbps, int UlKbps, bool Blocked)> _ipLimits = new();
         private readonly ConcurrentDictionary<uint, DeviceTrafficCounter> _counters = new();
         private readonly ConcurrentDictionary<(uint Ip, bool IsDl), WinDivertShaperService.TokenBucket> _buckets = new();
+        private readonly WinDivertShaperService.TokenBucket _globalDlBucket = new();
+        private readonly WinDivertShaperService.TokenBucket _globalUlBucket = new();
+        private int _globalCapKbps;
         private CancellationTokenSource? _cts;
         private Task? _loopTaskFwd;
         private Task? _loopTaskNet;
@@ -354,7 +357,7 @@ namespace CryoNet.Services
         private string _activeFilter = "";
         private DateTime _lastTrafficSnapshotUtc = DateTime.UtcNow;
         public int LastWin32Error { get; private set; }
-        public bool HasActiveLimits => !_ipLimits.IsEmpty;
+        public bool HasActiveLimits => !_ipLimits.IsEmpty || _globalCapKbps > 0;
 
         public bool IsRunning =>
             (_handleFwd != IntPtr.Zero && _loopTaskFwd is { IsCompleted: false }) ||
@@ -371,8 +374,10 @@ namespace CryoNet.Services
 
         public bool ApplyClientLimits(
             IReadOnlyDictionary<string, HotspotClientRule>? rules,
-            IEnumerable<string>? monitorIps = null)
+            IEnumerable<string>? monitorIps = null,
+            int globalCapKbps = 0)
         {
+            _globalCapKbps = Math.Max(0, globalCapKbps);
             _ipLimits.Clear();
             var ipSet = new HashSet<string>(StringComparer.Ordinal);
             if (rules != null)
@@ -544,6 +549,10 @@ namespace CryoNet.Services
                                 if (!bucket.ConsumeOrDrop((int)len, dlRule.DlKbps * 128L)) continue;
                             }
                         }
+                        if (_globalCapKbps > 0 && _counters.ContainsKey(dstIp))
+                        {
+                            if (!_globalDlBucket.ConsumeOrDrop((int)len, _globalCapKbps * 128L)) continue;
+                        }
                         if (_ipLimits.TryGetValue(srcIp, out var ulRule))
                         {
                             if (ulRule.Blocked) continue;
@@ -552,6 +561,10 @@ namespace CryoNet.Services
                                 var bucket = _buckets.GetOrAdd((srcIp, false), _ => new WinDivertShaperService.TokenBucket());
                                 if (!bucket.ConsumeOrDrop((int)len, ulRule.UlKbps * 128L)) continue;
                             }
+                        }
+                        if (_globalCapKbps > 0 && _counters.ContainsKey(srcIp))
+                        {
+                            if (!_globalUlBucket.ConsumeOrDrop((int)len, _globalCapKbps * 128L)) continue;
                         }
                         if (countTraffic)
                         {

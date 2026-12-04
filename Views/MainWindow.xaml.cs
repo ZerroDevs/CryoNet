@@ -423,6 +423,9 @@ namespace CryoNet.Views
             SelectTag(CmbHotspotBand, s.HotspotBand.ToString());
             SelectTag(CmbHotspotMaxClients, Math.Clamp(s.HotspotMaxClients, 1, 12).ToString());
             SelectTag(CmbHotspotDns, s.HotspotAdBlockEnabled ? "adguard" : (string.IsNullOrWhiteSpace(s.HotspotDnsId) ? "dhcp" : s.HotspotDnsId));
+            int gCap = s.HotspotGlobalCapKbps;
+            bool gPreset = gCap is 0 or 5000 or 10000 or 20000 or 35000 or 50000;
+            SelectTag(CmbHotspotGlobalCap, gPreset ? gCap.ToString() : "-1");
             ChkHotspotAdBlock.IsChecked = s.HotspotAdBlockEnabled;
             ChkHotspotGuestGuard.IsChecked = s.HotspotGuestGuardEnabled;
             ChkHotspotAutoStart.IsChecked = s.HotspotAutoStartOnBoot;
@@ -531,6 +534,7 @@ namespace CryoNet.Views
                 RenderTrafficSlotsBar();
                 UpdatePingHealthAndSpeedGuideUi();
                 UpdateIspCapMonitorUi();
+                UpdateLineUtilizationUi(snap);
             }
 
             if (PanelDns.Visibility == Visibility.Visible)
@@ -547,6 +551,25 @@ namespace CryoNet.Views
             string selId = SettingsService.Instance.Current.SelectedAdapterId;
             var ov = await Task.Run(() => TcpTuningAndAdapterService.GetAdapterOverview(selId));
             TxtAdapterOverview.Text = $"IPv4: {ov.Ipv4Address} · Gateway: {ov.GatewayAddress} · DNS: {ov.DnsServers} · Link: {ov.LinkSpeedLabel} · MTU: {ov.MtuBytes}";
+        }
+
+        private void UpdateLineUtilizationUi(NetworkSnapshot snap)
+        {
+            var s = SettingsService.Instance.Current;
+            if (s.CalibratedDownloadKbps <= 0 && s.CalibratedUploadKbps <= 0)
+            {
+                PnlLineUtilization.Visibility = Visibility.Collapsed;
+                return;
+            }
+            PnlLineUtilization.Visibility = Visibility.Visible;
+            double dlKbps = snap.DownloadBytesPerSec / 128.0;
+            double ulKbps = snap.UploadBytesPerSec / 128.0;
+            double dlPct = s.CalibratedDownloadKbps > 0 ? Math.Clamp((dlKbps / s.CalibratedDownloadKbps) * 100.0, 0, 100) : 0;
+            double ulPct = s.CalibratedUploadKbps > 0 ? Math.Clamp((ulKbps / s.CalibratedUploadKbps) * 100.0, 0, 100) : 0;
+            BarLineDlLoad.Value = dlPct;
+            BarLineUlLoad.Value = ulPct;
+            TxtLineDlPct.Text = $"DL {dlPct:0}% ({s.CalibratedDownloadKbps / 1000.0:0.#} Mbps)";
+            TxtLineUlPct.Text = $"UL {ulPct:0}% ({s.CalibratedUploadKbps / 1000.0:0.#} Mbps)";
         }
 
         private void UpdatePingHealthAndSpeedGuideUi()
@@ -2127,6 +2150,30 @@ namespace CryoNet.Views
             }
         }
 
+        private async void BtnPresetProtocol_Click(object sender, RoutedEventArgs e)
+        {
+            if (!RequireUnlockedPin() || sender is not Button btn || btn.Tag is not string kind) return;
+            var preset = kind switch
+            {
+                "voice" => new NetPortPresetRule { Name = "Voice / Discord (RT)", Protocol = "UDP", PortSpec = "3478:3497,50000:50099", Priority = NetPriorityLevel.Highest },
+                "cloud" => new NetPortPresetRule { Name = "Cloud Gaming (GFN/Parsec)", Protocol = "UDP", PortSpec = "47998:48010,49003:49006", Priority = NetPriorityLevel.Highest },
+                _ => new NetPortPresetRule { Name = "Bulk Downloads / P2P", Protocol = "Any", PortSpec = "6881:6999,51413", Priority = NetPriorityLevel.Lowest }
+            };
+            var s = SettingsService.Instance.Current;
+            if (!s.PortPriorityRules.Any(p => p.Name.Equals(preset.Name, StringComparison.OrdinalIgnoreCase)))
+            {
+                s.PortPriorityRules.Add(preset);
+                SettingsService.Instance.Save(notify: false);
+                RefreshRulesLists();
+                await FirewallAndQosService.ApplyPortPriorityRulesAsync(s);
+                TxtFooterStatus.Text = $"Applied cFosSpeed protocol preset: {preset.Name}";
+            }
+            else
+            {
+                TxtFooterStatus.Text = $"Preset already active: {preset.Name}";
+            }
+        }
+
         private async void BtnDeletePortPriority_Click(object sender, RoutedEventArgs e)
         {
             if (!RequireUnlockedPin() || sender is not Button btn || btn.Tag is not string id) return;
@@ -2919,7 +2966,8 @@ namespace CryoNet.Views
             {
                 HotspotForwardShaper.Instance.ApplyClientLimits(
                     savedRules,
-                    clients.Select(c => c.IpAddress));
+                    clients.Select(c => c.IpAddress),
+                    SettingsService.Instance.Current.HotspotGlobalCapKbps);
             }
             else if (!isRunning)
             {
@@ -2932,7 +2980,7 @@ namespace CryoNet.Views
             if (quotaExceeded.Count > 0)
             {
                 foreach (var q in quotaExceeded) HotspotService.ApplyClientRule(q);
-                HotspotForwardShaper.Instance.ApplyClientLimits(savedRules, clients.Select(c => c.IpAddress));
+                HotspotForwardShaper.Instance.ApplyClientLimits(savedRules, clients.Select(c => c.IpAddress), SettingsService.Instance.Current.HotspotGlobalCapKbps);
                 SettingsService.Instance.Save(notify: false);
                 TxtFooterStatus.Text = $"{quotaExceeded.Count} device(s) hit data quota — access blocked";
                 App.CurrentApp?.ShowTrayNotification("CryoNet Hotspot Quota", TxtFooterStatus.Text, isWarning: true);
@@ -3296,6 +3344,39 @@ namespace CryoNet.Views
             _loading = false;
             SettingsService.Instance.Save(notify: false);
             TxtFooterStatus.Text = $"Hotspot DNS set to {dnsId} (applies on next Start)";
+        }
+
+        private async void CmbHotspotGlobalCap_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (_loading) return;
+            if (CmbHotspotGlobalCap.SelectedValue is not string valStr || !int.TryParse(valStr, out int capKbps)) return;
+            var s = SettingsService.Instance.Current;
+            if (capKbps == -1)
+            {
+                var custom = PromptCustomDeviceCap(s.HotspotGlobalCapKbps, s.HotspotGlobalCapKbps);
+                if (custom == null)
+                {
+                    _loading = true;
+                    bool isP = s.HotspotGlobalCapKbps is 0 or 5000 or 10000 or 20000 or 35000 or 50000;
+                    SelectTag(CmbHotspotGlobalCap, isP ? s.HotspotGlobalCapKbps.ToString() : "-1");
+                    _loading = false;
+                    return;
+                }
+                capKbps = custom.Value.DlKbps > 0 ? custom.Value.DlKbps : custom.Value.UlKbps;
+            }
+            s.HotspotGlobalCapKbps = Math.Max(0, capKbps);
+            SettingsService.Instance.Save(notify: false);
+
+            if (s.HotspotGlobalCapKbps > 0 && !WinDivertShaperService.IsDriverAvailable)
+            {
+                TxtFooterStatus.Text = "Installing WinDivert driver for Global Hotspot cap...";
+                await WinDivertShaperService.DownloadAndInstallDriverAsync();
+            }
+
+            if (_hotspotRunning) await RefreshHotspotClientsAsync();
+            TxtFooterStatus.Text = s.HotspotGlobalCapKbps > 0
+                ? $"Global Hotspot guest cap: {s.HotspotGlobalCapKbps / 1000.0:0.##} Mbps"
+                : "Global Hotspot guest cap disabled";
         }
 
         private async void BtnClientQuota_Click(object sender, RoutedEventArgs e)

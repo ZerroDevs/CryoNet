@@ -299,6 +299,33 @@
                                 </Grid>
                             </Border>
 
+                            <!-- Live Line Utilization % Bar (cFosSpeed Load Meter) -->
+                            <Border x:Name="PnlLineUtilization" Style="{StaticResource BentoCard}" Padding="10,7" Margin="0,0,0,10" Visibility="Collapsed">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="12"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" Text="Line Load" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="10" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                        <DockPanel Margin="0,0,0,2">
+                                            <TextBlock x:Name="TxtLineDlPct" Text="DL 0%" Foreground="{DynamicResource DownloadBrush}" FontSize="9.5" FontWeight="SemiBold" DockPanel.Dock="Right"/>
+                                            <TextBlock Text="Download" Foreground="{DynamicResource TextMutedBrush}" FontSize="9.5"/>
+                                        </DockPanel>
+                                        <ProgressBar x:Name="BarLineDlLoad" Minimum="0" Maximum="100" Value="0" Height="4" Foreground="{DynamicResource DownloadBrush}"/>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="3" VerticalAlignment="Center">
+                                        <DockPanel Margin="0,0,0,2">
+                                            <TextBlock x:Name="TxtLineUlPct" Text="UL 0%" Foreground="{DynamicResource UploadBrush}" FontSize="9.5" FontWeight="SemiBold" DockPanel.Dock="Right"/>
+                                            <TextBlock Text="Upload" Foreground="{DynamicResource TextMutedBrush}" FontSize="9.5"/>
+                                        </DockPanel>
+                                        <ProgressBar x:Name="BarLineUlLoad" Minimum="0" Maximum="100" Value="0" Height="4" Foreground="{DynamicResource UploadBrush}"/>
+                                    </StackPanel>
+                                </Grid>
+                            </Border>
+
                             <!-- Top 3 Live Bandwidth Consumers -->
                             <Border Style="{StaticResource BentoCard}" Margin="0,0,0,10">
                                 <StackPanel>
@@ -1365,7 +1392,10 @@
                                         <ComboBoxItem Tag="Lowest" Content="Lowest"/>
                                     </ComboBox>
                                     <Button Content="+ Add Ports" Style="{StaticResource PrimaryBtn}" Padding="10,4" Click="BtnAddPortPriority_Click" Margin="0,0,6,5"/>
-                                    <Button Content="Seed Gaming/VoIP" Style="{StaticResource SecondaryBtn}" Padding="8,4" FontSize="10" Click="BtnSeedPortPresets_Click" Margin="0,0,0,5"/>
+                                    <Button Content="Seed Gaming/VoIP" Style="{StaticResource SecondaryBtn}" Padding="8,4" FontSize="10" Click="BtnSeedPortPresets_Click" Margin="0,0,5,5"/>
+                                    <Button Content="Boost Voice/Discord" Style="{StaticResource SecondaryBtn}" Padding="8,4" FontSize="10" Tag="voice" Click="BtnPresetProtocol_Click" Margin="0,0,5,5" ToolTip="Prioritize UDP 50000:50099 + 3478:3497 (DSCP EF)"/>
+                                    <Button Content="Boost Cloud Gaming" Style="{StaticResource SecondaryBtn}" Padding="8,4" FontSize="10" Tag="cloud" Click="BtnPresetProtocol_Click" Margin="0,0,5,5" ToolTip="Prioritize GeForce NOW / MoonLight / Parsec UDP ports"/>
+                                    <Button Content="Throttle Bulk DL" Style="{StaticResource SecondaryBtn}" Padding="8,4" FontSize="10" Tag="bulk" Click="BtnPresetProtocol_Click" Margin="0,0,0,5" ToolTip="Deprioritize bulk torrent / P2P ports"/>
                                 </WrapPanel>
                                 <TextBlock x:Name="TxtEmptyPorts" Text="{DynamicResource Empty_Ports}" Foreground="{DynamicResource TextMutedBrush}" FontSize="10" Visibility="Collapsed" Margin="0,2,0,4"/>
                                 <ItemsControl x:Name="LstPortPriorities">
@@ -2085,7 +2115,23 @@
                                         </ComboBox>
                                     </Grid>
                                     <CheckBox x:Name="ChkHotspotGuestGuard" Style="{StaticResource CryoCheckBox}" Content="Guest Guard: auto-block new unknown devices until approved" Checked="HotspotSetting_Changed" Unchecked="HotspotSetting_Changed" Margin="0,0,0,6"/>
-                                    <CheckBox x:Name="ChkHotspotAutoStart" Style="{StaticResource CryoCheckBox}" Content="Auto-start Hotspot on boot &amp; after sleep/wake" Checked="HotspotSetting_Changed" Unchecked="HotspotSetting_Changed" Margin="0,0,0,8"/>
+                                    <Grid Margin="0,0,0,6">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="8"/>
+                                            <ColumnDefinition Width="156"/>
+                                        </Grid.ColumnDefinitions>
+                                        <CheckBox x:Name="ChkHotspotAutoStart" Grid.Column="0" Style="{StaticResource CryoCheckBox}" Content="Auto-start Hotspot on boot &amp; after sleep/wake" Checked="HotspotSetting_Changed" Unchecked="HotspotSetting_Changed" VerticalAlignment="Center"/>
+                                        <ComboBox x:Name="CmbHotspotGlobalCap" Grid.Column="2" Style="{StaticResource CryoComboBox}" SelectedValuePath="Tag" SelectedIndex="0" SelectionChanged="CmbHotspotGlobalCap_SelectionChanged" ToolTip="Shared bandwidth cap across all Hotspot devices (Off by default)">
+                                            <ComboBoxItem Tag="0" Content="Guest Cap: Off"/>
+                                            <ComboBoxItem Tag="5000" Content="Guest Cap: 5 Mbps"/>
+                                            <ComboBoxItem Tag="10000" Content="Guest Cap: 10 Mbps"/>
+                                            <ComboBoxItem Tag="20000" Content="Guest Cap: 20 Mbps"/>
+                                            <ComboBoxItem Tag="35000" Content="Guest Cap: 35 Mbps"/>
+                                            <ComboBoxItem Tag="50000" Content="Guest Cap: 50 Mbps"/>
+                                            <ComboBoxItem Tag="-1" Content="Guest Cap: Custom..."/>
+                                        </ComboBox>
+                                    </Grid>
 
                                     <StackPanel Orientation="Horizontal">
                                         <Button x:Name="BtnToggleHotspot" Content="{DynamicResource Hs_Start}" Style="{StaticResource PrimaryBtn}" Click="BtnToggleHotspot_Click" Padding="12,5" Margin="0,0,6,0"/>

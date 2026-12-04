@@ -356,6 +356,7 @@ namespace CryoNet.Models
         public bool HotspotAdBlockEnabled { get; set; } = true;
         public bool HotspotGuestGuardEnabled { get; set; } = false;
         public int HotspotMaxClients { get; set; } = 8;
+        public int HotspotGlobalCapKbps { get; set; } = 0;
         public bool TrayAlertsEnabled { get; set; } = true;
 
         public Dictionary<string, AppNetworkRule> AppRules { get; set; } = new(StringComparer.OrdinalIgnoreCase);

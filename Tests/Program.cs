@@ -985,6 +985,7 @@ namespace CryoNet.Tests
                 for (int i = 0; i < 25; i++) HotspotService.RecordActivity($"Event {i}");
                 AssertTrue(HotspotService.GetActivitySnapshot().Count == 20);
                 HotspotService.ClearActivityLog();
+                AssertTrue(new NetSettings().HotspotGlobalCapKbps == 0);
             });
 
             Console.WriteLine($"CHECKS={_checks} FAILURES={_failures}");
