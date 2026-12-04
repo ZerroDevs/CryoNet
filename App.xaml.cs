@@ -1239,6 +1239,7 @@ namespace CryoNet
             RemoteAdmin.Dispose();
             NetTalk.Dispose();
             WinDivert.Dispose();
+            HotspotForwardShaper.Instance.Stop();
             KeyboardLed.Dispose();
             try { _miniDock?.Close(); } catch { }
             try { _flyout?.Close(); } catch { }

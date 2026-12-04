@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using System.Net;
 using System.Net.NetworkInformation;
+using System.Net.Sockets;
 using System.Text;
 using System.Text.Json;
 using System.Threading.Tasks;
@@ -304,6 +305,7 @@ $res.Status.ToString()
                 string outStr = RunHiddenPowerShellCapture(ps);
                 _startedUtc = null;
                 IsSessionActive = false;
+                HotspotForwardShaper.Instance.Stop();
                 return outStr.Contains("Success", StringComparison.OrdinalIgnoreCase);
             }).ConfigureAwait(false);
         }
@@ -413,16 +415,33 @@ $res.Status.ToString()
                 string resolved = NetworkMonitorService.GetCachedReverseDns(c.IpAddress);
                 if (string.IsNullOrWhiteSpace(resolved) || resolved.Equals(c.IpAddress, StringComparison.OrdinalIgnoreCase))
                 {
-                    try
+                    var mdnsTask = ResolveMdnsPtrAsync(c.IpAddress, 450);
+                    var nbtTask = ResolveNetBiosNameAsync(c.IpAddress, 300);
+                    var dnsTask = Task.Run(async () =>
                     {
-                        var dnsTask = Dns.GetHostEntryAsync(c.IpAddress);
-                        if (await Task.WhenAny(dnsTask, Task.Delay(500)).ConfigureAwait(false) == dnsTask)
+                        try
                         {
-                            var entry = await dnsTask.ConfigureAwait(false);
-                            if (!string.IsNullOrWhiteSpace(entry.HostName)) resolved = entry.HostName;
+                            var t = Dns.GetHostEntryAsync(c.IpAddress);
+                            if (await Task.WhenAny(t, Task.Delay(450)).ConfigureAwait(false) == t)
+                            {
+                                return (await t.ConfigureAwait(false)).HostName ?? "";
+                            }
+                        }
+                        catch { }
+                        return "";
+                    });
+
+                    await Task.WhenAll(mdnsTask, nbtTask, dnsTask).ConfigureAwait(false);
+                    foreach (string cand in new[] { mdnsTask.Result, nbtTask.Result, dnsTask.Result })
+                    {
+                        if (!string.IsNullOrWhiteSpace(cand)
+                            && !cand.Equals(c.IpAddress, StringComparison.OrdinalIgnoreCase)
+                            && !cand.Equals("Unknown", StringComparison.OrdinalIgnoreCase))
+                        {
+                            resolved = cand;
+                            break;
                         }
                     }
-                    catch { }
                 }
 
                 if (!string.IsNullOrWhiteSpace(resolved)
@@ -430,9 +449,9 @@ $res.Status.ToString()
                     && !resolved.Equals("Unknown", StringComparison.OrdinalIgnoreCase))
                 {
                     if (resolved.EndsWith(".mshome.net", StringComparison.OrdinalIgnoreCase))
-                    {
                         resolved = resolved[..^".mshome.net".Length];
-                    }
+                    if (resolved.EndsWith(".local", StringComparison.OrdinalIgnoreCase))
+                        resolved = resolved[..^".local".Length];
                     clients[index] = new HotspotClientInfo
                     {
                         IpAddress = c.IpAddress,
@@ -447,6 +466,176 @@ $res.Status.ToString()
 
             await Task.WhenAll(tasks).ConfigureAwait(false);
             return clients;
+        }
+
+        private static async Task<string> ResolveMdnsPtrAsync(string ipAddress, int timeoutMs = 450)
+        {
+            if (!IPAddress.TryParse(ipAddress, out var targetIp) || targetIp.AddressFamily != AddressFamily.InterNetwork)
+                return "";
+
+            try
+            {
+                byte[] b = targetIp.GetAddressBytes();
+                string ptrName = $"{b[3]}.{b[2]}.{b[1]}.{b[0]}.in-addr.arpa";
+                byte[] query = BuildDnsPtrQuery(ptrName);
+
+                using var udp = new UdpClient(AddressFamily.InterNetwork);
+                udp.Client.ReceiveTimeout = timeoutMs;
+                // Send unicast directly to device port 5353 (iOS/macOS mDNSResponder answers unicast PTR)
+                // and multicast 224.0.0.251:5353 as fallback
+                await udp.SendAsync(query, query.Length, new IPEndPoint(targetIp, 5353)).ConfigureAwait(false);
+                await udp.SendAsync(query, query.Length, new IPEndPoint(IPAddress.Parse("224.0.0.251"), 5353)).ConfigureAwait(false);
+
+                using var cts = new System.Threading.CancellationTokenSource(timeoutMs);
+                while (!cts.IsCancellationRequested)
+                {
+                    var res = await udp.ReceiveAsync(cts.Token).ConfigureAwait(false);
+                    string name = ParseMdnsPtrResponse(res.Buffer);
+                    if (!string.IsNullOrWhiteSpace(name)) return name;
+                }
+            }
+            catch { }
+            return "";
+        }
+
+        private static byte[] BuildDnsPtrQuery(string domain)
+        {
+            var buf = new List<byte>
+            {
+                0x00, 0x00, // Transaction ID (0 for mDNS)
+                0x00, 0x00, // Flags: standard query
+                0x00, 0x01, // Questions: 1
+                0x00, 0x00, // Answer RRs
+                0x00, 0x00, // Authority RRs
+                0x00, 0x00  // Additional RRs
+            };
+            foreach (string label in domain.Split('.', StringSplitOptions.RemoveEmptyEntries))
+            {
+                byte[] lbl = Encoding.ASCII.GetBytes(label);
+                buf.Add((byte)lbl.Length);
+                buf.AddRange(lbl);
+            }
+            buf.Add(0x00); // root label
+            buf.Add(0x00); buf.Add(0x0C); // Type PTR (12)
+            buf.Add(0x80); buf.Add(0x01); // Class IN + unicast-response bit (QM/QU)
+            return buf.ToArray();
+        }
+
+        internal static string ParseMdnsPtrResponse(byte[] pkt)
+        {
+            if (pkt == null || pkt.Length < 12) return "";
+            int qdCount = (pkt[4] << 8) | pkt[5];
+            int anCount = (pkt[6] << 8) | pkt[7];
+            if (anCount <= 0) return "";
+
+            int pos = 12;
+            for (int q = 0; q < qdCount && pos < pkt.Length; q++)
+            {
+                if (!SkipDnsName(pkt, ref pos)) return "";
+                pos += 4;
+            }
+
+            for (int a = 0; a < anCount && pos + 10 <= pkt.Length; a++)
+            {
+                if (!SkipDnsName(pkt, ref pos)) return "";
+                if (pos + 10 > pkt.Length) break;
+                int type = (pkt[pos] << 8) | pkt[pos + 1];
+                int rdLen = (pkt[pos + 8] << 8) | pkt[pos + 9];
+                pos += 10;
+                if (pos + rdLen > pkt.Length) break;
+                if (type == 12) // PTR
+                {
+                    int p = pos;
+                    string name = ReadDnsName(pkt, ref p);
+                    if (!string.IsNullOrWhiteSpace(name)) return name;
+                }
+                pos += rdLen;
+            }
+            return "";
+        }
+
+        private static bool SkipDnsName(byte[] pkt, ref int pos)
+        {
+            while (pos < pkt.Length)
+            {
+                byte len = pkt[pos];
+                if (len == 0) { pos++; return true; }
+                if ((len & 0xC0) == 0xC0) { pos += 2; return true; }
+                pos += 1 + len;
+            }
+            return false;
+        }
+
+        private static string ReadDnsName(byte[] pkt, ref int pos)
+        {
+            var sb = new StringBuilder();
+            int jumps = 0;
+            int endPos = -1;
+            int p = pos;
+            while (p < pkt.Length && jumps++ < 16)
+            {
+                byte len = pkt[p];
+                if (len == 0)
+                {
+                    if (endPos < 0) endPos = p + 1;
+                    break;
+                }
+                if ((len & 0xC0) == 0xC0)
+                {
+                    if (p + 1 >= pkt.Length) break;
+                    if (endPos < 0) endPos = p + 2;
+                    p = ((len & 0x3F) << 8) | pkt[p + 1];
+                    continue;
+                }
+                p++;
+                if (p + len > pkt.Length) break;
+                if (sb.Length > 0) sb.Append('.');
+                sb.Append(Encoding.UTF8.GetString(pkt, p, len));
+                p += len;
+            }
+            if (endPos >= 0) pos = endPos;
+            return sb.ToString();
+        }
+
+        private static async Task<string> ResolveNetBiosNameAsync(string ipAddress, int timeoutMs = 300)
+        {
+            if (!IPAddress.TryParse(ipAddress, out var targetIp) || targetIp.AddressFamily != AddressFamily.InterNetwork)
+                return "";
+
+            try
+            {
+                // Standard NetBIOS Node Status (NBSTAT) wildcard query
+                byte[] query = new byte[50];
+                query[0] = 0x13; query[1] = 0x37; // TX ID
+                query[5] = 0x01; // 1 question
+                query[12] = 0x20; // length 32
+                query[13] = (byte)'C'; query[14] = (byte)'K';
+                for (int i = 15; i < 45; i++) query[i] = (byte)'A';
+                query[47] = 0x21; // Type NBSTAT
+                query[49] = 0x01; // Class IN
+
+                using var udp = new UdpClient(AddressFamily.InterNetwork);
+                await udp.SendAsync(query, query.Length, new IPEndPoint(targetIp, 137)).ConfigureAwait(false);
+                using var cts = new System.Threading.CancellationTokenSource(timeoutMs);
+                byte[] buf = (await udp.ReceiveAsync(cts.Token).ConfigureAwait(false)).Buffer;
+                if (buf.Length < 57) return "";
+                int numNames = buf[56];
+                int off = 57;
+                for (int i = 0; i < numNames && off + 18 <= buf.Length; i++)
+                {
+                    byte suffix = buf[off + 15];
+                    ushort flags = (ushort)((buf[off + 16] << 8) | buf[off + 17]);
+                    bool isGroup = (flags & 0x8000) != 0;
+                    if (!isGroup && (suffix == 0x00 || suffix == 0x20))
+                    {
+                        string name = Encoding.ASCII.GetString(buf, off, 15).Trim();
+                        if (!string.IsNullOrWhiteSpace(name)) return name;
+                    }
+                    off += 18;
+                }
+            }
+            catch { }
+            return "";
         }
 
         internal static List<HotspotClientInfo> ParseHotspotArpClients(

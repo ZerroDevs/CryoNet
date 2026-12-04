@@ -160,6 +160,7 @@ namespace CryoNet.Views
         public string EndpointLabel { get; init; } = "";
         public string InternetBtnText { get; init; } = "";
         public string GamingBtnText { get; init; } = "";
+        public string LimitKbps { get; init; } = "0";
     }
 
     public sealed class LanDeviceRowVm
@@ -199,6 +200,7 @@ namespace CryoNet.Views
         private int _spdHistoryIdx = -1;
         private int _lastProbedMtu;
         private bool _hotspotRunning;
+        private bool _loadingHotspotClients;
         private IReadOnlyList<(string Mac, string Host)>? _lastWinrtClients;
         private bool _applyingRule;
         private bool _isAppDropdownOpen;
@@ -2812,34 +2814,51 @@ namespace CryoNet.Views
                 : LocalizationService.Get("Hs_Start");
             BtnToggleHotspot.Style = TryFindResource(st.IsRunning ? "DangerBtn" : "PrimaryBtn") as Style;
             _lastWinrtClients = st.ConnectedClients;
+            if (st.IsRunning)
+                HotspotForwardShaper.Instance.ApplyClientLimits(SettingsService.Instance.Current.HotspotClients);
+            else
+                HotspotForwardShaper.Instance.Stop();
             await RefreshHotspotClientsAsync(st.ConnectedClients);
         }
 
         private async Task RefreshHotspotClientsAsync(IReadOnlyList<(string Mac, string Host)>? winrtClients = null)
         {
-            var clients = await HotspotService.GetConnectedClientsAsync(SettingsService.Instance.Current.HotspotClients, winrtClients ?? _lastWinrtClients);
+            var savedRules = SettingsService.Instance.Current.HotspotClients;
+            var clients = await HotspotService.GetConnectedClientsAsync(savedRules, winrtClients ?? _lastWinrtClients);
             TxtNoClients.Visibility = clients.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-            LstHotspotClients.ItemsSource = clients.Select(c =>
+            _loadingHotspotClients = true;
+            try
             {
-                bool hasHost = !string.IsNullOrWhiteSpace(c.HostName)
-                    && !c.HostName.Equals(c.IpAddress, StringComparison.OrdinalIgnoreCase)
-                    && !c.HostName.Equals("Unknown", StringComparison.OrdinalIgnoreCase)
-                    && !c.HostName.Equals("Connected", StringComparison.OrdinalIgnoreCase);
-                bool hasKnownVendor = !string.IsNullOrWhiteSpace(c.Vendor)
-                    && !c.Vendor.Equals("Connected Device", StringComparison.OrdinalIgnoreCase)
-                    && !c.Vendor.Equals("Unknown", StringComparison.OrdinalIgnoreCase);
-                string title = hasHost
-                    ? (hasKnownVendor ? $"{c.HostName} · {c.Vendor}" : c.HostName)
-                    : (hasKnownVendor ? c.Vendor : (HotspotService.IsRandomizedMac(c.MacAddress) ? "Mobile / Private MAC" : "Connected Device"));
-                return new HotspotClientRowVm
+                LstHotspotClients.ItemsSource = clients.Select(c =>
                 {
-                    IpAddress = c.IpAddress,
-                    Vendor = title,
-                    EndpointLabel = $"{c.IpAddress} · {c.MacAddress}",
-                    InternetBtnText = c.InternetAllowed ? "Internet: ON" : "Blocked",
-                    GamingBtnText = c.GamingMode ? "Gaming: ON" : "Gaming: OFF"
-                };
-            }).ToList();
+                    bool hasHost = !string.IsNullOrWhiteSpace(c.HostName)
+                        && !c.HostName.Equals(c.IpAddress, StringComparison.OrdinalIgnoreCase)
+                        && !c.HostName.Equals("Unknown", StringComparison.OrdinalIgnoreCase)
+                        && !c.HostName.Equals("Connected", StringComparison.OrdinalIgnoreCase);
+                    bool hasKnownVendor = !string.IsNullOrWhiteSpace(c.Vendor)
+                        && !c.Vendor.Equals("Connected Device", StringComparison.OrdinalIgnoreCase)
+                        && !c.Vendor.Equals("Unknown", StringComparison.OrdinalIgnoreCase);
+                    string title = hasHost
+                        ? (hasKnownVendor ? $"{c.HostName} · {c.Vendor}" : c.HostName)
+                        : (hasKnownVendor ? c.Vendor : (HotspotService.IsRandomizedMac(c.MacAddress) ? "Mobile / Private MAC" : "Connected Device"));
+                    savedRules.TryGetValue(c.IpAddress, out var rule);
+                    int capKbps = rule?.DownloadLimitKbps ?? 0;
+                    string capSuffix = capKbps > 0 ? $" · Cap {capKbps / 1000} Mbps" : "";
+                    return new HotspotClientRowVm
+                    {
+                        IpAddress = c.IpAddress,
+                        Vendor = title,
+                        EndpointLabel = $"{c.IpAddress} · {c.MacAddress}{capSuffix}",
+                        InternetBtnText = c.InternetAllowed ? "Internet: ON" : "Blocked",
+                        GamingBtnText = c.GamingMode ? "Gaming: ON" : "Gaming: OFF",
+                        LimitKbps = capKbps.ToString()
+                    };
+                }).ToList();
+            }
+            finally
+            {
+                _loadingHotspotClients = false;
+            }
         }
 
         private void RefreshHotspotQr()
@@ -2944,6 +2963,30 @@ namespace CryoNet.Views
                 SettingsService.Instance.Save(notify: false);
                 await RefreshHotspotClientsAsync();
             }
+        }
+
+        private async void CmbClientLimit_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (_loadingHotspotClients) return;
+            if (sender is not ComboBox cb || cb.Tag is not string ip || cb.SelectedValue is not string valStr) return;
+            if (!int.TryParse(valStr, out int limitKbps)) return;
+
+            var s = SettingsService.Instance.Current;
+            s.HotspotClients.TryGetValue(ip, out var rule);
+            if ((rule?.DownloadLimitKbps ?? 0) == limitKbps) return;
+            rule ??= new HotspotClientRule { IpAddress = ip };
+            rule.DownloadLimitKbps = limitKbps;
+            rule.UploadLimitKbps = limitKbps;
+            s.HotspotClients[ip] = rule;
+            SettingsService.Instance.Save(notify: false);
+
+            bool shaped = HotspotForwardShaper.Instance.ApplyClientLimits(s.HotspotClients);
+            TxtFooterStatus.Text = limitKbps > 0
+                ? (shaped
+                    ? $"Device {ip} capped at {limitKbps / 1000} Mbps"
+                    : $"Saved {ip} cap ({limitKbps / 1000} Mbps) — install WinDivert in Settings to enforce")
+                : $"Device {ip} speed limit removed";
+            await RefreshHotspotClientsAsync();
         }
 
         private async void BtnToggleClientGaming_Click(object sender, RoutedEventArgs e)

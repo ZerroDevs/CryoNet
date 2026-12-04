@@ -890,6 +890,35 @@ namespace CryoNet.Tests
                 AssertTrue(!defLayout.SidebarCollapsed && defLayout.MainWindowWidth == 980 && defLayout.MainWindowHeight == 680);
             });
 
+            Test("Hotspot: mDNS PTR parser, randomized MAC check, and IPv4 forward extractor work", () =>
+            {
+                AssertTrue(HotspotService.IsRandomizedMac("2A-B5-C3-9A-4A-0B"));
+                AssertTrue(!HotspotService.IsRandomizedMac("A4-5E-60-12-7B-C3"));
+
+                // Synthetic mDNS PTR response: 0 questions, 1 answer (PTR -> "iPhone.local")
+                var pkt = new List<byte>
+                {
+                    0x00, 0x00, 0x84, 0x00, // ID=0, Flags=Response
+                    0x00, 0x00,             // QDCOUNT=0
+                    0x00, 0x01,             // ANCOUNT=1
+                    0x00, 0x00, 0x00, 0x00, // NS/AR=0
+                    0x01, (byte)'1', 0x00,  // QNAME "1."
+                    0x00, 0x0C, 0x00, 0x01, // TYPE PTR (12), CLASS IN (1)
+                    0x00, 0x00, 0x00, 0x78, // TTL 120
+                    0x00, 0x0E,             // RDLENGTH 14
+                    0x06, (byte)'i', (byte)'P', (byte)'h', (byte)'o', (byte)'n', (byte)'e',
+                    0x05, (byte)'l', (byte)'o', (byte)'c', (byte)'a', (byte)'l', 0x00
+                };
+                AssertTrue(HotspotService.ParseMdnsPtrResponse(pkt.ToArray()) == "iPhone.local");
+
+                byte[] ipv4 = new byte[20];
+                ipv4[0] = 0x45;
+                ipv4[12] = 192; ipv4[13] = 168; ipv4[14] = 137; ipv4[15] = 59;
+                ipv4[16] = 1; ipv4[17] = 1; ipv4[18] = 1; ipv4[19] = 1;
+                AssertTrue(HotspotForwardShaper.ExtractIpv4Addresses(ipv4, ipv4.Length, out uint src, out uint dst));
+                AssertTrue(src == 0xC0A8893Bu && dst == 0x01010101u);
+            });
+
             Console.WriteLine($"CHECKS={_checks} FAILURES={_failures}");
             return _failures == 0 ? 0 : 1;
         }

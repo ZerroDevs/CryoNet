@@ -211,6 +211,8 @@ namespace CryoNet.Models
         public string IpAddress { get; set; } = "";
         public bool InternetAllowed { get; set; } = true;
         public bool GamingMode { get; set; } = false;
+        public int DownloadLimitKbps { get; set; } = 0;
+        public int UploadLimitKbps { get; set; } = 0;
     }
 
     public sealed class NetworkLocationProfile

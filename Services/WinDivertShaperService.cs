@@ -4,6 +4,8 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.IO.Compression;
+using System.Linq;
+using System.Net;
 using System.Net.Http;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
@@ -20,6 +22,7 @@ namespace CryoNet.Services
     public sealed class WinDivertShaperService : IDisposable
     {
         private const int LayerNetwork = 0;
+        internal const int LayerNetworkForward = 1;
         private const uint FlagDefault = 0;
         private const string WinDivertUrl = "https://github.com/basil00/WinDivert/releases/download/v2.2.2/WinDivert-2.2.2-A.zip";
         private const string ExpectedZipSha256 = "06b34b09b574896c8738282940f92c92128f61d0f7e7eb9425db025144a0eb74";
@@ -59,7 +62,7 @@ namespace CryoNet.Services
         }
 
         [DllImport("WinDivert.dll", CallingConvention = CallingConvention.Cdecl, EntryPoint = "WinDivertOpen", SetLastError = true)]
-        private static extern IntPtr WinDivertOpen([MarshalAs(UnmanagedType.LPStr)] string filter, int layer, short priority, ulong flags);
+        internal static extern IntPtr WinDivertOpen([MarshalAs(UnmanagedType.LPStr)] string filter, int layer, short priority, ulong flags);
 
         [DllImport("WinDivert.dll", CallingConvention = CallingConvention.Cdecl, EntryPoint = "WinDivertRecv", SetLastError = true)]
         private static extern bool WinDivertRecv(IntPtr handle, byte[] pPacket, uint packetLen, out uint readLen, ref WINDIVERT_ADDRESS pAddr);
@@ -68,10 +71,26 @@ namespace CryoNet.Services
         private static extern bool WinDivertSend(IntPtr handle, byte[] pPacket, uint packetLen, out uint writeLen, ref WINDIVERT_ADDRESS pAddr);
 
         [DllImport("WinDivert.dll", CallingConvention = CallingConvention.Cdecl, EntryPoint = "WinDivertClose", SetLastError = true)]
-        private static extern bool WinDivertClose(IntPtr handle);
+        internal static extern bool WinDivertClose(IntPtr handle);
 
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-        private static extern bool SetDllDirectoryW(string lpPathName);
+        internal static extern bool SetDllDirectoryW(string lpPathName);
+
+        [StructLayout(LayoutKind.Sequential)]
+        internal struct WinDivertAddr
+        {
+            public long Timestamp;
+            public uint LayerEventFlags;
+            public uint Reserved2;
+            [MarshalAs(UnmanagedType.ByValArray, SizeConst = 64)]
+            public byte[] Data;
+        }
+
+        [DllImport("WinDivert.dll", CallingConvention = CallingConvention.Cdecl, EntryPoint = "WinDivertRecv", SetLastError = true)]
+        internal static extern bool WinDivertRecvAddr(IntPtr handle, byte[] pPacket, uint packetLen, out uint readLen, ref WinDivertAddr pAddr);
+
+        [DllImport("WinDivert.dll", CallingConvention = CallingConvention.Cdecl, EntryPoint = "WinDivertSend", SetLastError = true)]
+        internal static extern bool WinDivertSendAddr(IntPtr handle, byte[] pPacket, uint packetLen, out uint writeLen, ref WinDivertAddr pAddr);
 
         public void UpdatePortLimits(IReadOnlyDictionary<int, int> portToKbps)
         {
@@ -283,7 +302,7 @@ namespace CryoNet.Services
 
         public void Dispose() => Stop();
 
-        private sealed class TokenBucket
+        internal sealed class TokenBucket
         {
             private double _tokens;
             private long _lastTicks = Stopwatch.GetTimestamp();
@@ -306,5 +325,129 @@ namespace CryoNet.Services
                 }
             }
         }
+    }
+
+    /// <summary>
+    /// Per-device WinDivert LayerNetworkForward shaper for Windows Mobile Hotspot (ICS) clients.
+    /// Throttles forwarded IPv4 download and upload traffic per client IP.
+    /// </summary>
+    public sealed class HotspotForwardShaper : IDisposable
+    {
+        public static HotspotForwardShaper Instance { get; } = new();
+
+        private readonly ConcurrentDictionary<uint, (int DlKbps, int UlKbps)> _ipLimits = new();
+        private readonly ConcurrentDictionary<(uint Ip, bool IsDl), WinDivertShaperService.TokenBucket> _buckets = new();
+        private CancellationTokenSource? _cts;
+        private Task? _loopTask;
+        private IntPtr _handle = IntPtr.Zero;
+
+        public bool IsRunning => _handle != IntPtr.Zero && _loopTask is { IsCompleted: false };
+
+        public bool ApplyClientLimits(IReadOnlyDictionary<string, HotspotClientRule>? rules)
+        {
+            _ipLimits.Clear();
+            if (rules != null)
+            {
+                foreach (var kv in rules)
+                {
+                    var r = kv.Value;
+                    if (r == null || (r.DownloadLimitKbps <= 0 && r.UploadLimitKbps <= 0)) continue;
+                    if (IPAddress.TryParse(r.IpAddress, out var ip) &&
+                        ip.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork)
+                    {
+                        byte[] b = ip.GetAddressBytes();
+                        uint key = ((uint)b[0] << 24) | ((uint)b[1] << 16) | ((uint)b[2] << 8) | b[3];
+                        _ipLimits[key] = (r.DownloadLimitKbps, r.UploadLimitKbps);
+                    }
+                }
+            }
+
+            if (_ipLimits.IsEmpty)
+            {
+                Stop();
+                return true;
+            }
+
+            return EnsureStarted();
+        }
+
+        private bool EnsureStarted()
+        {
+            if (IsRunning) return true;
+            if (!WinDivertShaperService.IsDriverAvailable || !FirewallAndQosService.IsElevated()) return false;
+            try
+            {
+                if (File.Exists(Path.Combine(WinDivertShaperService.DriverDirectory, "WinDivert.dll")))
+                    WinDivertShaperService.SetDllDirectoryW(WinDivertShaperService.DriverDirectory);
+
+                _handle = WinDivertShaperService.WinDivertOpen("ip", WinDivertShaperService.LayerNetworkForward, 0, 0);
+                if (_handle == IntPtr.Zero || _handle == new IntPtr(-1))
+                {
+                    _handle = IntPtr.Zero;
+                    return false;
+                }
+                _cts = new CancellationTokenSource();
+                _loopTask = Task.Run(() => PacketLoop(_cts.Token), _cts.Token);
+                return true;
+            }
+            catch
+            {
+                _handle = IntPtr.Zero;
+                return false;
+            }
+        }
+
+        private void PacketLoop(CancellationToken ct)
+        {
+            byte[] buf = new byte[65536];
+            var addr = new WinDivertShaperService.WinDivertAddr { Data = new byte[64] };
+            while (!ct.IsCancellationRequested && _handle != IntPtr.Zero)
+            {
+                try
+                {
+                    if (!WinDivertShaperService.WinDivertRecvAddr(_handle, buf, (uint)buf.Length, out uint len, ref addr)) break;
+                    if (ExtractIpv4Addresses(buf, (int)len, out uint srcIp, out uint dstIp))
+                    {
+                        if (_ipLimits.TryGetValue(dstIp, out var dlRule) && dlRule.DlKbps > 0)
+                        {
+                            var bucket = _buckets.GetOrAdd((dstIp, true), _ => new WinDivertShaperService.TokenBucket());
+                            if (!bucket.ConsumeOrDrop((int)len, dlRule.DlKbps * 128L)) continue;
+                        }
+                        if (_ipLimits.TryGetValue(srcIp, out var ulRule) && ulRule.UlKbps > 0)
+                        {
+                            var bucket = _buckets.GetOrAdd((srcIp, false), _ => new WinDivertShaperService.TokenBucket());
+                            if (!bucket.ConsumeOrDrop((int)len, ulRule.UlKbps * 128L)) continue;
+                        }
+                    }
+                    WinDivertShaperService.WinDivertSendAddr(_handle, buf, len, out _, ref addr);
+                }
+                catch { break; }
+            }
+        }
+
+        internal static bool ExtractIpv4Addresses(byte[] packet, int length, out uint srcIp, out uint dstIp)
+        {
+            srcIp = 0;
+            dstIp = 0;
+            if (packet == null || length < 20 || ((packet[0] >> 4) & 0xF) != 4) return false;
+            srcIp = ((uint)packet[12] << 24) | ((uint)packet[13] << 16) | ((uint)packet[14] << 8) | packet[15];
+            dstIp = ((uint)packet[16] << 24) | ((uint)packet[17] << 16) | ((uint)packet[18] << 8) | packet[19];
+            return true;
+        }
+
+        public void Stop()
+        {
+            _cts?.Cancel();
+            if (_handle != IntPtr.Zero)
+            {
+                try { WinDivertShaperService.WinDivertClose(_handle); } catch { }
+                _handle = IntPtr.Zero;
+            }
+            _cts?.Dispose();
+            _cts = null;
+            _buckets.Clear();
+        }
+
+        public void Dispose() => Stop();
     }
 }
