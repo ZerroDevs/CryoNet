@@ -212,6 +212,7 @@ namespace CryoNet.Views
         {
             InitializeComponent();
             FlowDirection = LocalizationService.Instance.FlowDirection;
+            SizeChanged += (_, _) => UpdateHeaderOverflow();
             LstActiveApps.ItemsSource = _activeAppsObs;
             LstBlockedApps.ItemsSource = _blockedAppsObs;
             string ver = Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "0.0.100";
@@ -539,6 +540,7 @@ namespace CryoNet.Views
             _lastDownHist = down.ToArray();
             _lastUpHist = up.ToArray();
             _lastPingHist = ping?.ToArray() ?? Array.Empty<int>();
+            if (PanelMonitor.Visibility != Visibility.Visible) return;
             double w = GraphCanvas.ActualWidth > 10 ? GraphCanvas.ActualWidth : 580;
             double h = GraphCanvas.ActualHeight > 10 ? GraphCanvas.ActualHeight : 120;
             double maxVal = Math.Max(64 * 1024, Math.Max(down.DefaultIfEmpty(0).Max(), up.DefaultIfEmpty(0).Max()));
@@ -577,7 +579,8 @@ namespace CryoNet.Views
                     a.ExePath,
                     RateLabel = $"↓ {NetworkMonitorService.FormatSpeed(a.DownloadBytesPerSec, unit)} · ↑ {NetworkMonitorService.FormatSpeed(a.UploadBytesPerSec, unit)}",
                     PercentOfTop = Math.Clamp((a.TotalBytesPerSec / topRate) * 100.0, 4, 100),
-                    BlockText = blocked ? "Allow" : "Block"
+                    BlockText = blocked ? "Allow" : "Block",
+                    AppIcon = AppIconCacheService.GetSmallIcon(a.ExePath)
                 };
             }).ToList();
             LstMonitorTopHogs.ItemsSource = rows;
@@ -1324,6 +1327,7 @@ namespace CryoNet.Views
             }
             double sessionMb = appRing.SessionBytes / (1024.0 * 1024.0);
             TxtInfoChartTitle.Text = sessionMb >= 0.05 ? $"60s Traffic · {sessionMb:0.0} MB" : LocalizationService.Get("Info_TrafficChart");
+            if (PanelApps.Visibility != Visibility.Visible) return;
             double w = InfoChartCanvas.ActualWidth > 10 ? InfoChartCanvas.ActualWidth : 240;
             double h = InfoChartCanvas.ActualHeight > 10 ? InfoChartCanvas.ActualHeight : 88;
             double peak = Math.Max(1024, Math.Max(downHist.DefaultIfEmpty(0).Max(), upHist.DefaultIfEmpty(0).Max()));
@@ -2914,6 +2918,39 @@ namespace CryoNet.Views
                 ColInfoView.Width = new GridLength(250);
             }
             PositionAboveTray();
+            UpdateHeaderOverflow();
+        }
+
+        private void UpdateHeaderOverflow()
+        {
+            bool compact = ActualWidth < 920 || Width < 920;
+            var normalVis = compact ? Visibility.Collapsed : Visibility.Visible;
+            BtnDockHeader.Visibility = normalVis;
+            BtnHelpHeader.Visibility = normalVis;
+            BtnHudHeader.Visibility = normalVis;
+            BtnHeaderOverflow.Visibility = compact ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        private void BtnHeaderOverflow_Click(object sender, RoutedEventArgs e)
+        {
+            var menu = new ContextMenu();
+            if (Application.Current?.Resources != null)
+            {
+                menu.Resources.MergedDictionaries.Add(Application.Current.Resources);
+            }
+            var mDock = new MenuItem { Header = "Toggle Mini-Dock Edge Bar" };
+            mDock.Click += (_, _) => BtnToggleDock_Click(sender, e);
+            var mHud = new MenuItem { Header = "Toggle Floating HUD Overlay" };
+            mHud.Click += (_, _) => BtnToggleOverlay_Click(sender, e);
+            var mHelp = new MenuItem { Header = "Quick Help & Shortcuts (F1)" };
+            mHelp.Click += (_, _) => BtnShowHelp_Click(sender, e);
+            menu.Items.Add(mDock);
+            menu.Items.Add(mHud);
+            menu.Items.Add(new Separator());
+            menu.Items.Add(mHelp);
+            menu.PlacementTarget = BtnHeaderOverflow;
+            menu.Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom;
+            menu.IsOpen = true;
         }
 
         private void BtnMinimizeTray_Click(object sender, RoutedEventArgs e)
@@ -3317,6 +3354,7 @@ namespace CryoNet.Views
 
         private void RenderWifiHistoryChart()
         {
+            if (PanelDns.Visibility != Visibility.Visible) return;
             var hist = App.CurrentApp?.GetWifiHistory();
             bool wifiUp = App.CurrentApp?.LatestWifi?.IsConnected == true;
             if (!wifiUp || hist == null || hist.Count < 2)

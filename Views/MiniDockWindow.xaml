@@ -53,7 +53,10 @@
                             <DockPanel>
                                 <Button Content="{Binding BlockText}" Style="{StaticResource DangerBtn}" Padding="5,1" FontSize="9" Tag="{Binding ExePath}" Click="BtnDockBlock_Click" DockPanel.Dock="Right" VerticalAlignment="Center"/>
                                 <StackPanel Margin="0,0,6,0">
-                                    <TextBlock Text="{Binding AppName}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="10.5" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                                    <StackPanel Orientation="Horizontal">
+                                        <Image Source="{Binding AppIcon}" Width="13" Height="13" RenderOptions.BitmapScalingMode="HighQuality" Margin="0,0,5,0" VerticalAlignment="Center"/>
+                                        <TextBlock Text="{Binding AppName}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="10.5" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                                    </StackPanel>
                                     <TextBlock Text="{Binding RateLabel}" Foreground="{DynamicResource DownloadBrush}" FontSize="9"/>
                                 </StackPanel>
                             </DockPanel>

@@ -100,7 +100,10 @@
                                     <Button Content="{Binding BlockText}" Style="{StaticResource DangerBtn}" Padding="6,2" FontSize="9" Tag="{Binding ExePath}" Click="BtnFlyBlock_Click"/>
                                 </StackPanel>
                                 <StackPanel Margin="0,0,6,0">
-                                    <TextBlock Text="{Binding AppName}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="11" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                                    <StackPanel Orientation="Horizontal">
+                                        <Image Source="{Binding AppIcon}" Width="14" Height="14" RenderOptions.BitmapScalingMode="HighQuality" Margin="0,0,5,0" VerticalAlignment="Center"/>
+                                        <TextBlock Text="{Binding AppName}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="11" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                                    </StackPanel>
                                     <TextBlock Text="{Binding RateLabel}" Foreground="{DynamicResource DownloadBrush}" FontSize="9.5"/>
                                 </StackPanel>
                             </DockPanel>

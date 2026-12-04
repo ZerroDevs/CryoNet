@@ -865,6 +865,28 @@ namespace CryoNet.Tests
                 AssertTrue(pro.Kind == PaletteActionKind.ToggleSimpleMode && !pro.BoolArg);
             });
 
+            Test("Enhancements: WinDivert BuildAppPortLimits maps throttled and low-tier app local ports", () =>
+            {
+                var s = new NetSettings { FavorPingMode = true };
+                s.AppRules[@"C:\dl.exe"] = new AppNetworkRule { ExePath = @"C:\dl.exe", ThrottleKbps = 300 };
+                var apps = new List<AppNetworkEntry>
+                {
+                    new()
+                    {
+                        AppName = "dl", ExePath = @"C:\dl.exe",
+                        Connections = new List<ConnectionDetailItem> { new() { LocalPort = 51001, RemotePort = 443 } }
+                    },
+                    new()
+                    {
+                        AppName = "steam", ExePath = @"C:\steam.exe",
+                        Connections = new List<ConnectionDetailItem> { new() { LocalPort = 51002, RemotePort = 443 } }
+                    }
+                };
+                var map = WinDivertShaperService.BuildAppPortLimits(s, apps);
+                AssertTrue(map.TryGetValue(51001, out int c1) && c1 == 300);
+                AssertTrue(map.TryGetValue(51002, out int c2) && c2 == 500);
+            });
+
             Console.WriteLine($"CHECKS={_checks} FAILURES={_failures}");
             return _failures == 0 ? 0 : 1;
         }

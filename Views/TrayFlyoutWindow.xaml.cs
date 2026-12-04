@@ -16,6 +16,7 @@ namespace CryoNet.Views
         public string ExePath { get; init; } = "";
         public string RateLabel { get; init; } = "";
         public string BlockText { get; init; } = "Block";
+        public ImageSource? AppIcon { get; init; }
     }
 
     public partial class TrayFlyoutWindow : Window
@@ -139,7 +140,8 @@ namespace CryoNet.Views
                         AppName = a.AppName,
                         ExePath = a.ExePath,
                         RateLabel = $"↓ {NetworkMonitorService.FormatSpeed(a.DownloadBytesPerSec, unit)} · ↑ {NetworkMonitorService.FormatSpeed(a.UploadBytesPerSec, unit)}",
-                        BlockText = isBlocked ? "Allow" : "Block"
+                        BlockText = isBlocked ? "Allow" : "Block",
+                        AppIcon = AppIconCacheService.GetSmallIcon(a.ExePath)
                     };
                 })
                 .ToList();

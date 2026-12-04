@@ -124,10 +124,11 @@
                             <Button x:Name="BtnFocusToggle" Content="Focus" Style="{StaticResource SecondaryBtn}" Padding="6,3" FontSize="9.5" Click="BtnFocusToggle_Click" Margin="0,0,3,0" ToolTip="30-min Timed Focus Bandwidth Reserve"/>
                             <Button x:Name="BtnSnoozeToggle" Content="Snooze" Style="{StaticResource SecondaryBtn}" Padding="6,3" FontSize="9.5" Click="BtnSnoozeToggle_Click" Margin="0,0,3,0" ToolTip="15-min Temporary Rule Snooze (Pause blocks/caps)"/>
                             <Button x:Name="BtnFreezeToggle" Content="{DynamicResource Tb_Freeze}" Style="{StaticResource DangerBtn}" Padding="7,3" FontSize="9.5" Click="BtnKillSwitch_Click" Margin="0,0,3,0" ToolTip="Emergency Internet Freeze (Ctrl+Alt+K)"/>
-                            <Button Content="{DynamicResource Tb_Dock}" Style="{StaticResource SecondaryBtn}" Padding="6,3" FontSize="9.5" Click="BtnToggleDock_Click" Margin="0,0,3,0" ToolTip="Toggle Mini-Dock Edge Bar"/>
-                            <Button Content="?" Style="{StaticResource SecondaryBtn}" Padding="6,3" FontSize="9.5" Click="BtnShowHelp_Click" Margin="0,0,3,0" ToolTip="Shortcuts &amp; Legend (F1)"/>
+                            <Button x:Name="BtnDockHeader" Content="{DynamicResource Tb_Dock}" Style="{StaticResource SecondaryBtn}" Padding="6,3" FontSize="9.5" Click="BtnToggleDock_Click" Margin="0,0,3,0" ToolTip="Toggle Mini-Dock Edge Bar"/>
+                            <Button x:Name="BtnHelpHeader" Content="?" Style="{StaticResource SecondaryBtn}" Padding="6,3" FontSize="9.5" Click="BtnShowHelp_Click" Margin="0,0,3,0" ToolTip="Shortcuts &amp; Legend (F1)"/>
                             <Button Content="⇄" Style="{StaticResource SecondaryBtn}" Padding="6,3" FontSize="9.5" Click="BtnToggleCompact_Click" Margin="0,0,3,0" ToolTip="Toggle Compact / Widescreen Layout"/>
-                            <Button Content="{DynamicResource Mon_OverlayBtn}" Style="{StaticResource SecondaryBtn}" Padding="6,3" FontSize="9.5" Click="BtnToggleOverlay_Click" Margin="0,0,3,0"/>
+                            <Button x:Name="BtnHudHeader" Content="{DynamicResource Mon_OverlayBtn}" Style="{StaticResource SecondaryBtn}" Padding="6,3" FontSize="9.5" Click="BtnToggleOverlay_Click" Margin="0,0,3,0"/>
+                            <Button x:Name="BtnHeaderOverflow" Content="⋯" Style="{StaticResource SecondaryBtn}" Padding="6,3" FontSize="9.5" Click="BtnHeaderOverflow_Click" Margin="0,0,3,0" Visibility="Collapsed" ToolTip="More Actions (Dock, Help, HUD)"/>
                             <Button Content="✕" Style="{StaticResource SecondaryBtn}" Padding="6,3" FontSize="9.5" Click="BtnMinimizeTray_Click" ToolTip="Minimize to System Tray"/>
                         </StackPanel>
                     </Grid>
@@ -303,7 +304,10 @@
                                                         <StackPanel Margin="0,0,10,0">
                                                             <DockPanel>
                                                                 <TextBlock Text="{Binding RateLabel}" Foreground="{DynamicResource DownloadBrush}" FontSize="10" FontWeight="SemiBold" DockPanel.Dock="Right"/>
-                                                                <TextBlock Text="{Binding AppName}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="11" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                                                                <StackPanel Orientation="Horizontal">
+                                                                    <Image Source="{Binding AppIcon}" Width="14" Height="14" RenderOptions.BitmapScalingMode="HighQuality" Margin="0,0,5,0" VerticalAlignment="Center"/>
+                                                                    <TextBlock Text="{Binding AppName}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="11" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                                                                </StackPanel>
                                                             </DockPanel>
                                                             <ProgressBar Value="{Binding PercentOfTop, Mode=OneWay}" Maximum="100" Height="3" Background="{DynamicResource TrackBackgroundBrush}" Foreground="{DynamicResource DownloadBrush}" Margin="0,4,0,0"/>
                                                         </StackPanel>

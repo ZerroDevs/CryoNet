@@ -15,6 +15,7 @@ namespace CryoNet.Views
         public string ExePath { get; init; } = "";
         public string RateLabel { get; init; } = "";
         public string BlockText { get; init; } = "Block";
+        public System.Windows.Media.ImageSource? AppIcon { get; init; }
     }
 
     public partial class MiniDockWindow : Window
@@ -65,7 +66,8 @@ namespace CryoNet.Views
                 AppName = a.AppName,
                 ExePath = a.ExePath,
                 RateLabel = $"↓ {NetworkMonitorService.FormatSpeed(a.DownloadBytesPerSec, u)} · ↑ {NetworkMonitorService.FormatSpeed(a.UploadBytesPerSec, u)}",
-                BlockText = a.RuleAction == NetRuleAction.Block ? "Allow" : "Block"
+                BlockText = a.RuleAction == NetRuleAction.Block ? "Allow" : "Block",
+                AppIcon = AppIconCacheService.GetSmallIcon(a.ExePath)
             }).ToList();
             LstDockApps.ItemsSource = apps;
         }

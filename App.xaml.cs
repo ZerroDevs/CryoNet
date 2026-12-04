@@ -525,6 +525,10 @@ namespace CryoNet
 
                     var apps = NetworkMonitorService.GetActiveApps(rulesSnapshot, s.Quotas, s.Schedules);
                     LatestApps = apps;
+                    if (WinDivert.IsRunning)
+                    {
+                        WinDivert.UpdatePortLimits(WinDivertShaperService.BuildAppPortLimits(s, apps));
+                    }
                     CfosPlusEngine.RecordAppBandwidthSamples(apps);
                     LagMicroDvr.EvaluateAndRecord(s.MicroDvrEnabled, s.MicroDvrThresholdMs, _lastGatewayPingMs, _lastGatewayOk, _pingMs, _pingOk, LatestWifi.SignalPercent, apps);
                     LatestSlots = TrafficAnalysisSlotService.ComputeSnapshot(apps);

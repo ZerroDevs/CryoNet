@@ -9,6 +9,7 @@ using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Threading;
 using System.Threading.Tasks;
+using CryoNet.Models;
 
 namespace CryoNet.Services
 {
@@ -80,6 +81,30 @@ namespace CryoNet.Services
             {
                 if (kv.Key > 0 && kv.Value > 0) _localPortLimitKbps[kv.Key] = kv.Value;
             }
+        }
+
+        public static Dictionary<int, int> BuildAppPortLimits(NetSettings settings, IReadOnlyList<AppNetworkEntry> apps)
+        {
+            var map = new Dictionary<int, int>();
+            if (apps == null || apps.Count == 0) return map;
+
+            foreach (var app in apps)
+            {
+                if (string.IsNullOrWhiteSpace(app.ExePath) || app.Connections == null || app.Connections.Count == 0) continue;
+                settings.AppRules.TryGetValue(app.ExePath, out var rule);
+                int capKbps = rule?.ThrottleKbps ?? 0;
+                bool isLowRule = rule != null && (rule.Priority == NetPriorityLevel.Low || rule.Priority == NetPriorityLevel.Lowest);
+                bool isLowTier = settings.FavorPingMode && CfosPlusEngineService.ClassifySocketTier(app.AppName, "TCP", 443) == PacketQueueTier.Low;
+
+                if (capKbps <= 0 && (isLowRule || isLowTier)) capKbps = 500;
+                if (capKbps <= 0) continue;
+
+                foreach (var c in app.Connections)
+                {
+                    if (c.LocalPort > 0) map[c.LocalPort] = capKbps;
+                }
+            }
+            return map;
         }
 
         public bool Start()
