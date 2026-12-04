@@ -2269,42 +2269,79 @@ namespace CryoNet.Views
             if (statsSvc == null) return;
 
             var report = statsSvc.GetStatsReport(CurrentStatsRange(), CurrentStatsScope());
-            TxtStatsSummaryTotals.Text = $"Download: {NetworkMonitorService.FormatBytes(report.TotalIn)} · Upload: {NetworkMonitorService.FormatBytes(report.TotalOut)}";
-
             long totalBoth = Math.Max(1, report.TotalIn + report.TotalOut);
             double dlRatio = (double)report.TotalIn / totalBoth;
+            int dlPct = (int)Math.Round(dlRatio * 100.0);
+            int ulPct = 100 - dlPct;
+            TxtStatsSummaryTotals.Text = $"↓ {NetworkMonitorService.FormatBytes(report.TotalIn)} ({dlPct}%) · ↑ {NetworkMonitorService.FormatBytes(report.TotalOut)} ({ulPct}%)";
             ColDlShare.Width = new GridLength(Math.Max(0.05, dlRatio), GridUnitType.Star);
             ColUlShare.Width = new GridLength(Math.Max(0.05, 1.0 - dlRatio), GridUnitType.Star);
 
             StatsBarCanvas.Children.Clear();
             double cw = StatsBarCanvas.ActualWidth > 40 ? StatsBarCanvas.ActualWidth : 680;
-            double ch = StatsBarCanvas.ActualHeight > 30 ? StatsBarCanvas.ActualHeight : 110;
+            double ch = StatsBarCanvas.ActualHeight > 30 ? StatsBarCanvas.ActualHeight : 115;
             if (report.Buckets.Count > 0)
             {
                 long maxBucket = Math.Max(1024, report.Buckets.Max(b => Math.Max(b.InternetInBytes + b.LocalInBytes, b.InternetOutBytes + b.LocalOutBytes)));
-                double slotW = cw / Math.Max(1, report.Buckets.Count);
-                double barW = Math.Max(4, slotW * 0.34);
+                var divBrush = TryFindResource("DividerBrush") as Brush ?? Brushes.Gray;
+                var mutedBrush = TryFindResource("TextMutedBrush") as Brush ?? Brushes.Gray;
                 var dlBrush = TryFindResource("DownloadBrush") as Brush ?? Brushes.DeepSkyBlue;
                 var ulBrush = TryFindResource("UploadBrush") as Brush ?? Brushes.YellowGreen;
 
-                for (int i = 0; i < report.Buckets.Count; i++)
+                double plotTop = 18;
+                double plotBottom = ch - 18;
+                double plotH = Math.Max(20, plotBottom - plotTop);
+
+                foreach (double frac in new[] { 0.25, 0.5, 0.75 })
+                {
+                    double gy = plotBottom - frac * plotH;
+                    var gl = new Line { X1 = 0, X2 = cw, Y1 = gy, Y2 = gy, Stroke = divBrush, StrokeThickness = 0.8, StrokeDashArray = new DoubleCollection { 3, 3 }, Opacity = 0.6 };
+                    StatsBarCanvas.Children.Add(gl);
+                }
+
+                var peakLbl = new TextBlock { Text = $"Peak: {NetworkMonitorService.FormatBytes(maxBucket)}", Foreground = mutedBrush, FontSize = 9, FontFamily = new FontFamily("Consolas") };
+                Canvas.SetLeft(peakLbl, 2);
+                Canvas.SetTop(peakLbl, 1);
+                StatsBarCanvas.Children.Add(peakLbl);
+
+                int count = report.Buckets.Count;
+                double slotW = cw / Math.Max(1, count);
+                double barW = Math.Clamp(slotW * 0.24, 5, 18);
+                double pairW = barW * 2 + 3;
+                int labelStep = count > 14 ? Math.Max(1, count / 10) : 1;
+                var range = CurrentStatsRange();
+
+                for (int i = 0; i < count; i++)
                 {
                     var b = report.Buckets[i];
                     long inB = CurrentStatsScope() switch { StatsTrafficScope.Internet => b.InternetInBytes, StatsTrafficScope.Local => b.LocalInBytes, _ => b.InternetInBytes + b.LocalInBytes };
                     long outB = CurrentStatsScope() switch { StatsTrafficScope.Internet => b.InternetOutBytes, StatsTrafficScope.Local => b.LocalOutBytes, _ => b.InternetOutBytes + b.LocalOutBytes };
 
-                    double hIn = Math.Max(2, (inB / (double)maxBucket) * (ch - 18));
-                    double hOut = Math.Max(2, (outB / (double)maxBucket) * (ch - 18));
+                    double hIn = Math.Max(2, (inB / (double)maxBucket) * plotH);
+                    double hOut = Math.Max(2, (outB / (double)maxBucket) * plotH);
+                    double gx = i * slotW + Math.Max(2, (slotW - pairW) / 2.0);
+                    string tLbl = b.HourKey.Length >= 13
+                        ? (range is StatsTimeRange.Last24Hours or StatsTimeRange.Today ? $"{b.HourKey.Substring(11, 2)}:00" : b.HourKey.Substring(5, 5))
+                        : b.HourKey;
+                    string tipText = $"{tLbl}\n↓ {NetworkMonitorService.FormatBytes(inB)} · ↑ {NetworkMonitorService.FormatBytes(outB)}";
 
-                    var rIn = new Rectangle { Width = barW, Height = hIn, Fill = dlBrush, RadiusX = 1.5, RadiusY = 1.5 };
-                    Canvas.SetLeft(rIn, i * slotW + 2);
-                    Canvas.SetTop(rIn, ch - hIn - 12);
+                    var rIn = new Rectangle { Width = barW, Height = hIn, Fill = dlBrush, RadiusX = 3, RadiusY = 3, ToolTip = tipText };
+                    Canvas.SetLeft(rIn, gx);
+                    Canvas.SetTop(rIn, plotBottom - hIn);
                     StatsBarCanvas.Children.Add(rIn);
 
-                    var rOut = new Rectangle { Width = barW, Height = hOut, Fill = ulBrush, RadiusX = 1.5, RadiusY = 1.5 };
-                    Canvas.SetLeft(rOut, i * slotW + barW + 4);
-                    Canvas.SetTop(rOut, ch - hOut - 12);
+                    var rOut = new Rectangle { Width = barW, Height = hOut, Fill = ulBrush, RadiusX = 3, RadiusY = 3, ToolTip = tipText };
+                    Canvas.SetLeft(rOut, gx + barW + 3);
+                    Canvas.SetTop(rOut, plotBottom - hOut);
                     StatsBarCanvas.Children.Add(rOut);
+
+                    if (i % labelStep == 0)
+                    {
+                        var xLbl = new TextBlock { Text = tLbl, Foreground = mutedBrush, FontSize = 9, FontFamily = new FontFamily("Consolas") };
+                        Canvas.SetLeft(xLbl, Math.Max(0, gx + pairW / 2.0 - 14));
+                        Canvas.SetTop(xLbl, plotBottom + 3);
+                        StatsBarCanvas.Children.Add(xLbl);
+                    }
                 }
             }
 
