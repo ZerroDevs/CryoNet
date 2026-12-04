@@ -353,6 +353,8 @@ namespace CryoNet.Models
         public string HotspotSourceAdapterId { get; set; } = "";
         public string HotspotDnsId { get; set; } = "adguard"; // adguard acts as ad-blocker
         public bool HotspotAdBlockEnabled { get; set; } = true;
+        public bool HotspotGuestGuardEnabled { get; set; } = false;
+        public int HotspotMaxClients { get; set; } = 8;
 
         public Dictionary<string, AppNetworkRule> AppRules { get; set; } = new(StringComparer.OrdinalIgnoreCase);
         public List<CustomFilterRule> CustomFilters { get; set; } = new();

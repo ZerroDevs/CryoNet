@@ -942,6 +942,29 @@ namespace CryoNet.Tests
                 AssertTrue(rules["ACTIVE"].InternetAllowed && rules["ACTIVE"].AccessExpiresUtc.HasValue);
                 var totalSummary = HotspotForwardShaper.Instance.GetTotalTrafficSummary();
                 AssertTrue(totalSummary.TotalDlBps >= 0 && totalSummary.TotalUlBps >= 0);
+
+                // Command Palette hotspot verbs
+                AssertTrue(CommandPaletteService.ParseCommand("hotspot start").Kind == PaletteActionKind.HotspotAction);
+                AssertTrue(CommandPaletteService.ParseCommand("hotspot stop").Target == "stop");
+                AssertTrue(CommandPaletteService.ParseCommand("hotspot repair").Target == "repair");
+
+                // Guest Guard disabled by default + Max Clients limit
+                var sDef = new NetSettings();
+                AssertTrue(!sDef.HotspotGuestGuardEnabled && sDef.HotspotMaxClients == 8);
+                var c1 = new HotspotClientInfo { IpAddress = "192.168.137.10", MacAddress = "AA-BB-CC-11-22-33" };
+                var c2 = new HotspotClientInfo { IpAddress = "192.168.137.11", MacAddress = "AA-BB-CC-11-22-44" };
+                var known = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                sDef.HotspotMaxClients = 1;
+                var polMax = HotspotService.ApplyJoinPolicies(new[] { c1, c2 }, sDef, known);
+                AssertTrue(polMax.NewlyJoinedLabels.Count == 2 && polMax.NewlyBlocked.Count == 1 && !c2.InternetAllowed);
+
+                // Guest Guard enabled auto-blocks unknown device
+                var sGuard = new NetSettings { HotspotGuestGuardEnabled = true };
+                var c3 = new HotspotClientInfo { IpAddress = "192.168.137.12", MacAddress = "AA-BB-CC-11-22-55" };
+                var polGuard = HotspotService.ApplyJoinPolicies(new[] { c3 }, sGuard, new HashSet<string>(StringComparer.OrdinalIgnoreCase));
+                AssertTrue(polGuard.NewlyBlocked.Count == 1 && !c3.InternetAllowed);
+
+                HotspotForwardShaper.Instance.ResetTrafficCounters();
             });
 
             Console.WriteLine($"CHECKS={_checks} FAILURES={_failures}");

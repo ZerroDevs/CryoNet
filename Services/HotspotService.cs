@@ -823,6 +823,65 @@ $res.Status.ToString()
             return expired;
         }
 
+        public static (List<HotspotClientRule> NewlyBlocked, List<string> NewlyJoinedLabels) ApplyJoinPolicies(
+            IReadOnlyList<HotspotClientInfo> clients,
+            NetSettings settings,
+            HashSet<string> knownSessionMacs)
+        {
+            var newlyBlocked = new List<HotspotClientRule>();
+            var newlyJoined = new List<string>();
+            if (clients == null || clients.Count == 0 || settings == null) return (newlyBlocked, newlyJoined);
+
+            int maxAllowed = Math.Clamp(settings.HotspotMaxClients, 1, 12);
+            int activeAllowed = clients.Count(c =>
+            {
+                string normC = LanGuardAndDnsTailService.NormalizeMac(c.MacAddress);
+                string keyC = normC.Length == 12 ? normC : c.IpAddress;
+                if (!knownSessionMacs.Contains(keyC)) return false;
+                var r = FindClientRule(settings.HotspotClients, c.MacAddress, c.IpAddress);
+                return r?.InternetAllowed ?? true;
+            });
+
+            foreach (var c in clients)
+            {
+                string norm = LanGuardAndDnsTailService.NormalizeMac(c.MacAddress);
+                string key = norm.Length == 12 ? norm : c.IpAddress;
+                if (string.IsNullOrWhiteSpace(key)) continue;
+
+                bool firstSeenThisSession = knownSessionMacs.Add(key);
+                if (!firstSeenThisSession) continue;
+
+                string label = !string.IsNullOrWhiteSpace(c.CustomName) ? c.CustomName
+                    : (!string.IsNullOrWhiteSpace(c.HostName) && c.HostName != c.IpAddress ? c.HostName : c.IpAddress);
+                newlyJoined.Add(label);
+
+                var existing = FindClientRule(settings.HotspotClients, c.MacAddress, c.IpAddress);
+                bool shouldBlockForGuestGuard = settings.HotspotGuestGuardEnabled && existing == null;
+                bool shouldBlockForMaxCap = (existing?.InternetAllowed ?? true) && activeAllowed >= maxAllowed;
+
+                if (shouldBlockForGuestGuard || shouldBlockForMaxCap)
+                {
+                    var rule = existing ?? new HotspotClientRule
+                    {
+                        MacAddress = c.MacAddress,
+                        IpAddress = c.IpAddress
+                    };
+                    rule.InternetAllowed = false;
+                    if (!string.IsNullOrWhiteSpace(c.IpAddress) && c.IpAddress != "Connected") rule.IpAddress = c.IpAddress;
+                    if (!string.IsNullOrWhiteSpace(c.MacAddress)) rule.MacAddress = c.MacAddress;
+                    settings.HotspotClients[key] = rule;
+                    c.InternetAllowed = false;
+                    newlyBlocked.Add(rule);
+                }
+                else if (existing?.InternetAllowed ?? true)
+                {
+                    activeAllowed++;
+                }
+            }
+
+            return (newlyBlocked, newlyJoined);
+        }
+
         public static Task<(bool Ok, string Message)> RepairIcsServiceAsync(Action<string>? onProgress = null) => Task.Run(() =>
         {
             onProgress?.Invoke("Stopping Windows SharedAccess service...|Preparing: Restart Mobile Hotspot Service (icssvc)");

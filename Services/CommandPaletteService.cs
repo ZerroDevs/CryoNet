@@ -22,7 +22,8 @@ namespace CryoNet.Services
         RepairFlush,
         DiscoverMtu,
         ProbeRegions,
-        ToggleSimpleMode
+        ToggleSimpleMode,
+        HotspotAction
     }
 
     public sealed class ParsedPaletteCommand
@@ -67,6 +68,9 @@ namespace CryoNet.Services
             new PaletteSuggestion { CommandText = "tab rules", Description = "Jump to Filters, Automation & Security" },
             new PaletteSuggestion { CommandText = "tab stats", Description = "Jump to Stats, Logs & 24x7 Heatmap" },
             new PaletteSuggestion { CommandText = "tab dns", Description = "Jump to DNS & Wi-Fi" },
+            new PaletteSuggestion { CommandText = "hotspot start", Description = "Start Windows Mobile Hotspot" },
+            new PaletteSuggestion { CommandText = "hotspot stop", Description = "Stop Windows Mobile Hotspot" },
+            new PaletteSuggestion { CommandText = "hotspot repair", Description = "Repair Windows ICS (SharedAccess + icssvc)" },
         };
 
         public static List<PaletteSuggestion> FilterSuggestions(
@@ -180,6 +184,15 @@ namespace CryoNet.Services
                     return new ParsedPaletteCommand { Kind = PaletteActionKind.ToggleSimpleMode, BoolArg = true };
                 case "pro":
                     return new ParsedPaletteCommand { Kind = PaletteActionKind.ToggleSimpleMode, BoolArg = false };
+                case "hotspot":
+                    string hArg = arg1.ToLowerInvariant();
+                    if (hArg is "start" or "on")
+                        return new ParsedPaletteCommand { Kind = PaletteActionKind.HotspotAction, Target = "start" };
+                    if (hArg is "stop" or "off")
+                        return new ParsedPaletteCommand { Kind = PaletteActionKind.HotspotAction, Target = "stop" };
+                    if (hArg is "repair" or "ics")
+                        return new ParsedPaletteCommand { Kind = PaletteActionKind.HotspotAction, Target = "repair" };
+                    return new ParsedPaletteCommand { Kind = PaletteActionKind.SwitchTab, Target = "hotspot" };
                 default:
                     return new ParsedPaletteCommand { Kind = PaletteActionKind.None };
             }

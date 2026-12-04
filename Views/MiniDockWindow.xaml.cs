@@ -61,6 +61,18 @@ namespace CryoNet.Views
                 TxtDockFocus.Visibility = Visibility.Collapsed;
             }
 
+            var hs = HotspotService.LatestStatusSnapshot;
+            if (hs.IsRunning)
+            {
+                int effMax = Math.Min(Math.Clamp(s.HotspotMaxClients, 1, 12), Math.Max(1, hs.MaxClientCount));
+                TxtDockHotspot.Text = $"Hotspot · {hs.ClientCount}/{effMax}";
+                TxtDockHotspot.Visibility = Visibility.Visible;
+            }
+            else
+            {
+                TxtDockHotspot.Visibility = Visibility.Collapsed;
+            }
+
             var apps = (App.CurrentApp?.LatestApps ?? Array.Empty<AppNetworkEntry>()).Take(4).Select(a => new MiniDockAppRowVm
             {
                 AppName = a.AppName,

@@ -63,7 +63,12 @@
                             <RadioButton x:Name="TabRules" Content="{DynamicResource Nav_Rules}" ToolTip="{DynamicResource Nav_Rules}" GroupName="NetNav" Checked="Tab_Checked" Style="{StaticResource SidebarNavBtn}" Tag="M8,1.5 L13.5,4 L13.5,8 C13.5,11.5 11,13.8 8,15 C5,13.8 2.5,11.5 2.5,8 L2.5,4 Z"/>
                             <RadioButton x:Name="TabStats" Content="{DynamicResource Nav_Stats}" ToolTip="{DynamicResource Nav_Stats}" GroupName="NetNav" Checked="Tab_Checked" Style="{StaticResource SidebarNavBtn}" Tag="M2,13 L14,13 M4,13 L4,8 M8,13 L8,4 M12,13 L12,6"/>
                             <RadioButton x:Name="TabDns" Content="{DynamicResource Nav_DnsWifi}" ToolTip="{DynamicResource Nav_DnsWifi}" GroupName="NetNav" Checked="Tab_Checked" Style="{StaticResource SidebarNavBtn}" Tag="M8,13 L8,13 M4.5,10 C6.5,8 9.5,8 11.5,10 M2,7.5 C5.5,4 10.5,4 14,7.5"/>
-                            <RadioButton x:Name="TabHotspot" Content="{DynamicResource Nav_Hotspot}" ToolTip="{DynamicResource Nav_Hotspot}" GroupName="NetNav" Checked="Tab_Checked" Style="{StaticResource SidebarNavBtn}" Tag="M8,11 C9.1,11 10,10.1 10,9 C10,7.9 9.1,7 8,7 C6.9,7 6,7.9 6,9 C6,10.1 6.9,11 8,11 Z M3.5,13 C2,11 2,7 3.5,5 M12.5,5 C14,7 14,11 12.5,13"/>
+                            <Grid>
+                                <RadioButton x:Name="TabHotspot" Content="{DynamicResource Nav_Hotspot}" ToolTip="{DynamicResource Nav_Hotspot}" GroupName="NetNav" Checked="Tab_Checked" Style="{StaticResource SidebarNavBtn}" Tag="M8,11 C9.1,11 10,10.1 10,9 C10,7.9 9.1,7 8,7 C6.9,7 6,7.9 6,9 C6,10.1 6.9,11 8,11 Z M3.5,13 C2,11 2,7 3.5,5 M12.5,5 C14,7 14,11 12.5,13"/>
+                                <Border x:Name="PnlSidebarHotspotPill" Visibility="Collapsed" IsHitTestVisible="False" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,8,0" Background="#143322" BorderBrush="#22C55E" BorderThickness="1" CornerRadius="8" Padding="5,1">
+                                    <TextBlock x:Name="TxtSidebarHotspotCount" Text="0/8" Foreground="#4ADE80" FontSize="9" FontWeight="SemiBold"/>
+                                </Border>
+                            </Grid>
                             <RadioButton x:Name="TabSettings" Content="{DynamicResource Nav_Settings}" ToolTip="{DynamicResource Nav_Settings}" GroupName="NetNav" Checked="Tab_Checked" Style="{StaticResource SidebarNavBtn}" Tag="M8,10.5 C9.4,10.5 10.5,9.4 10.5,8 C10.5,6.6 9.4,5.5 8,5.5 C6.6,5.5 5.5,6.6 5.5,8 C5.5,9.4 6.6,10.5 8,10.5 Z M8,2 L8,4 M8,12 L8,14 M2,8 L4,8 M12,8 L14,8 M3.8,3.8 L5.2,5.2 M10.8,10.8 L12.2,12.2 M12.2,3.8 L10.8,5.2 M5.2,10.8 L3.8,12.2"/>
                         </StackPanel>
                     </ScrollViewer>
@@ -1987,7 +1992,9 @@
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*"/>
                                             <ColumnDefinition Width="8"/>
-                                            <ColumnDefinition Width="100"/>
+                                            <ColumnDefinition Width="96"/>
+                                            <ColumnDefinition Width="8"/>
+                                            <ColumnDefinition Width="86"/>
                                         </Grid.ColumnDefinitions>
                                         <StackPanel Grid.Column="0">
                                             <TextBlock Text="Password (8+ chars)" Foreground="{DynamicResource TextMutedBrush}" FontSize="10" Margin="0,0,0,2"/>
@@ -2015,9 +2022,27 @@
                                                 <ComboBoxItem Tag="FiveGhz" Content="5 GHz"/>
                                             </ComboBox>
                                         </StackPanel>
+                                        <StackPanel Grid.Column="4">
+                                            <TextBlock Text="Max Devices" Foreground="{DynamicResource TextMutedBrush}" FontSize="10" Margin="0,0,0,2"/>
+                                            <ComboBox x:Name="CmbHotspotMaxClients" Style="{StaticResource CryoComboBox}" SelectedValuePath="Tag" SelectedIndex="7" SelectionChanged="HotspotSetting_Changed" ToolTip="Maximum simultaneous connected devices (1-12)">
+                                                <ComboBoxItem Tag="1" Content="1"/>
+                                                <ComboBoxItem Tag="2" Content="2"/>
+                                                <ComboBoxItem Tag="3" Content="3"/>
+                                                <ComboBoxItem Tag="4" Content="4"/>
+                                                <ComboBoxItem Tag="5" Content="5"/>
+                                                <ComboBoxItem Tag="6" Content="6"/>
+                                                <ComboBoxItem Tag="7" Content="7"/>
+                                                <ComboBoxItem Tag="8" Content="8"/>
+                                                <ComboBoxItem Tag="9" Content="9"/>
+                                                <ComboBoxItem Tag="10" Content="10"/>
+                                                <ComboBoxItem Tag="11" Content="11"/>
+                                                <ComboBoxItem Tag="12" Content="12"/>
+                                            </ComboBox>
+                                        </StackPanel>
                                     </Grid>
 
                                     <CheckBox x:Name="ChkHotspotAdBlock" Style="{StaticResource CryoCheckBox}" Content="{DynamicResource Hs_AdBlock}" Checked="HotspotSetting_Changed" Unchecked="HotspotSetting_Changed" Margin="0,0,0,6"/>
+                                    <CheckBox x:Name="ChkHotspotGuestGuard" Style="{StaticResource CryoCheckBox}" Content="Guest Guard: auto-block new unknown devices until approved" Checked="HotspotSetting_Changed" Unchecked="HotspotSetting_Changed" Margin="0,0,0,6"/>
                                     <CheckBox x:Name="ChkHotspotAutoStart" Style="{StaticResource CryoCheckBox}" Content="Auto-start Hotspot on boot &amp; after sleep/wake" Checked="HotspotSetting_Changed" Unchecked="HotspotSetting_Changed" Margin="0,0,0,8"/>
 
                                     <StackPanel Orientation="Horizontal">
@@ -2053,6 +2078,7 @@
                                     <StackPanel Orientation="Horizontal" DockPanel.Dock="Left" VerticalAlignment="Center">
                                         <TextBlock Text="{DynamicResource Hs_ClientsTitle}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"/>
                                         <TextBlock x:Name="TxtHotspotTotalTraffic" Text="" Foreground="#38BDF8" FontSize="10" Margin="10,0,0,0" VerticalAlignment="Center" Visibility="Collapsed"/>
+                                        <Button x:Name="BtnResetHotspotStats" Content="Reset" Style="{StaticResource SecondaryBtn}" Padding="5,1" FontSize="9" Margin="6,0,0,0" Visibility="Collapsed" Click="BtnResetHotspotStats_Click" ToolTip="Reset Hotspot session traffic counters"/>
                                     </StackPanel>
                                     <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" HorizontalAlignment="Right" VerticalAlignment="Center">
                                         <Border x:Name="PnlShaperBadge" Background="#1E293B" BorderBrush="#334155" BorderThickness="1" CornerRadius="3" Padding="6,2" Margin="0,0,6,0" VerticalAlignment="Center">
@@ -2076,7 +2102,7 @@
                                                             <TextBlock Text="{Binding Vendor}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center"/>
                                                             <Button Content="✎" Style="{StaticResource SecondaryBtn}" Padding="4,0" FontSize="9" Margin="6,0,0,0" Tag="{Binding RuleKey}" Click="BtnRenameClient_Click" ToolTip="Set custom device nickname"/>
                                                         </StackPanel>
-                                                        <TextBlock Text="{Binding EndpointLabel}" Foreground="{DynamicResource TextMutedBrush}" FontSize="9.5"/>
+                                                        <TextBlock Text="{Binding EndpointLabel}" Tag="{Binding RuleKey}" MouseLeftButtonUp="EndpointLabel_MouseLeftButtonUp" Cursor="Hand" ToolTip="Click to copy IP &amp; MAC" Foreground="{DynamicResource TextMutedBrush}" FontSize="9.5"/>
                                                         <TextBlock Text="{Binding TrafficLabel}" Foreground="#38BDF8" FontSize="9.5" Visibility="{Binding TrafficVisibility}"/>
                                                     </StackPanel>
                                                     <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" HorizontalAlignment="Right" VerticalAlignment="Center">

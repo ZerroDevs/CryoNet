@@ -210,6 +210,7 @@ namespace CryoNet.Views
         private bool _loadingHotspotClients;
         private System.Windows.Threading.DispatcherTimer? _hotspotAutoRefreshTimer;
         private readonly Dictionary<string, (string Mac, string Ip)> _hotspotClientKeyMap = new(StringComparer.OrdinalIgnoreCase);
+        private readonly HashSet<string> _knownHotspotMacs = new(StringComparer.OrdinalIgnoreCase);
         private IReadOnlyList<(string Mac, string Host)>? _lastWinrtClients;
         private bool _applyingRule;
         private bool _isAppDropdownOpen;
@@ -405,7 +406,9 @@ namespace CryoNet.Views
             TxtHotspotPassword.Text = s.HotspotPassword;
             PwdHotspotPassword.Password = s.HotspotPassword;
             SelectTag(CmbHotspotBand, s.HotspotBand.ToString());
+            SelectTag(CmbHotspotMaxClients, Math.Clamp(s.HotspotMaxClients, 1, 12).ToString());
             ChkHotspotAdBlock.IsChecked = s.HotspotAdBlockEnabled;
+            ChkHotspotGuestGuard.IsChecked = s.HotspotGuestGuardEnabled;
             ChkHotspotAutoStart.IsChecked = s.HotspotAutoStartOnBoot;
 
             ChkAutoCheckUpdates.IsChecked = s.AutoCheckUpdates;
@@ -2834,9 +2837,12 @@ namespace CryoNet.Views
         {
             var st = await HotspotService.QueryStatusAsync();
             _hotspotRunning = st.IsRunning;
+            var s = SettingsService.Instance.Current;
+            int effectiveMax = Math.Min(Math.Clamp(s.HotspotMaxClients, 1, 12), Math.Max(1, st.MaxClientCount));
+
             HotspotDot.Fill = new SolidColorBrush(st.IsRunning ? Color.FromRgb(0x22, 0xC5, 0x5E) : Color.FromRgb(0x88, 0x88, 0x88));
             TxtHotspotState.Text = st.IsRunning
-                ? $"Sharing · {st.Ssid} ({st.ClientCount}/{st.MaxClientCount})"
+                ? $"Sharing · {st.Ssid} ({st.ClientCount}/{effectiveMax})"
                 : "Hotspot Stopped";
             TxtHotspotMeta.Text = st.IsRunning
                 ? $"Source: {st.SourceName} · Running {(int)st.Uptime.TotalMinutes} min"
@@ -2845,6 +2851,11 @@ namespace CryoNet.Views
                 ? LocalizationService.Get("Hs_Stop")
                 : LocalizationService.Get("Hs_Start");
             BtnToggleHotspot.Style = TryFindResource(st.IsRunning ? "DangerBtn" : "PrimaryBtn") as Style;
+
+            PnlSidebarHotspotPill.Visibility = st.IsRunning ? Visibility.Visible : Visibility.Collapsed;
+            TxtSidebarHotspotCount.Text = $"{st.ClientCount}/{effectiveMax}";
+            if (!st.IsRunning) _knownHotspotMacs.Clear();
+
             _lastWinrtClients = st.ConnectedClients;
             await RefreshHotspotClientsAsync(st.ConnectedClients, st.IsRunning);
         }
@@ -2863,6 +2874,20 @@ namespace CryoNet.Views
             var clients = await HotspotService.GetConnectedClientsAsync(savedRules, winrtClients ?? _lastWinrtClients);
 
             bool isRunning = hotspotRunning ?? _hotspotRunning;
+            if (isRunning && clients.Count > 0)
+            {
+                var (newlyBlocked, newlyJoined) = HotspotService.ApplyJoinPolicies(clients, SettingsService.Instance.Current, _knownHotspotMacs);
+                if (newlyBlocked.Count > 0)
+                {
+                    foreach (var br in newlyBlocked) HotspotService.ApplyClientRule(br);
+                    SettingsService.Instance.Save(notify: false);
+                    TxtFooterStatus.Text = $"Guest Guard / Max limit auto-blocked: {string.Join(", ", newlyJoined)}";
+                }
+                else if (newlyJoined.Count > 0)
+                {
+                    TxtFooterStatus.Text = $"Hotspot device joined: {string.Join(", ", newlyJoined)}";
+                }
+            }
             if (isRunning && clients.Count > 0)
             {
                 HotspotForwardShaper.Instance.ApplyClientLimits(
@@ -2887,10 +2912,12 @@ namespace CryoNet.Views
             {
                 TxtHotspotTotalTraffic.Text = $"↓ {FormatBytesRate(sumDl)}  ↑ {FormatBytesRate(sumUl)} · Session {FormatTotalBytes(sumTotal)}";
                 TxtHotspotTotalTraffic.Visibility = Visibility.Visible;
+                BtnResetHotspotStats.Visibility = Visibility.Visible;
             }
             else
             {
                 TxtHotspotTotalTraffic.Visibility = Visibility.Collapsed;
+                BtnResetHotspotStats.Visibility = Visibility.Collapsed;
             }
 
             TxtNoClients.Visibility = clients.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -3176,9 +3203,36 @@ namespace CryoNet.Views
             {
                 s.HotspotBand = b;
             }
+            if (int.TryParse((CmbHotspotMaxClients.SelectedItem as ComboBoxItem)?.Tag?.ToString(), out int maxClients))
+            {
+                s.HotspotMaxClients = Math.Clamp(maxClients, 1, 12);
+            }
             s.HotspotAdBlockEnabled = ChkHotspotAdBlock.IsChecked == true;
+            s.HotspotGuestGuardEnabled = ChkHotspotGuestGuard.IsChecked == true;
             s.HotspotAutoStartOnBoot = ChkHotspotAutoStart.IsChecked == true;
             SettingsService.Instance.Save(notify: false);
+            if (_hotspotRunning) _ = RefreshHotspotStateAsync();
+        }
+
+        private async void BtnResetHotspotStats_Click(object sender, RoutedEventArgs e)
+        {
+            HotspotForwardShaper.Instance.ResetTrafficCounters();
+            TxtFooterStatus.Text = "Hotspot session traffic counters reset";
+            await RefreshHotspotClientsAsync();
+        }
+
+        private void EndpointLabel_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+        {
+            if (sender is not TextBlock tb || tb.Tag is not string ruleKey) return;
+            if (_hotspotClientKeyMap.TryGetValue(ruleKey, out var info))
+            {
+                try
+                {
+                    Clipboard.SetText($"{info.Ip} {info.Mac}");
+                    TxtFooterStatus.Text = $"Copied device endpoint ({info.Ip} · {info.Mac})";
+                }
+                catch { }
+            }
         }
 
         private async void BtnRepairIcs_Click(object sender, RoutedEventArgs e)
@@ -4200,6 +4254,12 @@ namespace CryoNet.Views
                     else if (cmd.Target.StartsWith("dns") || cmd.Target.StartsWith("wif")) TabDns.IsChecked = true;
                     else if (cmd.Target.StartsWith("hot")) TabHotspot.IsChecked = true;
                     else if (cmd.Target.StartsWith("set")) TabSettings.IsChecked = true;
+                    break;
+                case PaletteActionKind.HotspotAction:
+                    TabHotspot.IsChecked = true;
+                    if (cmd.Target == "repair") BtnRepairIcs_Click(this, new RoutedEventArgs());
+                    else if (cmd.Target == "start" && !_hotspotRunning) BtnToggleHotspot_Click(this, new RoutedEventArgs());
+                    else if (cmd.Target == "stop" && _hotspotRunning) BtnToggleHotspot_Click(this, new RoutedEventArgs());
                     break;
             }
         }

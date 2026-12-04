@@ -457,6 +457,18 @@ namespace CryoNet.Services
             return (dl, ul, total);
         }
 
+        public void ResetTrafficCounters()
+        {
+            foreach (var c in _counters.Values)
+            {
+                Interlocked.Exchange(ref c.DlBytes, 0);
+                Interlocked.Exchange(ref c.UlBytes, 0);
+                c.LastDlBytes = 0;
+                c.LastUlBytes = 0;
+            }
+            _lastTrafficSnapshotUtc = DateTime.UtcNow;
+        }
+
         private bool EnsureStarted(string filter)
         {
             if (IsRunning && string.Equals(_activeFilter, filter, StringComparison.Ordinal)) return true;
