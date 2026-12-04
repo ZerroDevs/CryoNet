@@ -24,6 +24,7 @@ namespace CryoNet.Services
     /// </summary>
     public static class HotspotService
     {
+        public static bool IsSessionActive { get; private set; }
         private static readonly IReadOnlyDictionary<string, string> OuiVendors =
             new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
             {
@@ -120,6 +121,14 @@ if (-not $profile) {
 }
 $mgr = [Windows.Networking.NetworkOperators.NetworkOperatorTetheringManager]::CreateFromConnectionProfile($profile)
 $cfg = $mgr.GetCurrentAccessPointConfiguration()
+$tClients = @()
+try {
+  $tClients = @($mgr.GetTetheringClients() | ForEach-Object {
+    $h = ''
+    try { $h = ($_.HostNames | Select-Object -First 1).RawName } catch {}
+    @{ mac = $_.MacAddress; host = $h }
+  })
+} catch {}
 @{
   state = $mgr.TetheringOperationalState.ToString()
   ssid = $cfg.Ssid
@@ -127,7 +136,8 @@ $cfg = $mgr.GetCurrentAccessPointConfiguration()
   count = [int]$mgr.ClientCount
   max = [int]$mgr.MaxClientCount
   src = $profile.ProfileName
-} | ConvertTo-Json -Compress
+  clients = $tClients
+} | ConvertTo-Json -Compress -Depth 3
 ";
                 string json = RunHiddenPowerShellCapture(ps);
                 try
@@ -137,7 +147,18 @@ $cfg = $mgr.GetCurrentAccessPointConfiguration()
                     string state = r.TryGetProperty("state", out var st) ? st.GetString() ?? "Off" : "Off";
                     bool running = state.Equals("On", StringComparison.OrdinalIgnoreCase);
                     if (running && !_startedUtc.HasValue) _startedUtc = DateTime.UtcNow;
-                    if (!running) _startedUtc = null;
+                    if (!running) { _startedUtc = null; IsSessionActive = false; }
+
+                    var tList = new List<(string Mac, string Host)>();
+                    if (r.TryGetProperty("clients", out var clEl) && clEl.ValueKind == JsonValueKind.Array)
+                    {
+                        foreach (var item in clEl.EnumerateArray())
+                        {
+                            string mac = item.TryGetProperty("mac", out var mEl) ? mEl.GetString() ?? "" : "";
+                            string host = item.TryGetProperty("host", out var hEl) ? hEl.GetString() ?? "" : "";
+                            if (!string.IsNullOrWhiteSpace(mac)) tList.Add((mac, host));
+                        }
+                    }
 
                     return new HotspotRuntimeStatus
                     {
@@ -148,7 +169,8 @@ $cfg = $mgr.GetCurrentAccessPointConfiguration()
                         ClientCount = r.TryGetProperty("count", out var ct) ? ct.GetInt32() : 0,
                         MaxClientCount = r.TryGetProperty("max", out var mx) ? mx.GetInt32() : 8,
                         SourceName = r.TryGetProperty("src", out var sr) ? sr.GetString() ?? "" : "",
-                        Uptime = _startedUtc.HasValue ? DateTime.UtcNow - _startedUtc.Value : TimeSpan.Zero
+                        Uptime = _startedUtc.HasValue ? DateTime.UtcNow - _startedUtc.Value : TimeSpan.Zero,
+                        ConnectedClients = tList
                     };
                 }
                 catch
@@ -182,7 +204,6 @@ $cfg = $mgr.GetCurrentAccessPointConfiguration()
             string safePwd = password.Replace("'", "''");
             string ps = $@"
 $ErrorActionPreference = 'Stop'
-Add-Type -AssemblyName System.Runtime.WindowsRuntime
 [Windows.Networking.Connectivity.NetworkInformation, Windows.Networking.Connectivity, ContentType=WindowsRuntime] | Out-Null
 [Windows.Networking.NetworkOperators.NetworkOperatorTetheringManager, Windows.Networking.NetworkOperators, ContentType=WindowsRuntime] | Out-Null
 $mAsTask1 = ([System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object {{ $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1' }})[0]
@@ -207,6 +228,7 @@ $res.Status.ToString()
                 bool ok = res.Contains("Success", StringComparison.OrdinalIgnoreCase);
                 if (ok)
                 {
+                    IsSessionActive = true;
                     _startedUtc = DateTime.UtcNow;
                     if (adBlockEnabled || !string.IsNullOrWhiteSpace(hotspotDnsId))
                     {
@@ -228,7 +250,6 @@ $res.Status.ToString()
         {
             string ps = @"
 $ErrorActionPreference = 'SilentlyContinue'
-Add-Type -AssemblyName System.Runtime.WindowsRuntime
 [Windows.Networking.Connectivity.NetworkInformation, Windows.Networking.Connectivity, ContentType=WindowsRuntime] | Out-Null
 [Windows.Networking.NetworkOperators.NetworkOperatorTetheringManager, Windows.Networking.NetworkOperators, ContentType=WindowsRuntime] | Out-Null
 $mAsTask1 = ([System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object { $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1' })[0]
@@ -243,13 +264,17 @@ $res.Status.ToString()
             {
                 string outStr = RunHiddenPowerShellCapture(ps);
                 _startedUtc = null;
+                IsSessionActive = false;
                 return outStr.Contains("Success", StringComparison.OrdinalIgnoreCase);
             }).ConfigureAwait(false);
         }
 
-        public static List<HotspotClientInfo> GetConnectedClients(IReadOnlyDictionary<string, HotspotClientRule> savedRules)
+        public static List<HotspotClientInfo> GetConnectedClients(
+            IReadOnlyDictionary<string, HotspotClientRule> savedRules,
+            IReadOnlyList<(string Mac, string Host)>? winrtClients = null)
         {
             var clients = new List<HotspotClientInfo>();
+            string arpOut = "";
             try
             {
                 using var proc = Process.Start(new ProcessStartInfo
@@ -260,15 +285,69 @@ $res.Status.ToString()
                     UseShellExecute = false,
                     CreateNoWindow = true
                 });
-                if (proc == null) return clients;
-                string output = proc.StandardOutput.ReadToEnd();
-                proc.WaitForExit(2000);
-                return ParseHotspotArpClients(output, savedRules);
+                if (proc != null)
+                {
+                    arpOut = proc.StandardOutput.ReadToEnd();
+                    proc.WaitForExit(2000);
+                    clients = ParseHotspotArpClients(arpOut, savedRules);
+                }
             }
-            catch
+            catch { }
+
+            if (winrtClients != null && winrtClients.Count > 0)
             {
-                return clients;
+                // Build global MAC -> IP lookup from full ARP table (handles non-192.168.137.x ICS subnets)
+                var arpMacToIp = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                foreach (string raw in arpOut.Split('\n'))
+                {
+                    var parts = raw.Trim().Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+                    if (parts.Length >= 3 && parts[2].Equals("dynamic", StringComparison.OrdinalIgnoreCase))
+                    {
+                        string norm = LanGuardAndDnsTailService.NormalizeMac(parts[1]);
+                        if (norm.Length == 12 && !arpMacToIp.ContainsKey(norm)) arpMacToIp[norm] = parts[0];
+                    }
+                }
+
+                var existingMacs = new HashSet<string>(clients.Select(c => LanGuardAndDnsTailService.NormalizeMac(c.MacAddress)), StringComparer.OrdinalIgnoreCase);
+                foreach (var (rawMac, rawHost) in winrtClients)
+                {
+                    string norm = LanGuardAndDnsTailService.NormalizeMac(rawMac);
+                    if (norm.Length != 12) continue;
+                    string dashedMac = string.Join("-", Enumerable.Range(0, 6).Select(i => norm.Substring(i * 2, 2)));
+                    if (existingMacs.Contains(norm))
+                    {
+                        int idx = clients.FindIndex(c => LanGuardAndDnsTailService.NormalizeMac(c.MacAddress) == norm);
+                        if (idx >= 0 && !string.IsNullOrWhiteSpace(rawHost) && clients[idx].HostName == clients[idx].IpAddress)
+                        {
+                            var old = clients[idx];
+                            clients[idx] = new HotspotClientInfo
+                            {
+                                IpAddress = old.IpAddress,
+                                MacAddress = old.MacAddress,
+                                Vendor = old.Vendor,
+                                HostName = rawHost,
+                                InternetAllowed = old.InternetAllowed,
+                                GamingMode = old.GamingMode
+                            };
+                        }
+                        continue;
+                    }
+                    arpMacToIp.TryGetValue(norm, out string? ip);
+                    string ipVal = string.IsNullOrWhiteSpace(ip) ? "Connected" : ip;
+                    savedRules.TryGetValue(ipVal, out var rule);
+                    clients.Add(new HotspotClientInfo
+                    {
+                        IpAddress = ipVal,
+                        MacAddress = dashedMac,
+                        Vendor = LookupVendor(dashedMac),
+                        HostName = string.IsNullOrWhiteSpace(rawHost) ? ipVal : rawHost,
+                        InternetAllowed = rule?.InternetAllowed ?? true,
+                        GamingMode = rule?.GamingMode ?? false
+                    });
+                    existingMacs.Add(norm);
+                }
             }
+            return clients;
         }
 
         internal static List<HotspotClientInfo> ParseHotspotArpClients(
@@ -487,9 +566,8 @@ $res.Status.ToString()
                 });
                 if (proc == null) return "";
                 string stdout = proc.StandardOutput.ReadToEnd();
-                string stderr = proc.StandardError.ReadToEnd();
                 proc.WaitForExit(12000);
-                return !string.IsNullOrWhiteSpace(stdout) ? stdout : stderr;
+                return stdout;
             }
             catch
             {

@@ -251,6 +251,7 @@ namespace CryoNet.Models
         public int MaxClientCount { get; init; } = 8;
         public string SourceName { get; init; } = "";
         public TimeSpan Uptime { get; init; }
+        public IReadOnlyList<(string Mac, string Host)> ConnectedClients { get; init; } = Array.Empty<(string, string)>();
     }
 
     public sealed class GameAnalyzerSample

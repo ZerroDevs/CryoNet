@@ -2809,17 +2809,18 @@ namespace CryoNet.Views
             BtnToggleHotspot.Content = st.IsRunning
                 ? LocalizationService.Get("Hs_Stop")
                 : LocalizationService.Get("Hs_Start");
-            RefreshHotspotClients();
+            BtnToggleHotspot.Style = TryFindResource(st.IsRunning ? "DangerBtn" : "PrimaryBtn") as Style;
+            RefreshHotspotClients(st.ConnectedClients);
         }
 
-        private void RefreshHotspotClients()
+        private void RefreshHotspotClients(IReadOnlyList<(string Mac, string Host)>? winrtClients = null)
         {
-            var clients = HotspotService.GetConnectedClients(SettingsService.Instance.Current.HotspotClients);
+            var clients = HotspotService.GetConnectedClients(SettingsService.Instance.Current.HotspotClients, winrtClients);
             TxtNoClients.Visibility = clients.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
             LstHotspotClients.ItemsSource = clients.Select(c => new HotspotClientRowVm
             {
                 IpAddress = c.IpAddress,
-                Vendor = c.Vendor,
+                Vendor = string.IsNullOrWhiteSpace(c.HostName) || c.HostName == c.IpAddress ? c.Vendor : $"{c.HostName} · {c.Vendor}",
                 EndpointLabel = $"{c.IpAddress} · {c.MacAddress}",
                 InternetBtnText = c.InternetAllowed ? "Internet: ON" : "Blocked",
                 GamingBtnText = c.GamingMode ? "Gaming: ON" : "Gaming: OFF"

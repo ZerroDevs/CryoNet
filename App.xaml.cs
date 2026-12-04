@@ -1231,6 +1231,10 @@ namespace CryoNet
             MemoryTrimService.Cancel(shuttingDown: true);
             try { Microsoft.Win32.SystemEvents.PowerModeChanged -= OnPowerModeChanged; } catch { }
             StatsService.FlushStatsIfDue(force: true);
+            if (HotspotService.IsSessionActive)
+            {
+                try { HotspotService.StopHotspotAsync().Wait(2500); } catch { }
+            }
             try { _tray?.Dispose(); _tray = null; } catch { }
             RemoteAdmin.Dispose();
             NetTalk.Dispose();
@@ -1247,6 +1251,10 @@ namespace CryoNet
 
         protected override void OnExit(ExitEventArgs e)
         {
+            if (HotspotService.IsSessionActive)
+            {
+                try { HotspotService.StopHotspotAsync().Wait(2500); } catch { }
+            }
             try { _tray?.Dispose(); _tray = null; } catch { }
             base.OnExit(e);
         }
