@@ -1996,9 +1996,15 @@
                                                     <ColumnDefinition Width="*"/>
                                                     <ColumnDefinition Width="Auto"/>
                                                 </Grid.ColumnDefinitions>
-                                                <PasswordBox x:Name="PwdHotspotPassword" Grid.Column="0" Background="{DynamicResource InputBackgroundBrush}" Foreground="{DynamicResource TextPrimaryBrush}" BorderBrush="{DynamicResource InputBorderBrush}" BorderThickness="1" Padding="7,4" FontSize="11" PasswordChanged="HotspotPwd_Changed"/>
-                                                <TextBox x:Name="TxtHotspotPassword" Grid.Column="0" Visibility="Collapsed" Background="{DynamicResource InputBackgroundBrush}" Foreground="{DynamicResource TextPrimaryBrush}" BorderBrush="{DynamicResource InputBorderBrush}" BorderThickness="1" Padding="7,4" FontSize="11" TextChanged="HotspotField_Changed"/>
-                                                <Button x:Name="BtnToggleHotspotPwd" Grid.Column="1" Content="Show" Style="{StaticResource SecondaryBtn}" Padding="7,4" FontSize="9.5" Margin="4,0,0,0" Click="BtnToggleHotspotPwd_Click" ToolTip="Show or hide Hotspot password"/>
+                                                <Border Grid.Column="0" Height="30" CornerRadius="4" Background="{DynamicResource InputBackgroundBrush}" BorderBrush="{DynamicResource InputBorderBrush}" BorderThickness="1">
+                                                    <Grid>
+                                                        <PasswordBox x:Name="PwdHotspotPassword" Background="Transparent" Foreground="{DynamicResource TextPrimaryBrush}" BorderThickness="0" Padding="8,0" FontSize="11" VerticalContentAlignment="Center" PasswordChanged="HotspotPwd_Changed"/>
+                                                        <TextBox x:Name="TxtHotspotPassword" Visibility="Collapsed" Background="Transparent" Foreground="{DynamicResource TextPrimaryBrush}" BorderThickness="0" Padding="8,0" FontSize="11" VerticalContentAlignment="Center" TextChanged="HotspotField_Changed"/>
+                                                    </Grid>
+                                                </Border>
+                                                <Button x:Name="BtnToggleHotspotPwd" Grid.Column="1" Width="32" Height="30" Style="{StaticResource SecondaryBtn}" Padding="0" Margin="4,0,0,0" Click="BtnToggleHotspotPwd_Click" ToolTip="Show or hide Hotspot password">
+                                                    <Path x:Name="IconHotspotPwdEye" Width="15" Height="15" Stretch="Uniform" Fill="{DynamicResource TextPrimaryBrush}" Data="M12,4.5C7,4.5 2.73,7.61 1,12C2.73,16.39 7,19.5 12,19.5C17,19.5 21.27,16.39 23,12C21.27,7.61 17,4.5 12,4.5M12,17A5,5 0 0,1 7,12A5,5 0 0,1 12,7A5,5 0 0,1 17,12A5,5 0 0,1 12,17M12,9A3,3 0 0,0 9,12A3,3 0 0,0 12,15A3,3 0 0,0 15,12A3,3 0 0,0 12,9Z"/>
+                                                </Button>
                                             </Grid>
                                         </StackPanel>
                                         <StackPanel Grid.Column="2">
@@ -2036,6 +2042,7 @@
                                         </StackPanel>
                                     </Border>
                                     <Button x:Name="BtnCopyHotspotCreds" Content="Copy SSID &amp; Pass" Style="{StaticResource SecondaryBtn}" Padding="6,3" FontSize="9.5" Margin="0,5,0,0" Click="BtnCopyHotspotCreds_Click" ToolTip="Copy Hotspot SSID and password to clipboard"/>
+                                    <Button x:Name="BtnCopyHotspotPass" Content="Copy Pass Only" Style="{StaticResource SecondaryBtn}" Padding="6,3" FontSize="9.5" Margin="0,4,0,0" Click="BtnCopyHotspotPass_Click" ToolTip="Copy Hotspot password only to clipboard"/>
                                 </StackPanel>
                             </Grid>
                         </Border>

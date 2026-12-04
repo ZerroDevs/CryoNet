@@ -3085,14 +3085,16 @@ namespace CryoNet.Views
                 TxtHotspotPassword.Text = PwdHotspotPassword.Password;
                 PwdHotspotPassword.Visibility = Visibility.Collapsed;
                 TxtHotspotPassword.Visibility = Visibility.Visible;
-                BtnToggleHotspotPwd.Content = "Hide";
+                IconHotspotPwdEye.Data = System.Windows.Media.Geometry.Parse(
+                    "M11.83,9L15,12.16C15,12.11 15,12.05 15,12A3,3 0 0,0 12,9C11.94,9 11.89,9 11.83,9M7.53,9.8L9.08,11.35C9.03,11.56 9,11.77 9,12A3,3 0 0,0 12,15C12.22,15 12.44,14.97 12.65,14.92L14.2,16.47C13.53,16.8 12.79,17 12,17A5,5 0 0,1 7,12C7,11.21 7.2,10.47 7.53,9.8M2,4.27L4.28,6.55L4.73,7C3.08,8.3 1.78,10 1,12C2.73,16.39 7,19.5 12,19.5C13.55,19.5 15.03,19.2 16.38,18.66L16.81,19.08L19.73,22L21,20.73L3.27,3M12,7A5,5 0 0,1 17,12C17,12.64 16.87,13.26 16.64,13.82L19.57,16.75C21.07,15.5 22.27,13.86 23,12C21.27,7.61 17,4.5 12,4.5C10.6,4.5 9.26,4.75 8,5.2L10.17,7.35C10.74,7.13 11.35,7 12,7Z");
             }
             else
             {
                 PwdHotspotPassword.Password = TxtHotspotPassword.Text;
                 TxtHotspotPassword.Visibility = Visibility.Collapsed;
                 PwdHotspotPassword.Visibility = Visibility.Visible;
-                BtnToggleHotspotPwd.Content = "Show";
+                IconHotspotPwdEye.Data = System.Windows.Media.Geometry.Parse(
+                    "M12,4.5C7,4.5 2.73,7.61 1,12C2.73,16.39 7,19.5 12,19.5C17,19.5 21.27,16.39 23,12C21.27,7.61 17,4.5 12,4.5M12,17A5,5 0 0,1 7,12A5,5 0 0,1 12,7A5,5 0 0,1 17,12A5,5 0 0,1 12,17M12,9A3,3 0 0,0 9,12A3,3 0 0,0 12,15A3,3 0 0,0 15,12A3,3 0 0,0 12,9Z");
             }
         }
 
@@ -3104,6 +3106,17 @@ namespace CryoNet.Views
             {
                 Clipboard.SetText($"SSID: {ssid}\r\nPassword: {pwd}");
                 TxtFooterStatus.Text = $"Copied Hotspot credentials ({ssid}) to clipboard";
+            }
+            catch { }
+        }
+
+        private void BtnCopyHotspotPass_Click(object sender, RoutedEventArgs e)
+        {
+            string pwd = _hotspotPwdVisible ? TxtHotspotPassword.Text : PwdHotspotPassword.Password;
+            try
+            {
+                Clipboard.SetText(pwd);
+                TxtFooterStatus.Text = "Copied Hotspot password to clipboard";
             }
             catch { }
         }
@@ -3194,43 +3207,82 @@ namespace CryoNet.Views
             var dlg = new Window
             {
                 Title = "Device Nickname",
-                Width = 340,
-                Height = 145,
+                Width = 360,
+                SizeToContent = SizeToContent.Height,
                 WindowStartupLocation = WindowStartupLocation.CenterOwner,
                 Owner = this,
                 ResizeMode = ResizeMode.NoResize,
-                Background = TryFindResource("PanelBackgroundBrush") as Brush ?? new SolidColorBrush(Color.FromRgb(0x11, 0x18, 0x27)),
-                WindowStyle = WindowStyle.ToolWindow
+                WindowStyle = WindowStyle.None,
+                AllowsTransparency = true,
+                Background = Brushes.Transparent
             };
-            var root = new StackPanel { Margin = new Thickness(12) };
+
+            var shell = new Border
+            {
+                Background = TryFindResource("CardBackgroundBrush") as Brush ?? new SolidColorBrush(Color.FromRgb(0x14, 0x1B, 0x26)),
+                BorderBrush = TryFindResource("DividerBrush") as Brush ?? new SolidColorBrush(Color.FromRgb(0x33, 0x41, 0x55)),
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(8),
+                Padding = new Thickness(16, 14, 16, 16)
+            };
+
+            var root = new StackPanel();
+            var header = new DockPanel { Margin = new Thickness(0, 0, 0, 10) };
+            header.Children.Add(new TextBlock
+            {
+                Text = "Rename Connected Device",
+                Foreground = TryFindResource("TextPrimaryBrush") as Brush ?? Brushes.White,
+                FontSize = 13,
+                FontWeight = FontWeights.SemiBold,
+                VerticalAlignment = VerticalAlignment.Center
+            });
+            var btnClose = new Button
+            {
+                Content = "✕",
+                Style = TryFindResource("SecondaryBtn") as Style,
+                Padding = new Thickness(6, 2, 6, 2),
+                FontSize = 10,
+                HorizontalAlignment = HorizontalAlignment.Right,
+                IsCancel = true
+            };
+            DockPanel.SetDock(btnClose, Dock.Right);
+            header.Children.Insert(0, btnClose);
+            header.MouseLeftButtonDown += (_, _) => { try { dlg.DragMove(); } catch { } };
+            root.Children.Add(header);
+
             root.Children.Add(new TextBlock
             {
-                Text = "Custom device nickname (leave blank to clear):",
-                Foreground = TryFindResource("TextPrimaryBrush") as Brush ?? Brushes.White,
-                FontSize = 11,
+                Text = "Custom nickname (leave blank to restore detected name):",
+                Foreground = TryFindResource("TextMutedBrush") as Brush ?? Brushes.LightGray,
+                FontSize = 10.5,
                 Margin = new Thickness(0, 0, 0, 6)
             });
+
             var tb = new TextBox
             {
                 Text = current ?? "",
-                Padding = new Thickness(6, 4, 6, 4),
+                Height = 32,
+                Padding = new Thickness(8, 0, 8, 0),
+                VerticalContentAlignment = VerticalAlignment.Center,
                 FontSize = 11.5,
                 Background = TryFindResource("InputBackgroundBrush") as Brush ?? new SolidColorBrush(Color.FromRgb(0x1E, 0x29, 0x3B)),
                 Foreground = TryFindResource("TextPrimaryBrush") as Brush ?? Brushes.White,
                 BorderBrush = TryFindResource("InputBorderBrush") as Brush ?? Brushes.Gray
             };
             root.Children.Add(tb);
-            var btns = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 10, 0, 0) };
+
+            var btns = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 14, 0, 0) };
             string? result = null;
-            var btnOk = new Button { Content = "Save", Width = 70, Padding = new Thickness(8, 3, 8, 3), Margin = new Thickness(0, 0, 6, 0), IsDefault = true, Style = TryFindResource("PrimaryBtn") as Style };
-            var btnCancel = new Button { Content = "Cancel", Width = 70, Padding = new Thickness(8, 3, 8, 3), IsCancel = true, Style = TryFindResource("SecondaryBtn") as Style };
+            var btnOk = new Button { Content = "Save", MinWidth = 76, Padding = new Thickness(12, 5, 12, 5), Margin = new Thickness(0, 0, 8, 0), IsDefault = true, Style = TryFindResource("PrimaryBtn") as Style };
+            var btnCancel = new Button { Content = "Cancel", MinWidth = 76, Padding = new Thickness(12, 5, 12, 5), IsCancel = true, Style = TryFindResource("SecondaryBtn") as Style };
             btnOk.Click += (_, _) => { result = tb.Text; dlg.DialogResult = true; };
-            btns.Children.Add(btnOk);
             btns.Children.Add(btnCancel);
+            btns.Children.Add(btnOk);
             root.Children.Add(btns);
-            dlg.Content = root;
-            tb.Focus();
-            tb.SelectAll();
+
+            shell.Child = root;
+            dlg.Content = shell;
+            dlg.Loaded += (_, _) => { tb.Focus(); tb.SelectAll(); };
             return dlg.ShowDialog() == true ? result : null;
         }
 
