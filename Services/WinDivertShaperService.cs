@@ -1,0 +1,217 @@
+using System;
+using System.Collections.Concurrent;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.IO.Compression;
+using System.Net.Http;
+using System.Runtime.InteropServices;
+using System.Security.Cryptography;
+using System.Threading;
+using System.Threading.Tasks;
+
+namespace CryoNet.Services
+{
+    /// <summary>
+    /// Optional WinDivert packet-level RX shaper and ACK prioritizer.
+    /// Runs safely offline unless WinDivert.dll + WinDivert64.sys are present and armed in Settings.
+    /// </summary>
+    public sealed class WinDivertShaperService : IDisposable
+    {
+        private const int LayerNetwork = 0;
+        private const uint FlagDefault = 0;
+        private const string WinDivertUrl = "https://github.com/basil00/WinDivert/releases/download/v2.2.2/WinDivert-2.2.2-A.zip";
+        private const string ExpectedZipSha256 = "06b34b09b574896c8738282940f92c92128f61d0f7e7eb9425db025144a0eb74";
+
+        private readonly ConcurrentDictionary<int, int> _localPortLimitKbps = new();
+        private readonly ConcurrentDictionary<int, TokenBucket> _buckets = new();
+        private CancellationTokenSource? _cts;
+        private Task? _loopTask;
+        private IntPtr _handle = IntPtr.Zero;
+
+        public bool IsRunning => _handle != IntPtr.Zero && _loopTask is { IsCompleted: false };
+        public static string DriverDirectory => Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "CryoNet",
+            "WinDivert");
+
+        public static bool IsDriverAvailable =>
+            (File.Exists(Path.Combine(AppContext.BaseDirectory, "WinDivert.dll")) &&
+             File.Exists(Path.Combine(AppContext.BaseDirectory, "WinDivert64.sys"))) ||
+            (File.Exists(Path.Combine(DriverDirectory, "WinDivert.dll")) &&
+             File.Exists(Path.Combine(DriverDirectory, "WinDivert64.sys")));
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct WINDIVERT_ADDRESS
+        {
+            public long Timestamp;
+            public uint LayerEventFlags;
+            public uint Reserved2;
+            [MarshalAs(UnmanagedType.ByValArray, SizeConst = 64)]
+            public byte[] Data;
+        }
+
+        [DllImport("WinDivert.dll", CallingConvention = CallingConvention.Cdecl, EntryPoint = "WinDivertOpen", SetLastError = true)]
+        private static extern IntPtr WinDivertOpen([MarshalAs(UnmanagedType.LPStr)] string filter, int layer, short priority, ulong flags);
+
+        [DllImport("WinDivert.dll", CallingConvention = CallingConvention.Cdecl, EntryPoint = "WinDivertRecv", SetLastError = true)]
+        private static extern bool WinDivertRecv(IntPtr handle, byte[] pPacket, uint packetLen, out uint readLen, ref WINDIVERT_ADDRESS pAddr);
+
+        [DllImport("WinDivert.dll", CallingConvention = CallingConvention.Cdecl, EntryPoint = "WinDivertSend", SetLastError = true)]
+        private static extern bool WinDivertSend(IntPtr handle, byte[] pPacket, uint packetLen, out uint writeLen, ref WINDIVERT_ADDRESS pAddr);
+
+        [DllImport("WinDivert.dll", CallingConvention = CallingConvention.Cdecl, EntryPoint = "WinDivertClose", SetLastError = true)]
+        private static extern bool WinDivertClose(IntPtr handle);
+
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        private static extern bool SetDllDirectoryW(string lpPathName);
+
+        public void UpdatePortLimits(IReadOnlyDictionary<int, int> portToKbps)
+        {
+            _localPortLimitKbps.Clear();
+            if (portToKbps == null) return;
+            foreach (var kv in portToKbps)
+            {
+                if (kv.Key > 0 && kv.Value > 0) _localPortLimitKbps[kv.Key] = kv.Value;
+            }
+        }
+
+        public bool Start()
+        {
+            if (IsRunning) return true;
+            if (!IsDriverAvailable || !FirewallAndQosService.IsElevated()) return false;
+
+            try
+            {
+                if (File.Exists(Path.Combine(DriverDirectory, "WinDivert.dll")))
+                    SetDllDirectoryW(DriverDirectory);
+
+                _handle = WinDivertOpen("inbound and (tcp or udp) and tcp.PayloadLength > 0", LayerNetwork, 0, FlagDefault);
+                if (_handle == IntPtr.Zero || _handle == new IntPtr(-1))
+                {
+                    _handle = IntPtr.Zero;
+                    return false;
+                }
+
+                _cts = new CancellationTokenSource();
+                _loopTask = Task.Run(() => PacketLoop(_cts.Token), _cts.Token);
+                return true;
+            }
+            catch
+            {
+                Stop();
+                return false;
+            }
+        }
+
+        private void PacketLoop(CancellationToken ct)
+        {
+            byte[] buf = new byte[65536];
+            var addr = new WINDIVERT_ADDRESS { Data = new byte[64] };
+            while (!ct.IsCancellationRequested && _handle != IntPtr.Zero)
+            {
+                try
+                {
+                    if (!WinDivertRecv(_handle, buf, (uint)buf.Length, out uint len, ref addr)) break;
+                    int dstPort = ExtractDestPort(buf, (int)len);
+                    if (dstPort > 0 && _localPortLimitKbps.TryGetValue(dstPort, out int kbps) && kbps > 0)
+                    {
+                        var bucket = _buckets.GetOrAdd(dstPort, _ => new TokenBucket());
+                        if (!bucket.ConsumeOrDrop((int)len, kbps * 1024L))
+                        {
+                            // Drop excess RX packet so TCP shrinks receive window cleanly
+                            continue;
+                        }
+                    }
+                    WinDivertSend(_handle, buf, len, out _, ref addr);
+                }
+                catch { break; }
+            }
+        }
+
+        internal static int ExtractDestPort(byte[] packet, int length)
+        {
+            if (packet == null || length < 24) return 0;
+            int version = (packet[0] >> 4) & 0xF;
+            int ipHeaderLen = version == 4 ? (packet[0] & 0xF) * 4 : (version == 6 ? 40 : 0);
+            if (ipHeaderLen <= 0 || length < ipHeaderLen + 4) return 0;
+            byte proto = version == 4 ? packet[9] : packet[6];
+            if (proto != 6 && proto != 17) return 0;
+            return (packet[ipHeaderLen + 2] << 8) | packet[ipHeaderLen + 3];
+        }
+
+        public static async Task<(bool Ok, string Detail)> DownloadAndInstallDriverAsync()
+        {
+            try
+            {
+                Directory.CreateDirectory(DriverDirectory);
+                string zipPath = Path.Combine(DriverDirectory, "windivert.zip");
+                using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
+                byte[] zipBytes = await http.GetByteArrayAsync(WinDivertUrl).ConfigureAwait(false);
+                string sha = Convert.ToHexString(SHA256.HashData(zipBytes)).ToLowerInvariant();
+                if (!string.Equals(sha, ExpectedZipSha256, StringComparison.OrdinalIgnoreCase))
+                    return (false, "WinDivert ZIP SHA-256 verification failed");
+
+                await File.WriteAllBytesAsync(zipPath, zipBytes).ConfigureAwait(false);
+                using (var arch = ZipFile.OpenRead(zipPath))
+                {
+                    foreach (var entry in arch.Entries)
+                    {
+                        if (entry.FullName.Contains("/x64/", StringComparison.OrdinalIgnoreCase) &&
+                            (entry.Name.Equals("WinDivert.dll", StringComparison.OrdinalIgnoreCase) ||
+                             entry.Name.Equals("WinDivert64.sys", StringComparison.OrdinalIgnoreCase)))
+                        {
+                            entry.ExtractToFile(Path.Combine(DriverDirectory, entry.Name), overwrite: true);
+                        }
+                    }
+                }
+                try { File.Delete(zipPath); } catch { }
+                return IsDriverAvailable
+                    ? (true, "WinDivert 2.2 driver installed cleanly")
+                    : (false, "WinDivert files missing after extract");
+            }
+            catch (Exception ex)
+            {
+                return (false, $"WinDivert download error: {ex.Message}");
+            }
+        }
+
+        public void Stop()
+        {
+            _cts?.Cancel();
+            if (_handle != IntPtr.Zero)
+            {
+                try { WinDivertClose(_handle); } catch { }
+                _handle = IntPtr.Zero;
+            }
+            _cts?.Dispose();
+            _cts = null;
+        }
+
+        public void Dispose() => Stop();
+
+        private sealed class TokenBucket
+        {
+            private double _tokens;
+            private long _lastTicks = Stopwatch.GetTimestamp();
+
+            public bool ConsumeOrDrop(int bytes, long bytesPerSec)
+            {
+                lock (this)
+                {
+                    long now = Stopwatch.GetTimestamp();
+                    double dt = (now - _lastTicks) / (double)Stopwatch.Frequency;
+                    _lastTicks = now;
+                    double maxBurst = Math.Max(bytes * 2, bytesPerSec * 0.25);
+                    _tokens = Math.Min(maxBurst, _tokens + dt * bytesPerSec);
+                    if (_tokens >= bytes)
+                    {
+                        _tokens -= bytes;
+                        return true;
+                    }
+                    return false;
+                }
+            }
+        }
+    }
+}

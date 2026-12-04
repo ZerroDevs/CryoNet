@@ -437,6 +437,110 @@ namespace CryoNet.Tests
                 }
             });
 
+            Test("Waves 1-3: DisplayDNS, Visual Trace, Hash Guard, KillSwitch/VPN/Audit, Hosts Blocker, WoL & WinDivert work", () =>
+            {
+                string dnsRaw =
+                    "    discord.com\n" +
+                    "    ----------------------------------------\n" +
+                    "    Record Name . . . . . : discord.com\n" +
+                    "    Record Type . . . . . : 1\n" +
+                    "    Time To Live  . . . . : 120\n" +
+                    "    A (Host) Record . . . : 162.159.135.232\n";
+                var dnsEntries = NetworkMonitorService.ParseDisplayDnsOutput(dnsRaw);
+                AssertTrue(dnsEntries.Count == 1 && dnsEntries[0].Domain == "discord.com" && dnsEntries[0].IpAddress == "162.159.135.232");
+
+                string tracertRaw =
+                    "  1     2 ms     1 ms     1 ms  192.168.1.1\n" +
+                    "  2    14 ms    15 ms    14 ms  10.24.0.1\n" +
+                    "  3     *        *        *     Request timed out.\n";
+                var hops = PingAndWifiService.ParseTracertHops(tracertRaw);
+                AssertTrue(hops.Count == 3 && hops[0].IpAddress == "192.168.1.1" && !hops[2].Responded);
+
+                AssertTrue(KillSwitchAndAuditService.BuildKillSwitchCommand(true).Contains("CryoNet_KillSwitch_Out"));
+                AssertTrue(KillSwitchAndAuditService.EvaluateVpnDropTransition(true, true, false) == true);
+                AssertTrue(KillSwitchAndAuditService.EvaluateVpnDropTransition(true, false, true) == false);
+
+                var auditSettings = new NetSettings();
+                auditSettings.AppRules[@"C:\app.exe"] = new AppNetworkRule { ExePath = @"C:\app.exe" };
+                string auditRaw = "CryoNet_Block_Out_000000000000|Outbound|Block|C:\\gone.exe\nOtherRule|Outbound|Block|C:\\app.exe\n";
+                var auditIssues = KillSwitchAndAuditService.ParseFirewallAuditOutput(auditRaw, auditSettings);
+                AssertTrue(auditIssues.Count == 2 && auditIssues[0].IssueType.StartsWith("Orphaned") && auditIssues[1].IssueType.Contains("Overlapping"));
+
+                byte[] wol = HotspotService.BuildWakeOnLanPacket("AA:BB:CC:11:22:33");
+                AssertTrue(wol.Length == 102 && wol[0] == 0xFF && wol[5] == 0xFF && wol[6] == 0xAA && wol[11] == 0x33 && wol[96] == 0xAA);
+
+                var hostsSettings = new NetSettings { HostsBlockerEnabled = true, HostsBlockAds = false, HostsBlockTelemetry = true };
+                hostsSettings.CustomBlockedDomains.Add("track.example.com");
+                string hostsOut = HostsBlockerService.BuildManagedHostsContent("127.0.0.1 localhost\n", hostsSettings);
+                AssertTrue(hostsOut.Contains("127.0.0.1 localhost") && hostsOut.Contains("0.0.0.0 track.example.com") && hostsOut.Contains(HostsBlockerService.BeginMarker));
+                hostsSettings.HostsBlockerEnabled = false;
+                string hostsCleared = HostsBlockerService.BuildManagedHostsContent(hostsOut, hostsSettings);
+                AssertTrue(hostsCleared.Contains("127.0.0.1 localhost") && !hostsCleared.Contains(HostsBlockerService.BeginMarker));
+
+                byte[] pkt = new byte[28];
+                pkt[0] = 0x45; // IPv4, IHL=5 (20 bytes)
+                pkt[9] = 6;    // TCP
+                pkt[22] = 0x01; pkt[23] = 0xBB; // dst port 443
+                AssertTrue(WinDivertShaperService.ExtractDestPort(pkt, pkt.Length) == 443);
+
+                string tmpExe = Path.Combine(Path.GetTempPath(), $"cryonet_hash_{Guid.NewGuid():N}.bin");
+                File.WriteAllText(tmpExe, "v1");
+                try
+                {
+                    string h1 = SecurityAndDiagnosticsService.ComputeFileSha256(tmpExe);
+                    var rule = new AppNetworkRule { ExePath = tmpExe, Sha256Hash = h1, EnforceHashGuard = true };
+                    AssertTrue(!SecurityAndDiagnosticsService.EvaluateHashGuard(rule).Tampered);
+                    File.WriteAllText(tmpExe, "v2-tampered");
+                    AssertTrue(SecurityAndDiagnosticsService.EvaluateHashGuard(rule).Tampered);
+                }
+                finally { try { File.Delete(tmpExe); } catch { } }
+            });
+
+            Test("Waves 4-5: GameScorecard, ISP Cap/Protocols/Timeline, and Phone Skin v2 work", () =>
+            {
+                string tmpDir = Path.Combine(Path.GetTempPath(), "CryoNet_W45_" + Guid.NewGuid().ToString("N")[..6]);
+                Directory.CreateDirectory(tmpDir);
+                try
+                {
+                    var sc = new GameSessionScorecardService(Path.Combine(tmpDir, "sc.json"));
+                    sc.BeginOrTickSession("valorant", @"C:\valorant.exe", 35, true, "OneDrive");
+                    sc.BeginOrTickSession("valorant", @"C:\valorant.exe", 45, true, "OneDrive");
+                    sc.BeginOrTickSession("valorant", @"C:\valorant.exe", 0, false, "");
+                    var saved = sc.CompleteSessionIfValid(DateTime.UtcNow.AddMinutes(5), minSeconds: 1);
+                    AssertTrue(saved != null && saved.GameName == "valorant" && saved.MinPingMs == 35 && saved.P95PingMs == 45 && saved.OutageCount == 1);
+
+                    var statsSvc = new TrafficHistoryAndStatsService(Path.Combine(tmpDir, "stats.json"));
+                    statsSvc.StartTimelineRecording();
+                    AssertTrue(statsSvc.IsRecordingTimeline);
+                    statsSvc.IngestSample(new[]
+                    {
+                        new AppNetworkEntry
+                        {
+                            AppName = "brave", ExePath = @"C:\brave.exe", ProcessId = 401,
+                            DownloadBytesPerSec = 2000, UploadBytesPerSec = 1000,
+                            Connections = new List<ConnectionDetailItem>
+                            {
+                                new() { Protocol = "TCP", LocalAddr = "192.168.1.5", LocalPort = 50001, RemoteAddr = "1.1.1.1", RemotePort = 443, Zone = NetZone.Internet, IsOutbound = true, DownloadBytesPerSec = 2000, UploadBytesPerSec = 1000 }
+                            }
+                        }
+                    }, intervalSeconds: 1.0, nowUtc: DateTime.UtcNow);
+                    var timeline = statsSvc.StopTimelineRecording();
+                    AssertTrue(timeline.Count == 1 && timeline[0].BytesTotal == 3000);
+                    string tlCsv = Path.Combine(tmpDir, "tl.csv");
+                    statsSvc.ExportTimeline(tlCsv);
+                    AssertTrue(File.ReadAllText(tlCsv).Contains("1.1.1.1:443"));
+
+                    var protos = statsSvc.GetProtocolBreakdown();
+                    AssertTrue(protos.Any(p => p.ProtocolGroup == "HTTPS (443)" && p.TotalBytes >= 3000));
+                    long capUsed = statsSvc.ComputeBillingCycleUsageBytes(1, DateTime.Now);
+                    AssertTrue(capUsed >= 3000);
+
+                    string html = RemoteAdminService.BuildPhoneSkinHtml("tok");
+                    AssertTrue(html.Contains("/api/hotspot/toggle") && html.Contains("/api/killswitch/toggle") && html.Contains("id=\"spk\""));
+                }
+                finally { try { Directory.Delete(tmpDir, true); } catch { } }
+            });
+
             Console.WriteLine($"CHECKS={_checks} FAILURES={_failures}");
             return _failures == 0 ? 0 : 1;
         }
@@ -456,9 +560,9 @@ namespace CryoNet.Tests
             }
         }
 
-        private static void AssertTrue(bool cond)
+        private static void AssertTrue(bool cond, [System.Runtime.CompilerServices.CallerLineNumber] int line = 0)
         {
-            if (!cond) throw new InvalidOperationException("Assertion failed.");
+            if (!cond) throw new InvalidOperationException($"Assertion failed at line {line}.");
         }
     }
 }

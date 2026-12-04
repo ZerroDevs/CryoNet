@@ -437,6 +437,36 @@ $res.Status.ToString()
                 .ToList();
         }
 
+        public static byte[] BuildWakeOnLanPacket(string macAddress)
+        {
+            string hex = new string((macAddress ?? "").Where(Uri.IsHexDigit).ToArray());
+            if (hex.Length != 12) throw new ArgumentException("Invalid MAC address.", nameof(macAddress));
+
+            byte[] macBytes = Convert.FromHexString(hex);
+            byte[] packet = new byte[6 + 16 * 6];
+            for (int i = 0; i < 6; i++) packet[i] = 0xFF;
+            for (int i = 0; i < 16; i++)
+            {
+                Buffer.BlockCopy(macBytes, 0, packet, 6 + i * 6, 6);
+            }
+            return packet;
+        }
+
+        public static bool SendWakeOnLan(string macAddress)
+        {
+            try
+            {
+                byte[] magic = BuildWakeOnLanPacket(macAddress);
+                using var udp = new System.Net.Sockets.UdpClient { EnableBroadcast = true };
+                udp.Send(magic, magic.Length, new IPEndPoint(IPAddress.Broadcast, 9));
+                return true;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
         private static string RunHiddenPowerShellCapture(string script)
         {
             string temp = Path.Combine(Path.GetTempPath(), "CryoNet", $"hs_{Guid.NewGuid():N}.ps1");

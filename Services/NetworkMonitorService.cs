@@ -42,6 +42,9 @@ namespace CryoNet.Services
         private static readonly ConcurrentDictionary<string, byte> ReverseDnsPending = new(StringComparer.OrdinalIgnoreCase);
         private static readonly ConcurrentDictionary<string, AppFileMetadata> MetadataCache = new(StringComparer.OrdinalIgnoreCase);
         private static readonly ConcurrentDictionary<string, AppHistoryPair> AppHistory = new(StringComparer.OrdinalIgnoreCase);
+        private static readonly ConcurrentDictionary<string, string> DisplayDnsIpMap = new(StringComparer.OrdinalIgnoreCase);
+        private static volatile IReadOnlyList<DnsCacheEntry> _lastDisplayDnsEntries = Array.Empty<DnsCacheEntry>();
+        private static DateTime _lastDisplayDnsRefreshUtc = DateTime.MinValue;
 
         private readonly Queue<double> _downHistory = new();
         private readonly Queue<double> _upHistory = new();
@@ -214,9 +217,111 @@ namespace CryoNet.Services
             });
         }
 
+        public static IReadOnlyList<DnsCacheEntry> GetDisplayDnsSnapshot(bool forceRefresh = false)
+        {
+            if (forceRefresh || (DateTime.UtcNow - _lastDisplayDnsRefreshUtc).TotalSeconds >= 10)
+            {
+                RefreshDisplayDnsCache();
+            }
+            return _lastDisplayDnsEntries;
+        }
+
+        public static void RefreshDisplayDnsCache()
+        {
+            _lastDisplayDnsRefreshUtc = DateTime.UtcNow;
+            try
+            {
+                using var p = Process.Start(new ProcessStartInfo("ipconfig", "/displaydns")
+                {
+                    UseShellExecute = false,
+                    RedirectStandardOutput = true,
+                    CreateNoWindow = true
+                });
+                if (p == null) return;
+                string raw = p.StandardOutput.ReadToEnd();
+                p.WaitForExit(2000);
+                var entries = ParseDisplayDnsOutput(raw);
+                _lastDisplayDnsEntries = entries;
+                foreach (var e in entries)
+                {
+                    if (!string.IsNullOrEmpty(e.IpAddress) && !string.IsNullOrEmpty(e.Domain))
+                    {
+                        DisplayDnsIpMap[e.IpAddress] = e.Domain;
+                    }
+                }
+            }
+            catch { }
+        }
+
+        internal static List<DnsCacheEntry> ParseDisplayDnsOutput(string raw)
+        {
+            var list = new List<DnsCacheEntry>();
+            if (string.IsNullOrWhiteSpace(raw)) return list;
+
+            string curDomain = "";
+            string curType = "";
+            int curTtl = 0;
+
+            foreach (string lineRaw in raw.Split('\n'))
+            {
+                string line = lineRaw.Trim();
+                if (string.IsNullOrEmpty(line)) continue;
+
+                int colon = line.IndexOf(':');
+                if (colon <= 0)
+                {
+                    if (!line.StartsWith("---", StringComparison.Ordinal) &&
+                        !line.StartsWith("Windows IP", StringComparison.OrdinalIgnoreCase) &&
+                        !line.Contains(' '))
+                    {
+                        curDomain = line;
+                        curType = "";
+                        curTtl = 0;
+                    }
+                    continue;
+                }
+
+                string key = line[..colon].Trim();
+                string val = line[(colon + 1)..].Trim();
+                if (key.Contains("Record Name", StringComparison.OrdinalIgnoreCase))
+                {
+                    curDomain = val;
+                    curType = "";
+                    curTtl = 0;
+                }
+                else if (key.Contains("Time To Live", StringComparison.OrdinalIgnoreCase))
+                {
+                    int.TryParse(val, out curTtl);
+                }
+                else if (key.Contains("Record Type", StringComparison.OrdinalIgnoreCase))
+                {
+                    curType = val == "1" ? "A" : val == "28" ? "AAAA" : val == "5" ? "CNAME" : val;
+                }
+                else if ((key.Contains("A (Host) Record", StringComparison.OrdinalIgnoreCase) ||
+                          key.Contains("AAAA Record", StringComparison.OrdinalIgnoreCase)) &&
+                         IPAddress.TryParse(val, out _) && !string.IsNullOrEmpty(curDomain))
+                {
+                    list.Add(new DnsCacheEntry
+                    {
+                        Domain = curDomain,
+                        RecordType = string.IsNullOrEmpty(curType) ? "A" : curType,
+                        IpAddress = val,
+                        TtlSeconds = curTtl
+                    });
+                }
+            }
+            return list;
+        }
+
         public static string GetCachedReverseDns(string ip)
         {
             if (string.IsNullOrWhiteSpace(ip) || ip == "0.0.0.0") return "";
+            if (DisplayDnsIpMap.TryGetValue(ip, out string? dnsHost) && !string.IsNullOrEmpty(dnsHost)) return dnsHost;
+            if ((DateTime.UtcNow - _lastDisplayDnsRefreshUtc).TotalSeconds >= 12)
+            {
+                _lastDisplayDnsRefreshUtc = DateTime.UtcNow;
+                _ = Task.Run(RefreshDisplayDnsCache);
+            }
             if (ReverseDnsCache.TryGetValue(ip, out string? host)) return host;
 
             if (ReverseDnsCache.Count < 4096 && ReverseDnsPending.TryAdd(ip, 1))

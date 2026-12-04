@@ -134,4 +134,26 @@
     <sys:String x:Key="Info_LookupRdap">فحص معلومات IP</sys:String>
     <sys:String x:Key="Info_BlockRemoteIp">حظر عنوان IP</sys:String>
     <sys:String x:Key="Net_ProfilesTitle">أوضاع الشبكة التلقائية (Wi-Fi SSID / البوابة)</sys:String>
+    <sys:String x:Key="Tb_Freeze">تجميد</sys:String>
+    <sys:String x:Key="Tb_Unfreeze">فك التجميد</sys:String>
+    <sys:String x:Key="Tb_Dock">شريط جانبي</sys:String>
+    <sys:String x:Key="Mon_SpeedTest">اختبار سرعة متعدد</sys:String>
+    <sys:String x:Key="Mon_VisualTrace">تتبع المسار المرئي</sys:String>
+    <sys:String x:Key="Mon_IspCapTitle">الحد الشهري لباقة الإنترنت</sys:String>
+    <sys:String x:Key="Game_ScorecardsTitle">ملخص أداء الشبكة بعد اللعب</sys:String>
+    <sys:String x:Key="Rules_AuditTitle">مدقق تعارض الجدار الناري وحظر Hosts</sys:String>
+    <sys:String x:Key="Stats_Protocols">البروتوكولات</sys:String>
+    <sys:String x:Key="Stats_RecordFlow">تسجيل الاتصالات</sys:String>
+    <sys:String x:Key="Stats_StopFlow">إيقاف التسجيل</sys:String>
+    <sys:String x:Key="Dns_DualStackTest">فحص IPv4/IPv6 المزدوج</sys:String>
+    <sys:String x:Key="Dns_LiveCacheTitle">ذاكرة DNS الحية للنظام</sys:String>
+    <sys:String x:Key="Set_VpnKillSwitch">قاطع حماية VPN التلقائي عند انقطاع النفق</sys:String>
+    <sys:String x:Key="Set_SuppressBgGame">إيقاف تحديثات Windows في الخلفية أثناء اللعب</sys:String>
+    <sys:String x:Key="Set_WinDivertRx">محرك WinDivert لتحديد التحميل وأولوية حزم ACK</sys:String>
+    <sys:String x:Key="Set_TrayMode">نمط أيقونة التراي</sys:String>
+    <sys:String x:Key="Set_IspCapGb">سعة الباقة الشهرية (GB)</sys:String>
+    <sys:String x:Key="Set_IspBillingDay">يوم تجديد الباقة</sys:String>
+    <sys:String x:Key="Info_HashGuard">حماية بصمة الملف (كشف التلاعب)</sys:String>
+    <sys:String x:Key="Lan_WakeBtn">تشغيل (WoL)</sys:String>
+    <sys:String x:Key="Lan_RenameBtn">تسمية</sys:String>
 </ResourceDictionary>

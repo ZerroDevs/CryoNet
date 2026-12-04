@@ -418,4 +418,78 @@ namespace CryoNet.Models
         public int LatencyMs { get; init; }
         public bool IsGateway { get; init; }
     }
+
+    public sealed class DnsCacheEntry
+    {
+        public string Domain { get; init; } = "";
+        public string RecordType { get; init; } = "";
+        public string IpAddress { get; init; } = "";
+        public int TtlSeconds { get; init; }
+    }
+
+    public sealed class VisualTraceHopEntry
+    {
+        public int HopNumber { get; init; }
+        public string IpAddress { get; init; } = "*";
+        public string HostName { get; init; } = "";
+        public int MinMs { get; init; }
+        public int AvgMs { get; init; }
+        public int MaxMs { get; init; }
+        public int LossPercent { get; init; }
+    }
+
+    public sealed class DualStackTestResult
+    {
+        public bool Ipv4Reachable { get; init; }
+        public int Ipv4Ms { get; init; }
+        public bool Ipv6Reachable { get; init; }
+        public int Ipv6Ms { get; init; }
+        public bool Port53Hijacked { get; init; }
+        public string Summary { get; init; } = "";
+    }
+
+    public sealed class ProtocolTrafficBucket
+    {
+        public string ProtocolGroup { get; init; } = "";
+        public long InboundBytes { get; init; }
+        public long OutboundBytes { get; init; }
+        public long TotalBytes => InboundBytes + OutboundBytes;
+        public double SharePercent { get; init; }
+    }
+
+    public sealed class ConnectionTimelineEvent
+    {
+        public DateTime OpenedUtc { get; init; }
+        public DateTime ClosedUtc { get; init; }
+        public string AppName { get; init; } = "";
+        public string Protocol { get; init; } = "";
+        public string RemoteEndpoint { get; init; } = "";
+        public NetZone Zone { get; init; }
+        public double DurationSec => Math.Max(0, (ClosedUtc - OpenedUtc).TotalSeconds);
+        public long BytesTotal { get; init; }
+    }
+
+    public sealed class GameSessionScorecard
+    {
+        public string GameName { get; init; } = "";
+        public string ExePath { get; init; } = "";
+        public DateTime StartedUtc { get; init; }
+        public DateTime EndedUtc { get; init; }
+        public double DurationMinutes { get; init; }
+        public int MinPingMs { get; init; }
+        public int AvgPingMs { get; init; }
+        public int P95PingMs { get; init; }
+        public double LossPercent { get; init; }
+        public int OutageCount { get; init; }
+        public string TopBgApp { get; init; } = "";
+    }
+
+    public sealed class FirewallAuditEntry
+    {
+        public string RuleName { get; init; } = "";
+        public string Direction { get; init; } = "";
+        public string Action { get; init; } = "";
+        public string Program { get; init; } = "";
+        public string IssueType { get; init; } = "";
+    }
 }

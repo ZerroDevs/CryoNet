@@ -1,0 +1,64 @@
+<Window x:Class="CryoNet.Views.HelpShortcutsWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="CryoNet Shortcuts &amp; Legend"
+        Width="440" Height="420"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        WindowStartupLocation="CenterOwner"
+        ShowInTaskbar="False"
+        ResizeMode="NoResize"
+        KeyDown="Window_KeyDown">
+    <Border Background="{DynamicResource WindowBackgroundBrush}"
+            BorderBrush="{DynamicResource WindowBorderBrush}"
+            BorderThickness="1"
+            CornerRadius="5"
+            Padding="14">
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+
+            <DockPanel Grid.Row="0" Margin="0,0,0,10">
+                <Button Content="Close (Esc)" Style="{StaticResource SecondaryBtn}" Padding="8,3" FontSize="10" DockPanel.Dock="Right" Click="BtnClose_Click"/>
+                <TextBlock Text="CryoNet Quick Help &amp; Legend" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="13.5" FontWeight="Bold" VerticalAlignment="Center"/>
+            </DockPanel>
+
+            <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                <StackPanel>
+                    <Border Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1" CornerRadius="4" Padding="10" Margin="0,0,0,8">
+                        <StackPanel>
+                            <TextBlock Text="Keyboard Shortcuts" Foreground="{DynamicResource AccentTextBrush}" FontSize="11.5" FontWeight="SemiBold" Margin="0,0,0,5"/>
+                            <TextBlock Foreground="{DynamicResource TextSecondaryBrush}" FontSize="10.5" TextWrapping="Wrap">
+                                Ctrl+1 .. Ctrl+8 : Switch main tabs (Monitor through Settings)&#x0a;Ctrl+F : Focus active search box (Apps Tree / History / Log)&#x0a;Ctrl+Alt+N : Toggle Floating HUD Overlay (Global)&#x0a;Ctrl+Alt+K : Emergency Internet Freeze / Kill Switch (Global)&#x0a;F1 : Open this Quick Help &amp; Legend dialog&#x0a;Esc : Minimize window to system tray
+                            </TextBlock>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1" CornerRadius="4" Padding="10" Margin="0,0,0,8">
+                        <StackPanel>
+                            <TextBlock Text="Apps &amp; Tree Rule Badges" Foreground="{DynamicResource AccentTextBrush}" FontSize="11.5" FontWeight="SemiBold" Margin="0,0,0,5"/>
+                            <TextBlock Foreground="{DynamicResource TextSecondaryBrush}" FontSize="10.5" TextWrapping="Wrap">
+                                [B] : Blocked by Firewall Rule&#x0a;[L:xxxK] : Bandwidth / Download Watch Cap active&#x0a;[High / Highest / Low / Lowest] : DSCP Priority level&#x0a;[Q] / [Q!] : Data/Time Budget active / Triggered&#x0a;[S] : Time Schedule active&#x0a;[T!] : Binary Tamper Watch detected modified executable&#x0a;LISTEN badge : Open server/listening socket (0.0.0.0:*)
+                            </TextBlock>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1" CornerRadius="4" Padding="10">
+                        <StackPanel>
+                            <TextBlock Text="Built-in spd Console Commands" Foreground="{DynamicResource AccentTextBrush}" FontSize="11.5" FontWeight="SemiBold" Margin="0,0,0,5"/>
+                            <TextBlock Foreground="{DynamicResource TextSecondaryBrush}" FontFamily="Consolas" FontSize="10" TextWrapping="Wrap">
+                                pingstat [-clear] · slots · profile &lt;name&gt; · trace &lt;host&gt; · budget · filter add ... · calibrate · icsrepair · flush · help
+                            </TextBlock>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+
+            <TextBlock Grid.Row="2" Text="CryoNet v0.0.100 · Offline Network &amp; Traffic Suite" Foreground="{DynamicResource TextMutedBrush}" FontSize="9.5" Margin="0,8,0,0"/>
+        </Grid>
+    </Border>
+</Window>

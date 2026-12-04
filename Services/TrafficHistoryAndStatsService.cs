@@ -23,10 +23,13 @@ namespace CryoNet.Services
         private readonly List<ConnectionLogEntry> _logs = new();
         private readonly Dictionary<string, ConnectionHistoryRow> _history = new(StringComparer.OrdinalIgnoreCase);
         private readonly HashSet<string> _activeConnectionKeys = new(StringComparer.Ordinal);
+        private readonly Dictionary<string, (DateTime OpenedUtc, string AppName, string Protocol, string RemoteEndpoint, NetZone Zone, long Bytes)> _timelineDrafts = new(StringComparer.Ordinal);
+        private readonly List<ConnectionTimelineEvent> _recordedTimeline = new();
         private StatsPersistedData _stats = new();
         private DateTime _lastFlushUtc = DateTime.MinValue;
 
         public bool IsLoggingEnabled { get; set; } = true;
+        public bool IsRecordingTimeline { get; private set; }
 
         public TrafficHistoryAndStatsService(string? customStatsPath = null)
         {
@@ -210,6 +213,19 @@ namespace CryoNet.Services
                         long cIn = (long)Math.Max(0, conn.DownloadBytesPerSec * intervalSeconds);
                         long cOut = (long)Math.Max(0, conn.UploadBytesPerSec * intervalSeconds);
 
+                        if (IsRecordingTimeline && conn.IsOutbound && conn.RemotePort > 0)
+                        {
+                            if (_timelineDrafts.TryGetValue(conn.ConnectionKey, out var draft))
+                            {
+                                draft.Bytes += cIn + cOut;
+                                _timelineDrafts[conn.ConnectionKey] = draft;
+                            }
+                            else
+                            {
+                                _timelineDrafts[conn.ConnectionKey] = (nowUtc, app.AppName, conn.Protocol, $"{conn.RemoteAddr}:{conn.RemotePort}", conn.Zone, cIn + cOut);
+                            }
+                        }
+
                         if (!_history.TryGetValue(histKey, out var hRow))
                         {
                             if (_history.Count >= MaxHistoryRows)
@@ -275,6 +291,25 @@ namespace CryoNet.Services
                 }
 
                 _activeConnectionKeys.IntersectWith(currentConnKeys);
+                if (IsRecordingTimeline && _timelineDrafts.Count > 0)
+                {
+                    foreach (string closedKey in _timelineDrafts.Keys.Where(k => !currentConnKeys.Contains(k)).ToList())
+                    {
+                        var d = _timelineDrafts[closedKey];
+                        _timelineDrafts.Remove(closedKey);
+                        _recordedTimeline.Add(new ConnectionTimelineEvent
+                        {
+                            OpenedUtc = d.OpenedUtc,
+                            ClosedUtc = nowUtc,
+                            AppName = d.AppName,
+                            Protocol = d.Protocol,
+                            RemoteEndpoint = d.RemoteEndpoint,
+                            Zone = d.Zone,
+                            BytesTotal = d.Bytes
+                        });
+                    }
+                    if (_recordedTimeline.Count > 4000) _recordedTimeline.RemoveRange(0, _recordedTimeline.Count - 4000);
+                }
             }
 
             FlushStatsIfDue();
@@ -431,6 +466,123 @@ namespace CryoNet.Services
             if (!string.IsNullOrWhiteSpace(dir)) Directory.CreateDirectory(dir);
             File.WriteAllText(filePath, sb.ToString(), System.Text.Encoding.UTF8);
             return filePath;
+        }
+
+        public List<ProtocolTrafficBucket> GetProtocolBreakdown()
+        {
+            lock (_sync)
+            {
+                var groups = new Dictionary<string, (long InB, long OutB)>(StringComparer.OrdinalIgnoreCase);
+                foreach (var p in _stats.PortTotals.Values)
+                {
+                    string bucket = ClassifyProtocolBucket(p.SubLabel);
+                    var cur = groups.TryGetValue(bucket, out var v) ? v : (InB: 0L, OutB: 0L);
+                    groups[bucket] = (cur.InB + p.DataInBytes, cur.OutB + p.DataOutBytes);
+                }
+
+                long grand = Math.Max(1, groups.Values.Sum(x => x.InB + x.OutB));
+                return groups
+                    .Select(kv => new ProtocolTrafficBucket
+                    {
+                        ProtocolGroup = kv.Key,
+                        InboundBytes = kv.Value.InB,
+                        OutboundBytes = kv.Value.OutB,
+                        SharePercent = Math.Round(((kv.Value.InB + kv.Value.OutB) * 100.0) / grand, 1)
+                    })
+                    .OrderByDescending(b => b.TotalBytes)
+                    .ToList();
+            }
+        }
+
+        private static string ClassifyProtocolBucket(string portSpec)
+        {
+            if (portSpec.EndsWith(":443", StringComparison.Ordinal))
+                return portSpec.StartsWith("UDP", StringComparison.OrdinalIgnoreCase) ? "QUIC / UDP (443)" : "HTTPS (443)";
+            if (portSpec.EndsWith(":80", StringComparison.Ordinal)) return "HTTP (80)";
+            if (portSpec.EndsWith(":53", StringComparison.Ordinal) || portSpec.EndsWith(":853", StringComparison.Ordinal)) return "DNS / DoT";
+            if (portSpec.EndsWith(":22", StringComparison.Ordinal) || portSpec.EndsWith(":3389", StringComparison.Ordinal)) return "SSH / RDP";
+            if (portSpec.EndsWith(":445", StringComparison.Ordinal) || portSpec.EndsWith(":139", StringComparison.Ordinal)) return "LAN SMB";
+            return "Other TCP/UDP";
+        }
+
+        public long ComputeBillingCycleUsageBytes(int billingDay, DateTime nowLocal)
+        {
+            int day = Math.Clamp(billingDay, 1, 28);
+            DateTime cycleStart = nowLocal.Day >= day
+                ? new DateTime(nowLocal.Year, nowLocal.Month, day)
+                : new DateTime(nowLocal.AddMonths(-1).Year, nowLocal.AddMonths(-1).Month, day);
+
+            lock (_sync)
+            {
+                long total = 0;
+                foreach (var b in _stats.HourlyBuckets.Values)
+                {
+                    if (DateTime.TryParseExact(b.HourKey, "yyyy-MM-dd HH", null, System.Globalization.DateTimeStyles.None, out var dt) &&
+                        dt >= cycleStart)
+                    {
+                        total += b.InternetInBytes + b.InternetOutBytes;
+                    }
+                }
+                return total;
+            }
+        }
+
+        public void StartTimelineRecording()
+        {
+            lock (_sync)
+            {
+                _recordedTimeline.Clear();
+                _timelineDrafts.Clear();
+                IsRecordingTimeline = true;
+            }
+        }
+
+        public List<ConnectionTimelineEvent> StopTimelineRecording()
+        {
+            DateTime now = DateTime.UtcNow;
+            lock (_sync)
+            {
+                IsRecordingTimeline = false;
+                foreach (var d in _timelineDrafts.Values)
+                {
+                    _recordedTimeline.Add(new ConnectionTimelineEvent
+                    {
+                        OpenedUtc = d.OpenedUtc,
+                        ClosedUtc = now,
+                        AppName = d.AppName,
+                        Protocol = d.Protocol,
+                        RemoteEndpoint = d.RemoteEndpoint,
+                        Zone = d.Zone,
+                        BytesTotal = d.Bytes
+                    });
+                }
+                _timelineDrafts.Clear();
+                return _recordedTimeline.ToList();
+            }
+        }
+
+        public List<ConnectionTimelineEvent> GetRecordedTimeline()
+        {
+            lock (_sync) return _recordedTimeline.ToList();
+        }
+
+        public void ExportTimeline(string filePath)
+        {
+            var items = GetRecordedTimeline();
+            string? dir = Path.GetDirectoryName(filePath);
+            if (!string.IsNullOrWhiteSpace(dir)) Directory.CreateDirectory(dir);
+            if (filePath.EndsWith(".json", StringComparison.OrdinalIgnoreCase))
+            {
+                File.WriteAllText(filePath, JsonSerializer.Serialize(items, JsonOptions));
+                return;
+            }
+            var sb = new StringBuilder();
+            sb.AppendLine("OpenedUtc,ClosedUtc,DurationSec,AppName,Protocol,RemoteEndpoint,Zone,BytesTotal");
+            foreach (var x in items)
+            {
+                sb.AppendLine($"{x.OpenedUtc:O},{x.ClosedUtc:O},{x.DurationSec:0.0},{Csv(x.AppName)},{Csv(x.Protocol)},{Csv(x.RemoteEndpoint)},{x.Zone},{x.BytesTotal}");
+            }
+            File.WriteAllText(filePath, sb.ToString(), Encoding.UTF8);
         }
     }
 }

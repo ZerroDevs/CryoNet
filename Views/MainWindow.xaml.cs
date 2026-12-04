@@ -164,9 +164,17 @@ namespace CryoNet.Views
 
     public sealed class LanDeviceRowVm
     {
+        public string MacAddress { get; init; } = "";
         public string Title { get; init; } = "";
         public string Subtitle { get; init; } = "";
         public string LatencyText { get; init; } = "";
+    }
+
+    public sealed class GameScorecardRowVm
+    {
+        public string Title { get; init; } = "";
+        public string Subtitle { get; init; } = "";
+        public string PingSummary { get; init; } = "";
     }
 
     public partial class MainWindow : Window
@@ -308,6 +316,7 @@ namespace CryoNet.Views
             ChkAskMode.IsChecked = s.BlockerAskMode;
             SelectTag(CmbGlobalLimit, s.GlobalDownloadLimitKbps.ToString());
             SelectTag(CmbTcpProfile, s.TcpProfile.ToString());
+            BtnFreezeToggle.Content = LocalizationService.Get(s.KillSwitchActive ? "Tb_Unfreeze" : "Tb_Freeze");
 
             ChkOverlayEnabled.IsChecked = s.OverlayEnabled;
             ChkOverlayClickThrough.IsChecked = s.OverlayClickThrough;
@@ -320,6 +329,7 @@ namespace CryoNet.Views
             SldHudOpacity.Value = Math.Clamp(s.OverlayOpacity, 0.35, 1.0);
             TxtHudOpacityPct.Text = $"{Math.Round(SldHudOpacity.Value * 100)}%";
             ChkDynamicTray.IsChecked = s.DynamicTrayIcon;
+            SelectTag(CmbTrayBadgeMode, s.TrayBadgeMode.ToString());
             ChkNetTalk.IsChecked = s.NetTalkEnabled;
             ChkAutoDnsRefresh.IsChecked = s.AutoDnsRefreshEnabled;
             TxtCustomPingTarget.Text = s.PingTarget;
@@ -328,6 +338,16 @@ namespace CryoNet.Views
             TxtCustomDnsSecondary.Text = s.CustomDnsSecondary;
             ChkStartWithWindows.IsChecked = s.StartWithWindows || StartupAndAlertService.IsStartupEnabled();
             ChkAutoGaming.IsChecked = s.AutoGamingProfileEnabled;
+            ChkSuppressBgGame.IsChecked = s.SuppressBgUpdatesInGame;
+            ChkVpnKillSwitch.IsChecked = s.VpnKillSwitchEnabled;
+            ChkWinDivertRx.IsChecked = s.WinDivertEnabled;
+            BtnInstallWinDivert.Content = WinDivertShaperService.IsDriverAvailable ? "Driver Ready ✓" : "Install Driver";
+            BtnInstallWinDivert.IsEnabled = !WinDivertShaperService.IsDriverAvailable;
+            TxtIspCapGb.Text = s.IspMonthlyCapGb.ToString("0.#");
+            TxtIspBillingDay.Text = s.IspBillingDay.ToString();
+            ChkHostsEnabled.IsChecked = s.HostsBlockerEnabled;
+            ChkHostsAds.IsChecked = s.HostsBlockAds;
+            ChkHostsTelemetry.IsChecked = s.HostsBlockTelemetry;
             ChkAlertsEnabled.IsChecked = s.AlertsEnabled;
             PanelAlertTypes.IsEnabled = s.AlertsEnabled;
             ChkAlertQuota.IsChecked = s.AlertOnQuota;
@@ -439,6 +459,7 @@ namespace CryoNet.Views
                 RenderGraph(snap.DownloadHistory, snap.UploadHistory);
                 RenderTrafficSlotsBar();
                 UpdatePingHealthAndSpeedGuideUi();
+                UpdateIspCapMonitorUi();
             }
 
             if (PanelDns.Visibility == Visibility.Visible)
@@ -811,6 +832,11 @@ namespace CryoNet.Views
                 $"Sockets: {app.TcpConnections} TCP · {app.UdpSockets} UDP\n" +
                 $"Session In/Out: ↓ {NetworkMonitorService.FormatBytes(app.SessionInBytes)} · ↑ {NetworkMonitorService.FormatBytes(app.SessionOutBytes)}";
             if (TxtInfoProps.Text != propsText) TxtInfoProps.Text = propsText;
+
+            bool guardChecked = SettingsService.Instance.Current.AppRules.TryGetValue(app.ExePath, out var curRule) && curRule.EnforceHashGuard;
+            _loading = true;
+            ChkInfoHashGuard.IsChecked = guardChecked;
+            _loading = false;
 
             string curZoneTag = (CmbInfoZone.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "";
             string curDlTag = (CmbInfoDownloadLimit.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "";
@@ -1730,7 +1756,15 @@ namespace CryoNet.Views
                 }
             }
 
-            var entityList = EntIps.IsChecked == true ? report.Ips : EntPorts.IsChecked == true ? report.Ports : report.Apps;
+            var entityList = EntProtocols.IsChecked == true
+                ? App.CurrentApp!.StatsService.GetProtocolBreakdown().Select(p => new EntityTrafficAggregate
+                {
+                    DisplayName = p.ProtocolGroup,
+                    SubLabel = $"{p.SharePercent:0.0}% share",
+                    DataInBytes = p.InboundBytes,
+                    DataOutBytes = p.OutboundBytes
+                }).ToList()
+                : EntIps.IsChecked == true ? report.Ips : EntPorts.IsChecked == true ? report.Ports : report.Apps;
             var mappedEntities = entityList.Select(x => new StatsEntityRowVm
             {
                 Name = x.DisplayName,
@@ -2282,6 +2316,31 @@ namespace CryoNet.Views
                 SpeedSummary = $"↓ {NetworkMonitorService.FormatSpeed(p.DownBps)} · ↑ {NetworkMonitorService.FormatSpeed(p.UpBps)}"
             }).ToList();
             TxtEmptyNetTalk.Visibility = peers.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+
+            var cards = App.CurrentApp?.GameScorecards.GetRecentScorecards() ?? new List<GameSessionScorecard>();
+            LstGameScorecards.ItemsSource = cards.Take(8).Select(c => new GameScorecardRowVm
+            {
+                Title = $"{c.GameName} · {c.DurationMinutes:0.0} min",
+                Subtitle = $"{c.StartedUtc.ToLocalTime():MM-dd HH:mm} · Loss {c.LossPercent:0.#}% ({c.OutageCount} outages) · Top BG: {c.TopBgApp}",
+                PingSummary = $"Min/Avg/P95: {c.MinPingMs}/{c.AvgPingMs}/{c.P95PingMs} ms"
+            }).ToList();
+            TxtEmptyScorecards.Visibility = cards.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        private void UpdateIspCapMonitorUi()
+        {
+            var s = SettingsService.Instance.Current;
+            if (s.IspMonthlyCapGb <= 0 || App.CurrentApp == null)
+            {
+                PnlMonitorIspCap.Visibility = Visibility.Collapsed;
+                return;
+            }
+            long usedBytes = App.CurrentApp.StatsService.ComputeBillingCycleUsageBytes(s.IspBillingDay, DateTime.Now);
+            double usedGb = usedBytes / (1024.0 * 1024.0 * 1024.0);
+            double pct = Math.Clamp((usedGb / Math.Max(0.1, s.IspMonthlyCapGb)) * 100.0, 0, 100);
+            PnlMonitorIspCap.Visibility = Visibility.Visible;
+            PrgIspCap.Value = pct;
+            TxtIspCapSummary.Text = $"{usedGb:0.2} GB / {s.IspMonthlyCapGb:0.#} GB ({pct:0}% · Day {s.IspBillingDay})";
         }
 
         private async Task RefreshTcpStackAsync()
@@ -2463,6 +2522,9 @@ namespace CryoNet.Views
             s.NetTalkEnabled = ChkNetTalk.IsChecked == true;
             s.AutoDnsRefreshEnabled = ChkAutoDnsRefresh.IsChecked == true;
             s.AutoGamingProfileEnabled = ChkAutoGaming.IsChecked == true;
+            s.SuppressBgUpdatesInGame = ChkSuppressBgGame.IsChecked == true;
+            s.VpnKillSwitchEnabled = ChkVpnKillSwitch.IsChecked == true;
+            s.WinDivertEnabled = ChkWinDivertRx.IsChecked == true;
             s.AlertsEnabled = ChkAlertsEnabled.IsChecked == true;
             PanelAlertTypes.IsEnabled = s.AlertsEnabled;
             s.AlertOnQuota = ChkAlertQuota.IsChecked == true;
@@ -2517,11 +2579,261 @@ namespace CryoNet.Views
                     }
                 }
             }
+            else if (e.Key == Key.F1 && Keyboard.Modifiers == ModifierKeys.None)
+            {
+                BtnShowHelp_Click(sender, e);
+                e.Handled = true;
+            }
             else if (e.Key == Key.Escape && Keyboard.Modifiers == ModifierKeys.None && !_isAppDropdownOpen)
             {
                 Hide();
                 e.Handled = true;
             }
+        }
+
+        private async void BtnKillSwitch_Click(object sender, RoutedEventArgs e)
+        {
+            if (!RequireUnlockedPin() || App.CurrentApp == null) return;
+            await App.CurrentApp.ToggleKillSwitchAsync();
+            bool active = SettingsService.Instance.Current.KillSwitchActive;
+            BtnFreezeToggle.Content = LocalizationService.Get(active ? "Tb_Unfreeze" : "Tb_Freeze");
+            TxtFooterStatus.Text = active ? "Emergency Internet Freeze ACTIVE (Ctrl+Alt+K)" : "Internet traffic unfrozen";
+        }
+
+        private void BtnToggleDock_Click(object sender, RoutedEventArgs e)
+        {
+            var s = SettingsService.Instance.Current;
+            s.MiniDockEnabled = !s.MiniDockEnabled;
+            SettingsService.Instance.Save();
+        }
+
+        private void BtnShowHelp_Click(object sender, RoutedEventArgs e)
+        {
+            var win = new HelpShortcutsWindow { Owner = this };
+            win.ShowDialog();
+        }
+
+        private async void BtnSpeedTest_Click(object sender, RoutedEventArgs e)
+        {
+            BtnSpeedTest.IsEnabled = false;
+            var status = new Progress<string>(msg => TxtCalibrationSummary.Text = msg);
+            try
+            {
+                var res = await LineCalibrationService.RunMultiStreamSpeedTestAsync(SettingsService.Instance.Current.PingTarget, streams: 4, status);
+                var s = SettingsService.Instance.Current;
+                s.CalibratedDownloadKbps = Math.Max(128, res.DownloadMbps * 1000.0);
+                s.CalibratedUploadKbps = Math.Max(64, res.UploadMbps * 1000.0);
+                s.CalibratedBaselinePingMs = res.IdlePingMs;
+                s.BufferbloatGrade = res.BufferbloatGrade;
+                SettingsService.Instance.Save(notify: false);
+                TxtCalibrationSummary.Text = $"Multi-Stream SpeedTest: ↓ {res.DownloadMbps:0.0} Mbps · ↑ {res.UploadMbps:0.0} Mbps · Idle {res.IdlePingMs}ms -> Loaded +{res.BufferbloatDeltaMs}ms (Grade {res.BufferbloatGrade})";
+                UpdatePingHealthAndSpeedGuideUi();
+            }
+            finally
+            {
+                BtnSpeedTest.IsEnabled = true;
+            }
+        }
+
+        private async void BtnVisualTrace_Click(object sender, RoutedEventArgs e)
+        {
+            BtnVisualTrace.IsEnabled = false;
+            TxtVisualTraceResult.Visibility = Visibility.Visible;
+            TxtVisualTraceResult.Text = $"Tracing route to {SettingsService.Instance.Current.PingTarget} + probing hops...";
+            try
+            {
+                var hops = await PingAndWifiService.RunVisualTracerouteAsync(SettingsService.Instance.Current.PingTarget);
+                TxtVisualTraceResult.Text = hops.Count == 0
+                    ? "Traceroute returned no reachable hops."
+                    : string.Join(Environment.NewLine, hops.Select(h =>
+                        $"{h.HopNumber,2}. {h.IpAddress,-15} {(string.IsNullOrEmpty(h.HostName) ? "" : h.HostName + " ")}| Min/Avg/Max {h.MinMs}/{h.AvgMs}/{h.MaxMs}ms · Loss {h.LossPercent}%"));
+            }
+            finally
+            {
+                BtnVisualTrace.IsEnabled = true;
+            }
+        }
+
+        private List<string> _lastOrphanedFwNames = new();
+
+        private async void BtnAuditFirewall_Click(object sender, RoutedEventArgs e)
+        {
+            TxtFwAuditResult.Visibility = Visibility.Visible;
+            TxtFwAuditResult.Text = "Auditing Windows Firewall rules...";
+            var issues = await KillSwitchAndAuditService.AuditFirewallConflictsAsync(SettingsService.Instance.Current);
+            _lastOrphanedFwNames = issues.Where(i => i.IssueType.StartsWith("Orphaned", StringComparison.Ordinal)).Select(i => i.RuleName).ToList();
+            BtnCleanOrphans.Visibility = _lastOrphanedFwNames.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+            TxtFwAuditResult.Text = issues.Count == 0
+                ? "Firewall audit clean: zero conflicts or orphaned CryoNet rules found."
+                : string.Join(Environment.NewLine, issues.Take(8).Select(i => $"[{i.IssueType}] {i.RuleName} ({i.Direction}/{i.Action})"));
+        }
+
+        private async void BtnCleanOrphans_Click(object sender, RoutedEventArgs e)
+        {
+            if (_lastOrphanedFwNames.Count == 0) return;
+            bool ok = await KillSwitchAndAuditService.CleanupOrphanedCryoNetRulesAsync(_lastOrphanedFwNames);
+            TxtFooterStatus.Text = ok ? $"Removed {_lastOrphanedFwNames.Count} orphaned rule(s)" : "Cleanup requires Admin permission";
+            BtnAuditFirewall_Click(sender, e);
+        }
+
+        private async void HostsToggle_Changed(object sender, RoutedEventArgs e)
+        {
+            if (_loading || !RequireUnlockedPin()) return;
+            var s = SettingsService.Instance.Current;
+            s.HostsBlockerEnabled = ChkHostsEnabled.IsChecked == true;
+            s.HostsBlockAds = ChkHostsAds.IsChecked == true;
+            s.HostsBlockTelemetry = ChkHostsTelemetry.IsChecked == true;
+            SettingsService.Instance.Save(notify: false);
+            var res = await HostsBlockerService.ApplyHostsRulesAsync(s);
+            TxtFooterStatus.Text = res.Detail;
+        }
+
+        private async void BtnAddCustomHostsDomain_Click(object sender, RoutedEventArgs e)
+        {
+            string dom = TxtCustomHostsDomain.Text.Trim().ToLowerInvariant();
+            if (string.IsNullOrWhiteSpace(dom) || dom.Contains(' ') || !dom.Contains('.'))
+            {
+                TxtFooterStatus.Text = "Enter valid domain (e.g. ads.example.com)";
+                return;
+            }
+            var s = SettingsService.Instance.Current;
+            if (!s.CustomBlockedDomains.Contains(dom, StringComparer.OrdinalIgnoreCase))
+                s.CustomBlockedDomains.Add(dom);
+            s.HostsBlockerEnabled = true;
+            _loading = true; ChkHostsEnabled.IsChecked = true; _loading = false;
+            SettingsService.Instance.Save(notify: false);
+            TxtCustomHostsDomain.Text = "";
+            var res = await HostsBlockerService.ApplyHostsRulesAsync(s);
+            TxtFooterStatus.Text = res.Detail;
+        }
+
+        private void BtnRestoreHosts_Click(object sender, RoutedEventArgs e)
+        {
+            bool ok = HostsBlockerService.RestoreHostsBackup();
+            TxtFooterStatus.Text = ok ? "Restored original Windows hosts backup" : "No backup found or Admin required";
+        }
+
+        private void ChkInfoHashGuard_Changed(object sender, RoutedEventArgs e)
+        {
+            if (_loading || !RequireUnlockedPin() || string.IsNullOrEmpty(_selectedAppExe)) return;
+            var s = SettingsService.Instance.Current;
+            s.AppRules.TryGetValue(_selectedAppExe, out var rule);
+            rule ??= new AppNetworkRule { ExePath = _selectedAppExe, AppName = System.IO.Path.GetFileNameWithoutExtension(_selectedAppExe) };
+            rule.EnforceHashGuard = ChkInfoHashGuard.IsChecked == true;
+            if (rule.EnforceHashGuard && string.IsNullOrEmpty(rule.Sha256Hash))
+            {
+                rule.Sha256Hash = SecurityAndDiagnosticsService.ComputeFileSha256(_selectedAppExe);
+            }
+            s.AppRules[_selectedAppExe] = rule;
+            SettingsService.Instance.Save(notify: false);
+            TxtFooterStatus.Text = rule.EnforceHashGuard ? $"Hash Guard armed for {rule.AppName}" : $"Hash Guard disabled for {rule.AppName}";
+        }
+
+        private void BtnRecordTimeline_Click(object sender, RoutedEventArgs e)
+        {
+            var stats = App.CurrentApp?.StatsService;
+            if (stats == null) return;
+            if (!stats.IsRecordingTimeline)
+            {
+                stats.StartTimelineRecording();
+                BtnRecordTimeline.Content = LocalizationService.Get("Stats_StopFlow");
+                BtnExportTimeline.Visibility = Visibility.Collapsed;
+                TxtFooterStatus.Text = "Recording live socket timeline...";
+            }
+            else
+            {
+                var captured = stats.StopTimelineRecording();
+                BtnRecordTimeline.Content = LocalizationService.Get("Stats_RecordFlow");
+                BtnExportTimeline.Visibility = captured.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+                TxtFooterStatus.Text = $"Captured {captured.Count} connection flow(s)";
+            }
+        }
+
+        private void BtnExportTimeline_Click(object sender, RoutedEventArgs e)
+        {
+            var stats = App.CurrentApp?.StatsService;
+            if (stats == null) return;
+            var dlg = new SaveFileDialog
+            {
+                Filter = "CSV Timeline (*.csv)|*.csv|JSON Timeline (*.json)|*.json",
+                FileName = $"CryoNet-Flows-{DateTime.Now:yyyyMMdd-HHmm}.csv"
+            };
+            if (dlg.ShowDialog() != true) return;
+            stats.ExportTimeline(dlg.FileName);
+            TxtFooterStatus.Text = "Exported recorded connection timeline";
+        }
+
+        private async void BtnDualStackTest_Click(object sender, RoutedEventArgs e)
+        {
+            BtnDualStackTest.IsEnabled = false;
+            TxtDnsLeakResult.Text = "Testing IPv4, IPv6, and DNS port 53 integrity...";
+            TxtDnsLeakResult.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
+            try
+            {
+                var res = await PingAndWifiService.RunDualStackTestAsync();
+                TxtDnsLeakResult.Text = res.Summary;
+                TxtDnsLeakResult.SetResourceReference(TextBlock.ForegroundProperty, res.Port53Hijacked ? "DangerBrush" : "SuccessBrush");
+            }
+            finally
+            {
+                BtnDualStackTest.IsEnabled = true;
+            }
+        }
+
+        private async void BtnRefreshDisplayDns_Click(object sender, RoutedEventArgs e)
+        {
+            var list = await Task.Run(() => NetworkMonitorService.GetDisplayDnsSnapshot(forceRefresh: true));
+            LstDisplayDnsCache.ItemsSource = list.Take(24).Select(x => $"{x.Domain} ({x.RecordType}) -> {x.IpAddress} [TTL {x.TtlSeconds}s]").ToList();
+        }
+
+        private void BtnRenameLanDevice_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is not Button btn || btn.Tag is not string mac || string.IsNullOrWhiteSpace(mac)) return;
+            string current = SettingsService.Instance.Current.LanDeviceAliases.TryGetValue(mac, out var al) ? al : "";
+            string next = Microsoft.VisualBasic.Interaction.InputBox($"Alias for MAC {mac}:", "CryoNet LAN Device Alias", current);
+            if (!string.IsNullOrWhiteSpace(next))
+            {
+                SettingsService.Instance.Current.LanDeviceAliases[mac] = next.Trim();
+                SettingsService.Instance.Save(notify: false);
+                BtnScanLanDevices_Click(sender, e);
+            }
+        }
+
+        private void BtnWakeLanDevice_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is not Button btn || btn.Tag is not string mac || string.IsNullOrWhiteSpace(mac)) return;
+            bool ok = HotspotService.SendWakeOnLan(mac);
+            TxtFooterStatus.Text = ok ? $"Sent Wake-on-LAN magic packet to {mac}" : $"WoL failed for {mac}";
+        }
+
+        private void CmbTrayBadgeMode_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (_loading) return;
+            if (Enum.TryParse<TrayBadgeMode>((CmbTrayBadgeMode.SelectedItem as ComboBoxItem)?.Tag?.ToString(), out var mode))
+            {
+                SettingsService.Instance.Current.TrayBadgeMode = mode;
+                SettingsService.Instance.Save();
+            }
+        }
+
+        private void BtnSaveIspCap_Click(object sender, RoutedEventArgs e)
+        {
+            var s = SettingsService.Instance.Current;
+            if (double.TryParse(TxtIspCapGb.Text.Trim(), out double gb) && gb >= 0) s.IspMonthlyCapGb = gb;
+            if (int.TryParse(TxtIspBillingDay.Text.Trim(), out int day)) s.IspBillingDay = Math.Clamp(day, 1, 28);
+            SettingsService.Instance.Save(notify: false);
+            UpdateIspCapMonitorUi();
+            TxtFooterStatus.Text = s.IspMonthlyCapGb > 0 ? $"ISP Monthly Cap: {s.IspMonthlyCapGb:0.#} GB (Day {s.IspBillingDay})" : "ISP Monthly Cap disabled";
+        }
+
+        private async void BtnInstallWinDivert_Click(object sender, RoutedEventArgs e)
+        {
+            BtnInstallWinDivert.IsEnabled = false;
+            TxtFooterStatus.Text = "Downloading & verifying WinDivert 2.2 driver...";
+            var res = await WinDivertShaperService.DownloadAndInstallDriverAsync();
+            BtnInstallWinDivert.Content = res.Ok ? "Driver Ready ✓" : "Retry Install";
+            BtnInstallWinDivert.IsEnabled = !res.Ok;
+            TxtFooterStatus.Text = res.Detail;
         }
 
         private async void BtnGamePingMatrix_Click(object sender, RoutedEventArgs e)
@@ -3212,7 +3524,7 @@ namespace CryoNet.Views
                 var res = await DnsService.CheckDnsLeakAsync(SettingsService.Instance.Current.SelectedAdapterId);
                 TxtDnsLeakResult.Text = res.Summary;
                 TxtDnsLeakResult.SetResourceReference(TextBlock.ForegroundProperty,
-                    res.IsLeakingToIsp ? "AccentRedBrush" : "AccentGreenBrush");
+                    res.IsLeakingToIsp ? "DangerBrush" : "SuccessBrush");
             }
             finally
             {
@@ -3227,15 +3539,42 @@ namespace CryoNet.Views
             try
             {
                 var devices = await HotspotService.ScanLanDevicesAsync(SettingsService.Instance.Current.SelectedAdapterId);
-                LstLanDevices.ItemsSource = devices.Select(d => new LanDeviceRowVm
+                var s = SettingsService.Instance.Current;
+                int intruders = 0;
+                if (devices.Count > 0)
                 {
-                    Title = $"{d.IpAddress}{(d.IsGateway ? " (Gateway)" : "")}{(string.IsNullOrEmpty(d.HostName) ? "" : " · " + d.HostName)}",
-                    Subtitle = $"{d.MacAddress} · {d.Vendor}",
-                    LatencyText = d.LatencyMs > 0 ? $"{d.LatencyMs} ms" : "ARP"
+                    if (s.KnownLanMacs.Count == 0)
+                    {
+                        foreach (var d in devices) s.KnownLanMacs.Add(d.MacAddress);
+                    }
+                    else
+                    {
+                        foreach (var d in devices)
+                        {
+                            if (!s.KnownLanMacs.Contains(d.MacAddress, StringComparer.OrdinalIgnoreCase))
+                            {
+                                s.KnownLanMacs.Add(d.MacAddress);
+                                intruders++;
+                            }
+                        }
+                    }
+                    SettingsService.Instance.Save(notify: false);
+                }
+
+                LstLanDevices.ItemsSource = devices.Select(d =>
+                {
+                    string alias = s.LanDeviceAliases.TryGetValue(d.MacAddress, out var al) && !string.IsNullOrWhiteSpace(al) ? al + " · " : "";
+                    return new LanDeviceRowVm
+                    {
+                        MacAddress = d.MacAddress,
+                        Title = $"{alias}{d.IpAddress}{(d.IsGateway ? " (Gateway)" : "")}{(string.IsNullOrEmpty(d.HostName) ? "" : " · " + d.HostName)}",
+                        Subtitle = $"{d.MacAddress} · {d.Vendor}",
+                        LatencyText = d.LatencyMs > 0 ? $"{d.LatencyMs} ms" : "ARP"
+                    };
                 }).ToList();
                 TxtLanScanStatus.Text = devices.Count == 0
                     ? "No active LAN devices found on this subnet."
-                    : $"Found {devices.Count} LAN device(s) on subnet.";
+                    : $"Found {devices.Count} LAN device(s)" + (intruders > 0 ? $" · {intruders} NEW device(s) detected!" : ".");
             }
             finally
             {

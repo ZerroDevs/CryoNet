@@ -521,5 +521,156 @@ namespace CryoNet.Services
                 .ThenBy(r => r.LatencyMs)
                 .ToList();
         }
+
+        public static async Task<List<VisualTraceHopEntry>> RunVisualTracerouteAsync(string targetHost, int maxHops = 18)
+        {
+            string host = string.IsNullOrWhiteSpace(targetHost) ? "1.1.1.1" : targetHost.Trim();
+            string tracertOut = await Task.Run(() =>
+            {
+                try
+                {
+                    using var p = Process.Start(new ProcessStartInfo("tracert", $"-d -w 400 -h {Math.Clamp(maxHops, 4, 30)} {host}")
+                    {
+                        UseShellExecute = false,
+                        RedirectStandardOutput = true,
+                        CreateNoWindow = true
+                    });
+                    if (p == null) return "";
+                    string o = p.StandardOutput.ReadToEnd();
+                    p.WaitForExit(14000);
+                    return o;
+                }
+                catch { return ""; }
+            }).ConfigureAwait(false);
+
+            var hops = ParseTracertHops(tracertOut);
+            var probeTasks = hops.Select(async h =>
+            {
+                if (h.IpAddress == "*" || !System.Net.IPAddress.TryParse(h.IpAddress, out _))
+                {
+                    return new VisualTraceHopEntry
+                    {
+                        HopNumber = h.HopNumber,
+                        IpAddress = "*",
+                        LossPercent = 100
+                    };
+                }
+
+                var rtts = new List<int>(5);
+                int lost = 0;
+                using var ping = new Ping();
+                for (int i = 0; i < 5; i++)
+                {
+                    try
+                    {
+                        var r = await ping.SendPingAsync(h.IpAddress, 900).ConfigureAwait(false);
+                        if (r.Status == IPStatus.Success) rtts.Add((int)r.RoundtripTime);
+                        else lost++;
+                    }
+                    catch { lost++; }
+                }
+
+                return new VisualTraceHopEntry
+                {
+                    HopNumber = h.HopNumber,
+                    IpAddress = h.IpAddress,
+                    HostName = NetworkMonitorService.GetCachedReverseDns(h.IpAddress),
+                    MinMs = rtts.Count > 0 ? rtts.Min() : 0,
+                    AvgMs = rtts.Count > 0 ? (int)Math.Round(rtts.Average()) : 0,
+                    MaxMs = rtts.Count > 0 ? rtts.Max() : 0,
+                    LossPercent = (int)Math.Round((lost / 5.0) * 100.0)
+                };
+            });
+
+            var finalHops = await Task.WhenAll(probeTasks).ConfigureAwait(false);
+            return finalHops.OrderBy(x => x.HopNumber).ToList();
+        }
+
+        internal static List<TraceHopEntry> ParseTracertHops(string tracertOutput)
+        {
+            var hops = new List<TraceHopEntry>();
+            if (string.IsNullOrWhiteSpace(tracertOutput)) return hops;
+
+            foreach (string raw in tracertOutput.Split('\n'))
+            {
+                string line = raw.Trim();
+                var tokens = line.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                if (tokens.Length < 4 || !int.TryParse(tokens[0], out int hopNum) || hopNum <= 0) continue;
+
+                string foundIp = tokens.Skip(1)
+                    .Select(t => t.Trim('[', ']'))
+                    .FirstOrDefault(t => (t.Contains('.') || t.Contains(':')) && System.Net.IPAddress.TryParse(t, out _)) ?? "*";
+                int firstMs = 0;
+                foreach (string tok in tokens)
+                {
+                    if (tok.EndsWith("ms", StringComparison.OrdinalIgnoreCase) && int.TryParse(tok[..^2].TrimStart('<'), out int ms))
+                    {
+                        firstMs = Math.Max(1, ms);
+                        break;
+                    }
+                }
+                hops.Add(new TraceHopEntry
+                {
+                    HopNumber = hopNum,
+                    IpAddress = foundIp,
+                    LatencyMs = firstMs,
+                    Responded = foundIp != "*"
+                });
+            }
+            return hops;
+        }
+
+        public static async Task<DualStackTestResult> RunDualStackTestAsync()
+        {
+            static async Task<(bool Ok, int Ms)> ProbeOne(string ip)
+            {
+                try
+                {
+                    using var p = new Ping();
+                    var r = await p.SendPingAsync(ip, 1500).ConfigureAwait(false);
+                    return r.Status == IPStatus.Success ? (true, (int)r.RoundtripTime) : (false, 0);
+                }
+                catch { return (false, 0); }
+            }
+
+            var v4Task = ProbeOne("1.1.1.1");
+            var v6Task = ProbeOne("2606:4700:4700::1111");
+            var port53Task = Task.Run(() =>
+            {
+                try
+                {
+                    using var p = Process.Start(new ProcessStartInfo("nslookup", "whoami.akamai.net 1.1.1.1")
+                    {
+                        UseShellExecute = false,
+                        RedirectStandardOutput = true,
+                        CreateNoWindow = true
+                    });
+                    if (p == null) return false;
+                    string outText = p.StandardOutput.ReadToEnd();
+                    p.WaitForExit(3500);
+                    var res = DnsService.ParseNslookupWhoami(outText, "1.1.1.1");
+                    return res.IsLeakingToIsp;
+                }
+                catch { return false; }
+            });
+
+            await Task.WhenAll(v4Task, v6Task, port53Task).ConfigureAwait(false);
+            var v4 = v4Task.Result;
+            var v6 = v6Task.Result;
+            bool hijacked = port53Task.Result;
+
+            string v4Text = v4.Ok ? $"IPv4: {v4.Ms} ms" : "IPv4: Timeout";
+            string v6Text = v6.Ok ? $"IPv6: {v6.Ms} ms" : "IPv6: Disabled/Timeout";
+            string hijackText = hijacked ? "⚠ Port 53 Hijacked!" : "Port 53 Clean";
+            return new DualStackTestResult
+            {
+                Ipv4Reachable = v4.Ok,
+                Ipv4Ms = v4.Ms,
+                Ipv6Reachable = v6.Ok,
+                Ipv6Ms = v6.Ms,
+                Port53Hijacked = hijacked,
+                Summary = $"{v4Text} · {v6Text} · {hijackText}"
+            };
+        }
     }
 }

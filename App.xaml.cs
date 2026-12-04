@@ -22,6 +22,7 @@ namespace CryoNet
         private TrayIconService? _tray;
         private MainWindow? _mainWindow;
         private NetOverlayWindow? _overlay;
+        private MiniDockWindow? _miniDock;
         private DispatcherTimer? _sampleTimer;
         private Mutex? _singleInstance;
         private bool _exiting;
@@ -42,7 +43,11 @@ namespace CryoNet
         private bool _hotspotMacsSeeded;
         private string _lastMatchedNetKey = "";
         private readonly Dictionary<string, int> _dlBreachCounts = new(StringComparer.OrdinalIgnoreCase);
+        private bool _prevVpnUp;
+        private bool _vpnKillEngaged;
 
+        public GameSessionScorecardService GameScorecards { get; } = new();
+        public WinDivertShaperService WinDivert { get; } = new();
         public TrafficHistoryAndStatsService StatsService { get; } = new();
         public BlockerPromptService BlockerPrompt { get; } = new();
         public RemoteAdminService RemoteAdmin { get; } = new();
@@ -171,6 +176,13 @@ namespace CryoNet
                 if (st.IsRunning) await HotspotService.StopHotspotAsync();
                 else await HotspotService.StartHotspotAsync(cur.HotspotSsid, cur.HotspotPassword, cur.HotspotBand, cur.HotspotDnsId, cur.HotspotAdBlockEnabled);
             });
+            _tray.ToggleKillSwitchRequested += () => Dispatcher.BeginInvoke(() => _ = ToggleKillSwitchAsync());
+            _tray.ToggleMiniDockRequested += () => Dispatcher.BeginInvoke(() =>
+            {
+                var cur = SettingsService.Instance.Current;
+                cur.MiniDockEnabled = !cur.MiniDockEnabled;
+                SettingsService.Instance.Save();
+            });
             _tray.FlushDnsRequested += () => DnsService.FlushDnsCache();
             _tray.CheckUpdatesRequested += () => Dispatcher.BeginInvoke(() => { ShowMainWindow(); _mainWindow?.OpenSettingsAndCheckUpdate(); });
             _tray.ExitRequested += () => Dispatcher.BeginInvoke(new Action(ExitApp));
@@ -200,7 +212,10 @@ namespace CryoNet
 
             GlobalHotkeyService.Instance.OverlayToggleTriggered += () =>
                 Dispatcher.BeginInvoke(new Action(ToggleOverlay));
+            GlobalHotkeyService.Instance.KillSwitchTriggered += () =>
+                Dispatcher.BeginInvoke(() => _ = ToggleKillSwitchAsync());
             GlobalHotkeyService.Instance.RegisterOverlayHotkey(s.OverlayHotkeyModifiers, s.OverlayHotkeyKey);
+            GlobalHotkeyService.Instance.RegisterKillSwitchHotkey();
 
             _sampleTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
             _sampleTimer.Tick += async (_, _) => await SampleTickAsync();
@@ -219,6 +234,7 @@ namespace CryoNet
                     replyPercent = LatestPingStats.ReplyPercent,
                     shapingProfile = SettingsService.Instance.Current.ActiveShapingProfile.ToString(),
                     bufferbloatGrade = SettingsService.Instance.Current.BufferbloatGrade,
+                    killSwitchActive = SettingsService.Instance.Current.KillSwitchActive,
                     blockerOn = SettingsService.Instance.Current.GlobalBlockerEnabled,
                     limiterOn = SettingsService.Instance.Current.GlobalLimiterEnabled,
                     prioritiesOn = SettingsService.Instance.Current.GlobalPriorityEnabled,
@@ -251,10 +267,21 @@ namespace CryoNet
                     SettingsService.Instance.Save();
                     _ = FirewallAndQosService.ApplyRuleAsync(rule, cur, includeQos: true);
                     Dispatcher.BeginInvoke(() => RulesUpdatedExternally?.Invoke());
-                });
+                },
+                async () =>
+                {
+                    var st = await HotspotService.QueryStatusAsync();
+                    var cur = SettingsService.Instance.Current;
+                    if (st.IsRunning) return await HotspotService.StopHotspotAsync();
+                    var r = await HotspotService.StartHotspotAsync(cur.HotspotSsid, cur.HotspotPassword, cur.HotspotBand, cur.HotspotDnsId, cur.HotspotAdBlockEnabled);
+                    return r.Ok;
+                },
+                async enable => await ToggleKillSwitchAsync(enable));
 
             SyncRemoteAdmin();
             SyncNetTalk();
+            SyncMiniDock();
+            if (s.WinDivertEnabled) WinDivert.Start();
             MemoryTrimService.StartIdleMonitor(
                 () => !_exiting,
                 () => _mainWindow is not { IsVisible: true },
@@ -504,14 +531,18 @@ namespace CryoNet
                     {
                         int fgPid = NetworkMonitorService.GetForegroundPid();
                         bool isGame = TrafficAnalysisSlotService.IsLikelyGameProcess(fgPid, LatestApps);
-                        if (isGame)
+                        var fgGame = isGame ? LatestApps.FirstOrDefault(a => a.ProcessId == fgPid) : null;
+                        if (isGame && fgGame != null)
                         {
                             _lastGameSeenUtc = DateTime.UtcNow;
+                            var bgApp = LatestApps.FirstOrDefault(a => a.ProcessId != fgPid && a.TotalBytesPerSec > 20_000)?.AppName ?? "";
+                            GameScorecards.BeginOrTickSession(fgGame.AppName, fgGame.ExePath, _pingMs, _pingOk, bgApp);
                             if (!_autoGameActive && s.ActiveShapingProfile != ShapingProfile.Gaming)
                             {
                                 _autoGamePrevProfile = s.ActiveShapingProfile;
                                 _autoGameActive = true;
                                 _ = ShapingProfileService.ApplyProfileAndSyncAsync(s, ShapingProfile.Gaming);
+                                if (s.SuppressBgUpdatesInGame) _ = GameSessionScorecardService.SuppressBackgroundUpdatersAsync(true);
                                 _ = Dispatcher.BeginInvoke(() => RulesUpdatedExternally?.Invoke());
                             }
                         }
@@ -519,8 +550,73 @@ namespace CryoNet
                         {
                             _autoGameActive = false;
                             var revert = _autoGamePrevProfile;
+                            GameScorecards.CompleteSessionIfValid(DateTime.UtcNow);
                             _ = ShapingProfileService.ApplyProfileAndSyncAsync(s, revert);
+                            if (s.SuppressBgUpdatesInGame) _ = GameSessionScorecardService.SuppressBackgroundUpdatersAsync(false);
                             _ = Dispatcher.BeginInvoke(() => RulesUpdatedExternally?.Invoke());
+                        }
+                    }
+
+                    if (s.VpnKillSwitchEnabled && tick % 3 == 2)
+                    {
+                        var vpn = KillSwitchAndAuditService.DetectVpnState(LatestAdapters);
+                        bool? transition = KillSwitchAndAuditService.EvaluateVpnDropTransition(s.VpnKillSwitchEnabled, _prevVpnUp, vpn.VpnUp);
+                        if (vpn.VpnPresent) _prevVpnUp = vpn.VpnUp;
+                        if (transition == true && !_vpnKillEngaged)
+                        {
+                            _vpnKillEngaged = true;
+                            _ = ToggleKillSwitchAsync(true);
+                            if (s.AlertsEnabled) _tray?.ShowNotification("VPN Kill-Switch Triggered", $"VPN tunnel '{vpn.VpnName}' disconnected — internet frozen.", isWarning: true);
+                        }
+                        else if (transition == false && _vpnKillEngaged)
+                        {
+                            _vpnKillEngaged = false;
+                            _ = ToggleKillSwitchAsync(false);
+                            if (s.AlertsEnabled) _tray?.ShowNotification("VPN Restored", $"VPN tunnel '{vpn.VpnName}' online — internet unfrozen.");
+                        }
+                    }
+
+                    if (s.WinDivertEnabled && tick % 2 == 0)
+                    {
+                        var portCaps = new Dictionary<int, int>();
+                        foreach (var app in LatestApps)
+                        {
+                            if (s.AppRules.TryGetValue(app.ExePath, out var r) && r.Enabled && r.ThrottleKbps > 0)
+                            {
+                                foreach (var c in app.Connections)
+                                {
+                                    if (c.LocalPort > 0) portCaps[c.LocalPort] = r.ThrottleKbps;
+                                }
+                            }
+                        }
+                        WinDivert.UpdatePortLimits(portCaps);
+                        if (!WinDivert.IsRunning && WinDivertShaperService.IsDriverAvailable) WinDivert.Start();
+                    }
+
+                    if (tick % 30 == 4 && s.AppRules.Count > 0)
+                    {
+                        foreach (var r in s.AppRules.Values.Where(x => x.EnforceHashGuard && x.Action == NetRuleAction.Allow && !string.IsNullOrEmpty(x.Sha256Hash)))
+                        {
+                            var guard = SecurityAndDiagnosticsService.EvaluateHashGuard(r);
+                            if (guard.Tampered && StartupAndAlertService.CanEmitAlert("tamper_" + r.ExePath, TimeSpan.FromMinutes(15), DateTime.UtcNow))
+                            {
+                                r.Action = NetRuleAction.Block;
+                                SettingsService.Instance.Save(notify: false);
+                                _ = FirewallAndQosService.ApplyRuleAsync(r, s, includeQos: false);
+                                if (s.AlertsEnabled) _tray?.ShowNotification("CryoNet Hash Guard Alert", $"{r.AppName} executable changed on disk — outbound blocked.", isWarning: true);
+                                _ = Dispatcher.BeginInvoke(() => RulesUpdatedExternally?.Invoke());
+                            }
+                        }
+                    }
+
+                    if (s.IspMonthlyCapGb > 0 && tick % 30 == 7)
+                    {
+                        long usedBytes = StatsService.ComputeBillingCycleUsageBytes(s.IspBillingDay, DateTime.Now);
+                        double capBytes = s.IspMonthlyCapGb * 1024.0 * 1024.0 * 1024.0;
+                        double pct = (usedBytes / Math.Max(1.0, capBytes)) * 100.0;
+                        if (pct >= 80 && StartupAndAlertService.CanEmitAlert("ispcap_" + DateTime.Now.ToString("yyyy-MM"), TimeSpan.FromHours(12), DateTime.UtcNow))
+                        {
+                            _tray?.ShowNotification("ISP Monthly Cap Warning", $"Reached {pct:0}% of {s.IspMonthlyCapGb:0.#} GB monthly billing cap.", isWarning: true);
                         }
                     }
 
@@ -675,7 +771,9 @@ namespace CryoNet
                     LatestSnapshot.DownloadBytesPerSec,
                     LatestSnapshot.UploadBytesPerSec,
                     tip,
-                    s.DynamicTrayIcon);
+                    s.DynamicTrayIcon,
+                    s.TrayBadgeMode,
+                    LatestSnapshot.PingMs);
                 TelemetryUpdated?.Invoke(LatestSnapshot, LatestWifi);
             }
             finally
@@ -762,8 +860,46 @@ namespace CryoNet
             LocalizationService.Instance.Apply(s.Language);
             GlobalHotkeyService.Instance.RegisterOverlayHotkey(s.OverlayHotkeyModifiers, s.OverlayHotkeyKey);
             SyncOverlay();
+            SyncMiniDock();
             SyncRemoteAdmin();
             SyncNetTalk();
+            if (s.WinDivertEnabled) WinDivert.Start();
+            else WinDivert.Stop();
+        }
+
+        public async Task<bool> ToggleKillSwitchAsync(bool? forceState = null)
+        {
+            var s = SettingsService.Instance.Current;
+            bool next = forceState ?? !s.KillSwitchActive;
+            bool ok = await KillSwitchAndAuditService.ApplyKillSwitchAsync(next);
+            if (ok || !FirewallAndQosService.IsElevated())
+            {
+                s.KillSwitchActive = ok ? next : false;
+                SettingsService.Instance.Save(notify: false);
+                RulesUpdatedExternally?.Invoke();
+                if (s.AlertsEnabled) _tray?.ShowNotification("CryoNet Emergency Freeze", s.KillSwitchActive ? "Non-LAN internet traffic frozen." : "Internet access restored.", isWarning: s.KillSwitchActive);
+            }
+            return ok;
+        }
+
+        public void SyncMiniDock()
+        {
+            var s = SettingsService.Instance.Current;
+            if (s.MiniDockEnabled)
+            {
+                if (_miniDock == null)
+                {
+                    _miniDock = new MiniDockWindow();
+                    _miniDock.Closed += (_, _) => _miniDock = null;
+                }
+                _miniDock.SnapToEdge();
+                if (!_miniDock.IsVisible) _miniDock.Show();
+            }
+            else
+            {
+                _miniDock?.Close();
+                _miniDock = null;
+            }
         }
 
         public void ShowMainWindow()
@@ -821,7 +957,9 @@ namespace CryoNet
             StatsService.FlushStatsIfDue(force: true);
             RemoteAdmin.Dispose();
             NetTalk.Dispose();
+            WinDivert.Dispose();
             KeyboardLed.Dispose();
+            _miniDock?.Close();
             _overlay?.Close();
             _mainWindow?.Close();
             _tray?.Dispose();

@@ -20,6 +20,8 @@ namespace CryoNet.Services
         private Func<object>? _appsProvider;
         private Func<NetSettings>? _settingsProvider;
         private Action<AppNetworkRule>? _applyRuleCallback;
+        private Func<Task<bool>>? _toggleHotspotCallback;
+        private Func<bool, Task<bool>>? _toggleKillSwitchCallback;
 
         public bool IsRunning => _listener?.IsListening ?? false;
         public string LastError { get; private set; } = "";
@@ -28,12 +30,16 @@ namespace CryoNet.Services
             Func<object> statusProvider,
             Func<object> appsProvider,
             Func<NetSettings> settingsProvider,
-            Action<AppNetworkRule> applyRuleCallback)
+            Action<AppNetworkRule> applyRuleCallback,
+            Func<Task<bool>>? toggleHotspotCallback = null,
+            Func<bool, Task<bool>>? toggleKillSwitchCallback = null)
         {
             _statusProvider = statusProvider;
             _appsProvider = appsProvider;
             _settingsProvider = settingsProvider;
             _applyRuleCallback = applyRuleCallback;
+            _toggleHotspotCallback = toggleHotspotCallback;
+            _toggleKillSwitchCallback = toggleKillSwitchCallback;
         }
 
         public bool Start(int port, string token)
@@ -183,6 +189,45 @@ namespace CryoNet.Services
                     return;
                 }
 
+                if (ctx.Request.HttpMethod == "POST" && path == "/api/hotspot/toggle")
+                {
+                    bool ok = _toggleHotspotCallback != null && await _toggleHotspotCallback();
+                    await WriteJsonAsync(ctx.Response, new { ok });
+                    return;
+                }
+
+                if (ctx.Request.HttpMethod == "POST" && path == "/api/dns/flush")
+                {
+                    bool ok = await Task.Run(DnsService.FlushDnsCache);
+                    await WriteJsonAsync(ctx.Response, new { ok });
+                    return;
+                }
+
+                if (ctx.Request.HttpMethod == "POST" && path == "/api/dns/set")
+                {
+                    using var reader = new StreamReader(ctx.Request.InputStream, Encoding.UTF8);
+                    string body = await reader.ReadToEndAsync();
+                    using var doc = JsonDocument.Parse(body);
+                    string presetId = doc.RootElement.TryGetProperty("presetId", out var el) ? (el.GetString() ?? "") : "";
+                    var preset = DnsService.Presets.FirstOrDefault(p => p.Id.Equals(presetId, StringComparison.OrdinalIgnoreCase));
+                    var s = _settingsProvider?.Invoke();
+                    var adapters = NetworkMonitorService.GetAdapters();
+                    var adapter = (!string.IsNullOrEmpty(s?.SelectedAdapterId) ? adapters.FirstOrDefault(a => a.Id == s.SelectedAdapterId) : null)
+                                  ?? adapters.FirstOrDefault(a => a.IsUp);
+                    bool ok = preset != null && adapter != null && await Task.Run(() => DnsService.ApplyPreset(adapter.Name, preset, enableDoh: true));
+                    await WriteJsonAsync(ctx.Response, new { ok, preset = preset?.Name ?? "" });
+                    return;
+                }
+
+                if (ctx.Request.HttpMethod == "POST" && path == "/api/killswitch/toggle")
+                {
+                    var s = _settingsProvider?.Invoke();
+                    bool next = !(s?.KillSwitchActive ?? false);
+                    bool ok = _toggleKillSwitchCallback != null && await _toggleKillSwitchCallback(next);
+                    await WriteJsonAsync(ctx.Response, new { ok, killSwitchActive = s?.KillSwitchActive ?? false });
+                    return;
+                }
+
                 ctx.Response.StatusCode = 404;
                 await WriteJsonAsync(ctx.Response, new { error = "Not found" });
             }
@@ -233,6 +278,7 @@ namespace CryoNet.Services
             <div><div>Upload</div><div id="ul" class="val ul">0 B/s</div></div>
             <div><div>Ping</div><div id="pg" class="val pg">-- ms</div></div>
             </div>
+            <canvas id="spk" width="320" height="52" style="width:100%;height:52px;margin-top:8px;background:#121212;border-radius:4px"></canvas>
             <div id="meta" class="sub">Jitter 0 ms · Loss 0% · Profile: Balanced</div>
             <div class="profiles">
             <button id="p_Balanced" onclick="setProfile('Balanced')">Balanced</button>
@@ -240,22 +286,33 @@ namespace CryoNet.Services
             <button id="p_Streaming" onclick="setProfile('Streaming')">Streaming</button>
             <button id="p_MaxDownload" onclick="setProfile('MaxDownload')">Max Download</button>
             </div>
+            <div class="profiles" style="margin-top:6px">
+            <button onclick="postApi('/api/hotspot/toggle',{})">Toggle Hotspot</button>
+            <button onclick="postApi('/api/dns/flush',{})">Flush DNS</button>
+            <button onclick="postApi('/api/dns/set',{presetId:'cloudflare'})">DNS: Cloudflare</button>
+            <button id="btnKs" class="danger" onclick="postApi('/api/killswitch/toggle',{})">Freeze Internet</button>
+            </div>
             </div>
             <div class="card"><h4 style="margin:0 0 8px">Active Connections</h4><div id="apps">Loading...</div></div>
             <script>
             __TOKPROMPT__
+            const dlHist=[],ulHist=[];
             function hdr(){const k=localStorage.getItem('cryonet_tok');return k?{'X-CryoNet-Token':k,'Content-Type':'application/json'}:{'Content-Type':'application/json'}}
             function fmt(b){return b<1024?b.toFixed(0)+' B/s':b<1048576?(b/1024).toFixed(1)+' KB/s':(b/1048576).toFixed(2)+' MB/s'}
-            async function setPrio(exe,p){await fetch('/api/rules/set',{method:'POST',headers:hdr(),body:JSON.stringify({exePath:exe,priority:p,action:0})});tick()}
-            async function setBlock(exe,blk){await fetch('/api/rules/set',{method:'POST',headers:hdr(),body:JSON.stringify({exePath:exe,action:blk?1:0})});tick()}
-            async function setProfile(name){await fetch('/api/profile/set',{method:'POST',headers:hdr(),body:JSON.stringify({profile:name})});tick()}
+            async function postApi(u,b){await fetch(u,{method:'POST',headers:hdr(),body:JSON.stringify(b)});tick()}
+            async function setPrio(exe,p){await postApi('/api/rules/set',{exePath:exe,priority:p,action:0})}
+            async function setBlock(exe,blk){await postApi('/api/rules/set',{exePath:exe,action:blk?1:0})}
+            async function setProfile(name){await postApi('/api/profile/set',{profile:name})}
+            function drawSpk(){const c=document.getElementById('spk'),x=c.getContext('2d'),w=c.width,h=c.height;x.clearRect(0,0,w,h);const mx=Math.max(32768,...dlHist,...ulHist);const line=(a,col)=>{if(a.length<2)return;x.strokeStyle=col;x.lineWidth=1.8;x.beginPath();a.forEach((v,i)=>{const px=i*(w/Math.max(1,a.length-1)),py=h-4-(v/mx)*(h-8);i?x.lineTo(px,py):x.moveTo(px,py)});x.stroke()};line(dlHist,'#4fc3f7');line(ulHist,'#c6d85d')}
             async function tick(){
               try{
                 const s=await (await fetch('/api/status',{headers:hdr()})).json();
                 document.getElementById('dl').textContent=fmt(s.downloadBps||0);
                 document.getElementById('ul').textContent=fmt(s.uploadBps||0);
                 document.getElementById('pg').textContent=(s.pingMs||0)+' ms';
+                dlHist.push(s.downloadBps||0);ulHist.push(s.uploadBps||0);if(dlHist.length>30){dlHist.shift();ulHist.shift()}drawSpk();
                 document.getElementById('meta').textContent=`Jitter ${s.jitterMs||0} ms · Loss ${s.lossPercent||0}% · Reply ${s.replyPercent??100}% · Profile: ${s.shapingProfile||'Balanced'}`;
+                const ks=document.getElementById('btnKs');if(ks)ks.textContent=s.killSwitchActive?'UNFREEZE Internet':'Freeze Internet';
                 ['Balanced','Gaming','Streaming','MaxDownload'].forEach(p=>{const el=document.getElementById('p_'+p);if(el)el.className=(s.shapingProfile===p)?'active':''});
                 const apps=await (await fetch('/api/apps',{headers:hdr()})).json();
                 document.getElementById('apps').innerHTML=apps.length?apps.slice(0,15).map(a=>`<div class="row"><div><b>${a.appName}</b><br/><small>↓${fmt(a.downloadBytesPerSec)} · ↑${fmt(a.uploadBytesPerSec)} · ${a.priority} · ${a.action}</small></div><div><button onclick="setPrio('${a.exePath.replaceAll('\\','\\\\')}',1)">High</button><button onclick="setPrio('${a.exePath.replaceAll('\\','\\\\')}',2)">Low</button><button class="danger" onclick="setBlock('${a.exePath.replaceAll('\\','\\\\')}',${a.action!=='Block'})">${a.action==='Block'?'Allow':'Block'}</button></div></div>`).join(''):'<div class="sub">No active apps right now.</div>';

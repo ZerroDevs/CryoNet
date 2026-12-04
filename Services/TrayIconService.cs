@@ -56,6 +56,8 @@ namespace CryoNet.Services
         public event Action<ShapingProfile>? ShapingProfileRequested;
         public event Action<HudSkin>? HudSkinRequested;
         public event Action? ToggleHotspotRequested;
+        public event Action? ToggleKillSwitchRequested;
+        public event Action? ToggleMiniDockRequested;
         public event Action? FlushDnsRequested;
         public event Action? CheckUpdatesRequested;
         public event Action? ExitRequested;
@@ -209,7 +211,13 @@ namespace CryoNet.Services
             _added = Shell_NotifyIconW(NIM_ADD, ref data);
         }
 
-        public void UpdateLiveStatus(double downBps, double upBps, string tooltip, bool dynamicIconEnabled)
+        public void UpdateLiveStatus(
+            double downBps,
+            double upBps,
+            string tooltip,
+            bool dynamicIconEnabled,
+            TrayBadgeMode mode = TrayBadgeMode.SpeedDualRow,
+            int pingMs = 0)
         {
             _lastDownBps = downBps;
             _lastUpBps = upBps;
@@ -219,7 +227,13 @@ namespace CryoNet.Services
                 if (!_added) return;
             }
 
-            IntPtr nextDynamic = dynamicIconEnabled ? RenderMergedBadge(downBps, upBps) : IntPtr.Zero;
+            IntPtr nextDynamic = IntPtr.Zero;
+            if (dynamicIconEnabled && mode != TrayBadgeMode.ClassicIcon)
+            {
+                nextDynamic = mode == TrayBadgeMode.LivePingMs
+                    ? RenderPingBadge(pingMs)
+                    : RenderMergedBadge(downBps, upBps);
+            }
             IntPtr iconToUse = nextDynamic != IntPtr.Zero ? nextDynamic : _fallbackIcon;
             var data = BuildData(NIF_TIP | (iconToUse != IntPtr.Zero ? NIF_ICON : 0), iconToUse, tooltip);
             Shell_NotifyIconW(NIM_MODIFY, ref data);
@@ -377,6 +391,56 @@ namespace CryoNet.Services
             return mb < 10 ? $"{mb:0.0}M" : $"{(int)Math.Round(mb)}M";
         }
 
+        private static unsafe IntPtr RenderPingBadge(int pingMs)
+        {
+            IntPtr hdc = IntPtr.Zero, hbmColor = IntPtr.Zero, hbmMask = IntPtr.Zero, font = IntPtr.Zero;
+            try
+            {
+                hdc = CreateCompatibleDC(IntPtr.Zero);
+                if (hdc == IntPtr.Zero) return IntPtr.Zero;
+                var bmi = new BITMAPINFO { biSize = Marshal.SizeOf<BITMAPINFO>(), biWidth = IconSize, biHeight = -IconSize, biPlanes = 1, biBitCount = 32 };
+                hbmColor = CreateDIBSection(hdc, ref bmi, 0, out IntPtr pBits, IntPtr.Zero, 0);
+                if (hbmColor == IntPtr.Zero || pBits == IntPtr.Zero) return IntPtr.Zero;
+                hbmMask = CreateBitmap(IconSize, IconSize, 1, 1, IntPtr.Zero);
+
+                Color bg = pingMs <= 0 || pingMs >= 150 ? Color.FromRgb(0xEF, 0x44, 0x44)
+                    : pingMs >= 75 ? Color.FromRgb(0xF5, 0x9E, 0x0B)
+                    : Color.FromRgb(0x22, 0xC5, 0x5E);
+                uint pixel = ToOpaqueBgra(bg);
+                uint* pixels = (uint*)pBits;
+                for (int i = 0; i < IconSize * IconSize; i++) pixels[i] = pixel;
+
+                string txt = pingMs > 0 ? Math.Min(999, pingMs).ToString() : "--";
+                font = CreateFontW(-15, 0, 0, 0, 700, 0, 0, 0, 0, 0, 0, 4, 0, "Segoe UI");
+                IntPtr prevBmp = SelectObject(hdc, hbmColor);
+                IntPtr prevFont = font != IntPtr.Zero ? SelectObject(hdc, font) : IntPtr.Zero;
+                try
+                {
+                    SetBkMode(hdc, 1);
+                    SetTextColor(hdc, (uint)(BadgeInk.R | (BadgeInk.G << 8) | (BadgeInk.B << 16)));
+                    var rect = new RECT { Left = 0, Top = 0, Right = IconSize, Bottom = IconSize };
+                    DrawTextW(hdc, txt, txt.Length, ref rect, 0x0825);
+                    GdiFlush();
+                }
+                finally
+                {
+                    if (prevFont != IntPtr.Zero) SelectObject(hdc, prevFont);
+                    SelectObject(hdc, prevBmp);
+                }
+
+                var ii = new ICONINFO { fIcon = true, hbmMask = hbmMask, hbmColor = hbmColor };
+                return CreateIconIndirect(ref ii);
+            }
+            catch { return IntPtr.Zero; }
+            finally
+            {
+                if (font != IntPtr.Zero) DeleteObject(font);
+                if (hbmColor != IntPtr.Zero) DeleteObject(hbmColor);
+                if (hbmMask != IntPtr.Zero) DeleteObject(hbmMask);
+                if (hdc != IntPtr.Zero) DeleteDC(hdc);
+            }
+        }
+
         private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
         {
             if ((uint)msg == _taskbarCreatedMsg && _taskbarCreatedMsg != 0)
@@ -513,6 +577,12 @@ namespace CryoNet.Services
             var mHotspot = new MenuItem { Header = "Toggle PC Wi-Fi Hotspot" };
             mHotspot.Click += (_, _) => ToggleHotspotRequested?.Invoke();
 
+            var mDock = new MenuItem { Header = "Mini-Dock Edge Bar", IsCheckable = true, IsChecked = s.MiniDockEnabled };
+            mDock.Click += (_, _) => ToggleMiniDockRequested?.Invoke();
+
+            var mKill = new MenuItem { Header = "Emergency Internet Freeze", IsCheckable = true, IsChecked = s.KillSwitchActive };
+            mKill.Click += (_, _) => ToggleKillSwitchRequested?.Invoke();
+
             var mFlush = new MenuItem { Header = LocalizationService.Get("Tray_FlushDns") };
             mFlush.Click += (_, _) => FlushDnsRequested?.Invoke();
 
@@ -529,7 +599,9 @@ namespace CryoNet.Services
             menu.Items.Add(mGame);
             menu.Items.Add(mShaping);
             menu.Items.Add(mHud);
+            menu.Items.Add(mDock);
             menu.Items.Add(mHotspot);
+            menu.Items.Add(mKill);
             menu.Items.Add(new Separator());
             menu.Items.Add(mFlush);
             menu.Items.Add(mUpdates);

@@ -8,6 +8,7 @@ namespace CryoNet.Services
     {
         private const int WM_HOTKEY = 0x0312;
         private const int HotkeyIdOverlay = 0x434E; // 'CN'
+        private const int HotkeyIdKillSwitch = 0x434B; // 'CK'
         private const uint MOD_ALT = 0x0001;
         private const uint MOD_CONTROL = 0x0002;
         private const uint MOD_SHIFT = 0x0004;
@@ -17,14 +18,29 @@ namespace CryoNet.Services
 
         private HwndSource? _source;
         private bool _registered;
+        private bool _killRegistered;
 
         public event Action? OverlayToggleTriggered;
+        public event Action? KillSwitchTriggered;
 
         [DllImport("user32.dll", SetLastError = true)]
         private static extern bool RegisterHotKey(IntPtr hWnd, int id, uint fsModifiers, uint vk);
 
         [DllImport("user32.dll", SetLastError = true)]
         private static extern bool UnregisterHotKey(IntPtr hWnd, int id);
+
+        public bool RegisterKillSwitchHotkey()
+        {
+            EnsureSource();
+            if (_source == null) return false;
+            if (_killRegistered)
+            {
+                UnregisterHotKey(_source.Handle, HotkeyIdKillSwitch);
+                _killRegistered = false;
+            }
+            _killRegistered = RegisterHotKey(_source.Handle, HotkeyIdKillSwitch, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, 0x4B); // 'K'
+            return _killRegistered;
+        }
 
         public bool RegisterOverlayHotkey(string modifiers, string keyName)
         {
@@ -69,10 +85,19 @@ namespace CryoNet.Services
 
         private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
         {
-            if (msg == WM_HOTKEY && wParam.ToInt32() == HotkeyIdOverlay)
+            if (msg == WM_HOTKEY)
             {
-                OverlayToggleTriggered?.Invoke();
-                handled = true;
+                int id = wParam.ToInt32();
+                if (id == HotkeyIdOverlay)
+                {
+                    OverlayToggleTriggered?.Invoke();
+                    handled = true;
+                }
+                else if (id == HotkeyIdKillSwitch)
+                {
+                    KillSwitchTriggered?.Invoke();
+                    handled = true;
+                }
             }
             return IntPtr.Zero;
         }
@@ -85,6 +110,11 @@ namespace CryoNet.Services
                 {
                     UnregisterHotKey(_source.Handle, HotkeyIdOverlay);
                     _registered = false;
+                }
+                if (_killRegistered)
+                {
+                    UnregisterHotKey(_source.Handle, HotkeyIdKillSwitch);
+                    _killRegistered = false;
                 }
                 _source.RemoveHook(WndProc);
                 _source.Dispose();

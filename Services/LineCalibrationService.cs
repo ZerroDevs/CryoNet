@@ -143,5 +143,85 @@ namespace CryoNet.Services
             double mbps = (sent * 8.0) / (secs * 1_000_000.0);
             return (mbps, loadedPing);
         }
+
+        public static async Task<LineCalibrationResult> RunMultiStreamSpeedTestAsync(
+            string pingTarget,
+            int streams = 4,
+            IProgress<string>? status = null,
+            CancellationToken ct = default)
+        {
+            string host = string.IsNullOrWhiteSpace(pingTarget) ? "1.1.1.1" : pingTarget.Trim();
+            int nStreams = Math.Clamp(streams, 1, 6);
+
+            status?.Report("Measuring idle ping baseline...");
+            int idlePing = await ProbeMedianPingAsync(host, 8, ct).ConfigureAwait(false);
+
+            status?.Report($"Running {nStreams}-stream Download speed test...");
+            long totalDl = 0;
+            using var dlCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            dlCts.CancelAfter(TimeSpan.FromSeconds(6));
+            var dlPingTask = ProbeMedianPingAsync(host, 10, dlCts.Token);
+            var swDl = Stopwatch.StartNew();
+            var dlTasks = Enumerable.Range(0, nStreams).Select(async _ =>
+            {
+                try
+                {
+                    using var req = new HttpRequestMessage(HttpMethod.Get, "https://speed.cloudflare.com/__down?bytes=6000000");
+                    using var resp = await Http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, dlCts.Token).ConfigureAwait(false);
+                    if (!resp.IsSuccessStatusCode) return;
+                    await using var s = await resp.Content.ReadAsStreamAsync(dlCts.Token).ConfigureAwait(false);
+                    byte[] buf = new byte[65536];
+                    int r;
+                    while ((r = await s.ReadAsync(buf, dlCts.Token).ConfigureAwait(false)) > 0)
+                    {
+                        Interlocked.Add(ref totalDl, r);
+                    }
+                }
+                catch { }
+            });
+            await Task.WhenAll(dlTasks).ConfigureAwait(false);
+            swDl.Stop();
+            int dlPing = 0;
+            try { dlPing = await dlPingTask.ConfigureAwait(false); } catch { }
+            double dlMbps = (totalDl * 8.0) / (Math.Max(0.3, swDl.Elapsed.TotalSeconds) * 1_000_000.0);
+
+            status?.Report($"Running {Math.Min(2, nStreams)}-stream Upload speed test...");
+            long totalUl = 0;
+            using var ulCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            ulCts.CancelAfter(TimeSpan.FromSeconds(5));
+            var ulPingTask = ProbeMedianPingAsync(host, 8, ulCts.Token);
+            var swUl = Stopwatch.StartNew();
+            var ulTasks = Enumerable.Range(0, Math.Min(2, nStreams)).Select(async _ =>
+            {
+                try
+                {
+                    const int Chunk = 2_000_000;
+                    using var content = new ByteArrayContent(new byte[Chunk]);
+                    using var resp = await Http.PostAsync("https://speed.cloudflare.com/__up", content, ulCts.Token).ConfigureAwait(false);
+                    if (resp.IsSuccessStatusCode) Interlocked.Add(ref totalUl, Chunk);
+                }
+                catch { }
+            });
+            await Task.WhenAll(ulTasks).ConfigureAwait(false);
+            swUl.Stop();
+            int ulPing = 0;
+            try { ulPing = await ulPingTask.ConfigureAwait(false); } catch { }
+            double ulMbps = (totalUl * 8.0) / (Math.Max(0.3, swUl.Elapsed.TotalSeconds) * 1_000_000.0);
+
+            int loadedMax = Math.Max(dlPing, ulPing);
+            int delta = idlePing > 0 && loadedMax > 0 ? Math.Max(0, loadedMax - idlePing) : 0;
+
+            return new LineCalibrationResult
+            {
+                DownloadMbps = Math.Round(dlMbps, 2),
+                UploadMbps = Math.Round(ulMbps, 2),
+                IdlePingMs = idlePing,
+                LoadedDownloadPingMs = dlPing,
+                LoadedUploadPingMs = ulPing,
+                BufferbloatDeltaMs = delta,
+                BufferbloatGrade = GradeBufferbloat(delta),
+                TestedUtc = DateTime.UtcNow
+            };
+        }
     }
 }

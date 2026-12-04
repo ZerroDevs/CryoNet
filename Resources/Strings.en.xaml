@@ -134,4 +134,26 @@
     <sys:String x:Key="Info_LookupRdap">Lookup IP Info</sys:String>
     <sys:String x:Key="Info_BlockRemoteIp">Block Remote IP</sys:String>
     <sys:String x:Key="Net_ProfilesTitle">Network Location Auto-Profiles (Wi-Fi SSID / Gateway)</sys:String>
+    <sys:String x:Key="Tb_Freeze">Freeze</sys:String>
+    <sys:String x:Key="Tb_Unfreeze">UNFREEZE</sys:String>
+    <sys:String x:Key="Tb_Dock">Dock</sys:String>
+    <sys:String x:Key="Mon_SpeedTest">Multi-Stream SpeedTest</sys:String>
+    <sys:String x:Key="Mon_VisualTrace">Visual Traceroute</sys:String>
+    <sys:String x:Key="Mon_IspCapTitle">Monthly ISP Billing Cap</sys:String>
+    <sys:String x:Key="Game_ScorecardsTitle">Post-Game Network Scorecards</sys:String>
+    <sys:String x:Key="Rules_AuditTitle">Firewall Conflict Auditor &amp; Hosts Blocker</sys:String>
+    <sys:String x:Key="Stats_Protocols">Protocols</sys:String>
+    <sys:String x:Key="Stats_RecordFlow">Record Timeline</sys:String>
+    <sys:String x:Key="Stats_StopFlow">Stop Recording</sys:String>
+    <sys:String x:Key="Dns_DualStackTest">IPv4/IPv6 Dual-Stack Test</sys:String>
+    <sys:String x:Key="Dns_LiveCacheTitle">Live Windows DNS Cache (/displaydns)</sys:String>
+    <sys:String x:Key="Set_VpnKillSwitch">VPN Drop Kill-Switch (freeze non-VPN internet if tunnel drops)</sys:String>
+    <sys:String x:Key="Set_SuppressBgGame">Suppress background Windows Updates / BITS during Gaming</sys:String>
+    <sys:String x:Key="Set_WinDivertRx">Enable WinDivert Packet RX Shaper (true download cap + ACK priority)</sys:String>
+    <sys:String x:Key="Set_TrayMode">Tray Icon Mode</sys:String>
+    <sys:String x:Key="Set_IspCapGb">Monthly ISP Cap (GB)</sys:String>
+    <sys:String x:Key="Set_IspBillingDay">Billing Cycle Day</sys:String>
+    <sys:String x:Key="Info_HashGuard">Protect EXE Hash (Tamper Watch)</sys:String>
+    <sys:String x:Key="Lan_WakeBtn">Wake (WoL)</sys:String>
+    <sys:String x:Key="Lan_RenameBtn">Alias</sys:String>
 </ResourceDictionary>

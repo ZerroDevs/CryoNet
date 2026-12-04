@@ -91,6 +91,13 @@ namespace CryoNet.Models
         Gamer
     }
 
+    public enum TrayBadgeMode
+    {
+        SpeedDualRow,
+        LivePingMs,
+        ClassicIcon
+    }
+
     public enum TcpTuningProfile
     {
         Balanced,
@@ -110,6 +117,8 @@ namespace CryoNet.Models
         public NetZone Zone { get; set; } = NetZone.Any;
         public int ThrottleKbps { get; set; }
         public int UploadThrottleKbps { get; set; }
+        public string Sha256Hash { get; set; } = "";
+        public bool EnforceHashGuard { get; set; }
         public bool IsTemporary { get; set; }
         public DateTime? ExpiresUtc { get; set; }
         public string Note { get; set; } = "";
@@ -284,6 +293,23 @@ namespace CryoNet.Models
         public bool AlertOnHotspotJoin { get; set; } = true;
         public bool AlertOnUpdate { get; set; } = true;
         public List<string> CustomPingTargets { get; set; } = new();
+
+        // Security, Kill-Switch, Hosts, Packet RX, ISP Cap, Gaming & Dock Modes
+        public bool KillSwitchActive { get; set; } = false;
+        public bool VpnKillSwitchEnabled { get; set; } = false;
+        public bool SuppressBgUpdatesInGame { get; set; } = false;
+        public bool WinDivertEnabled { get; set; } = false;
+        public bool HostsBlockerEnabled { get; set; } = false;
+        public bool HostsBlockAds { get; set; } = true;
+        public bool HostsBlockTelemetry { get; set; } = true;
+        public List<string> CustomBlockedDomains { get; set; } = new();
+        public double IspMonthlyCapGb { get; set; } = 0;
+        public int IspBillingDay { get; set; } = 1;
+        public TrayBadgeMode TrayBadgeMode { get; set; } = TrayBadgeMode.SpeedDualRow;
+        public bool MiniDockEnabled { get; set; } = false;
+        public bool MiniDockRightSide { get; set; } = true;
+        public Dictionary<string, string> LanDeviceAliases { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+        public List<string> KnownLanMacs { get; set; } = new();
 
         // Hotspot settings
         public bool HotspotAutoStartOnBoot { get; set; } = false;

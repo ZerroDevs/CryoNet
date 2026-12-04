@@ -52,6 +52,32 @@ namespace CryoNet.Services
             return client;
         }
 
+        public static string ComputeFileSha256(string filePath)
+        {
+            try
+            {
+                if (string.IsNullOrWhiteSpace(filePath) || !File.Exists(filePath)) return "";
+                using var stream = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+                byte[] hash = System.Security.Cryptography.SHA256.HashData(stream);
+                return Convert.ToHexString(hash).ToLowerInvariant();
+            }
+            catch
+            {
+                return "";
+            }
+        }
+
+        public static (bool Tampered, string CurrentHash) EvaluateHashGuard(AppNetworkRule rule)
+        {
+            if (rule == null || string.IsNullOrWhiteSpace(rule.ExePath) || string.IsNullOrWhiteSpace(rule.Sha256Hash))
+                return (false, "");
+
+            string cur = ComputeFileSha256(rule.ExePath);
+            if (string.IsNullOrEmpty(cur)) return (false, "");
+            bool tampered = !string.Equals(cur, rule.Sha256Hash.Trim(), StringComparison.OrdinalIgnoreCase);
+            return (tampered, cur);
+        }
+
         public static AppSignatureInfo GetExecutableSignature(string exePath)
         {
             if (string.IsNullOrWhiteSpace(exePath))
