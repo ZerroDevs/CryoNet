@@ -98,12 +98,13 @@ namespace CryoNet.Services
                 {
                     if (NetworkMonitorService.IsRiskyWanPort(conn.RemotePort, conn.Zone))
                     {
+                        string geo = string.IsNullOrWhiteSpace(conn.GeoBadge) ? "" : $" [{conn.GeoBadge}]";
                         RecordEvent(
                             $"risky_{app.ExePath}_{conn.RemotePort}",
                             TimeSpan.FromMinutes(15),
                             conn.RemotePort is 4444 or 6667 or 3389 or 445 ? RadarSeverity.Critical : RadarSeverity.Warning,
                             "Risky Port",
-                            $"{app.AppName} -> :{conn.RemotePort}",
+                            $"{app.AppName} -> :{conn.RemotePort}{geo}",
                             $"{NetworkMonitorService.DescribePort(conn.RemotePort)} ({conn.RemoteAddr}:{conn.RemotePort})",
                             app.ExePath,
                             $"{conn.RemoteAddr}:{conn.RemotePort}",

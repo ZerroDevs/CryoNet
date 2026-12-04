@@ -633,6 +633,47 @@ namespace CryoNet.Tests
                 AssertTrue(snap.PingHistory.Count == 1 && snap.PingHistory[0] == 27);
             });
 
+            Test("Wave 8: GatewayWatchdog, GeoAsn badges, 24x7 Heatmap, and SpeedTestHistory work", () =>
+            {
+                var wd = new GatewayWatchdogService();
+                var t0 = DateTime.UtcNow;
+                AssertTrue(wd.EvaluateDualProbe(2, true, 20, true, t0) == WatchdogState.Healthy);
+                AssertTrue(wd.EvaluateDualProbe(55, true, 75, true, t0.AddSeconds(5)) == WatchdogState.LocalRouterLag);
+                AssertTrue(wd.EvaluateDualProbe(2, true, 0, false, t0.AddSeconds(30)) == WatchdogState.IspUpstreamIssue);
+                AssertTrue(wd.GetEventsSnapshot().Count == 2);
+
+                AssertTrue(GeoAsnService.ResolveBadge("1.1.1.1", NetZone.Internet) == "US · Cloudflare");
+                AssertTrue(GeoAsnService.ResolveBadge("192.168.1.1", NetZone.LocalNetwork) == "LAN");
+                AssertTrue(GeoAsnService.ResolveBadge("5.9.10.20", NetZone.Internet) == "DE · Hetzner");
+
+                string tmpDir = Path.Combine(Path.GetTempPath(), "CryoNet_W8_" + Guid.NewGuid().ToString("N"));
+                Directory.CreateDirectory(tmpDir);
+                try
+                {
+                    var statsSvc = new TrafficHistoryAndStatsService(Path.Combine(tmpDir, "stats.json"));
+                    statsSvc.IngestSample(new[]
+                    {
+                        new AppNetworkEntry
+                        {
+                            AppName = "steam", ExePath = @"C:\steam.exe", ProcessId = 10, DownloadBytesPerSec = 500_000,
+                            Connections = new List<ConnectionDetailItem>
+                            {
+                                new() { Protocol = "TCP", LocalAddr = "192.168.1.5", LocalPort = 51000, RemoteAddr = "1.1.1.1", RemotePort = 443, Zone = NetZone.Internet, IsOutbound = true, DownloadBytesPerSec = 500_000 }
+                            }
+                        }
+                    }, DateTime.UtcNow, 2.0);
+                    statsSvc.RecordPingSample(DateTime.UtcNow, 28);
+                    var hm = statsSvc.BuildWeeklyHeatmap(DateTime.Now);
+                    AssertTrue(hm.Count == 7 * 24 && hm.Any(c => c.TotalBytes > 0 && c.AvgPingMs == 28 && c.Intensity > 0));
+
+                    var stHist = new SpeedTestHistoryService(Path.Combine(tmpDir, "speedtests.json"));
+                    stHist.AddRecord(new SpeedTestRecord { DownloadMbps = 120.5, UploadMbps = 35.2, IdlePingMs = 18, LoadedPingMs = 24, BufferbloatGrade = "A+" });
+                    var reloaded = new SpeedTestHistoryService(Path.Combine(tmpDir, "speedtests.json"));
+                    AssertTrue(reloaded.GetRecords().Count == 1 && reloaded.GetRecords()[0].BufferbloatGrade == "A+");
+                }
+                finally { try { Directory.Delete(tmpDir, true); } catch { } }
+            });
+
             Console.WriteLine($"CHECKS={_checks} FAILURES={_failures}");
             return _failures == 0 ? 0 : 1;
         }

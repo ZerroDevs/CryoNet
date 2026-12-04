@@ -68,6 +68,7 @@ namespace CryoNet.Models
         public string RemoteAddr { get; init; } = "";
         public int RemotePort { get; init; }
         public string RemoteHost { get; set; } = "";
+        public string GeoBadge { get; init; } = "";
         public string PortDescription { get; init; } = "";
         public string TcpState { get; init; } = "ESTABLISHED";
         public int RawTcpState { get; init; }
@@ -147,6 +148,19 @@ namespace CryoNet.Models
         public long InternetOutBytes { get; set; }
         public long LocalInBytes { get; set; }
         public long LocalOutBytes { get; set; }
+        public long PingSumMs { get; set; }
+        public int PingCount { get; set; }
+        public int AvgPingMs => PingCount > 0 ? (int)Math.Round(PingSumMs / (double)PingCount) : 0;
+    }
+
+    public sealed class HeatmapCell
+    {
+        public string DayLabel { get; init; } = "";
+        public int Hour { get; init; }
+        public long TotalBytes { get; init; }
+        public int AvgPingMs { get; init; }
+        public int Intensity { get; init; } // 0..4
+        public string TooltipText { get; init; } = "";
     }
 
     public sealed class EntityTrafficAggregate

@@ -471,6 +471,8 @@ namespace CryoNet.Views
 
                 RenderGraph(snap.DownloadHistory, snap.UploadHistory, snap.PingHistory);
                 RenderTopHogsCard(unit);
+                RenderWatchdogUi();
+                RenderSpeedTestHistoryUi();
                 RenderTrafficSlotsBar();
                 UpdatePingHealthAndSpeedGuideUi();
                 UpdateIspCapMonitorUi();
@@ -570,6 +572,33 @@ namespace CryoNet.Views
             var f = App.CurrentApp.FocusMode;
             BtnFocusToggle.Content = f.IsActive ? $"Focus {f.GetRemainingLabel()}" : LocalizationService.Get("Tb_Focus30");
             TxtFooterStatus.Text = f.IsActive ? "Timed Focus Reserve active (30m) — Gaming QoS locked" : "Focus Reserve ended";
+        }
+
+        private void RenderWatchdogUi()
+        {
+            var wd = App.CurrentApp?.GatewayWatchdog;
+            if (wd == null) return;
+            TxtWatchdogStatus.Text = $"Watchdog: {wd.LastDiagnosis}";
+            string brushKey = wd.CurrentState switch
+            {
+                WatchdogState.LocalRouterLag => "WarnBannerTextBrush",
+                WatchdogState.IspUpstreamIssue => "DangerBrush",
+                _ => "SuccessBrush"
+            };
+            TxtWatchdogStatus.SetResourceReference(TextBlock.ForegroundProperty, brushKey);
+        }
+
+        private void RenderSpeedTestHistoryUi()
+        {
+            var recs = App.CurrentApp?.SpeedTestHistory.GetRecords().Take(6).ToList() ?? new List<SpeedTestRecord>();
+            LstSpeedTestHistory.ItemsSource = recs;
+            TxtEmptySpeedHistory.Visibility = recs.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        private void BtnClearSpeedHistory_Click(object sender, RoutedEventArgs e)
+        {
+            App.CurrentApp?.SpeedTestHistory.Clear();
+            RenderSpeedTestHistoryUi();
         }
 
         private async void BtnMonitorHogCap_Click(object sender, RoutedEventArgs e)
@@ -746,7 +775,9 @@ namespace CryoNet.Views
                     ? app.Connections.Take(20).Select(c => new ConnRowVm
                     {
                         ConnectionKey = c.ConnectionKey,
-                        ProtoZoneLabel = $"{c.Protocol} · {(c.Zone == NetZone.LocalNetwork ? "LAN" : "Net")}",
+                        ProtoZoneLabel = string.IsNullOrEmpty(c.GeoBadge)
+                            ? $"{c.Protocol} · {(c.Zone == NetZone.LocalNetwork ? "LAN" : "Net")}"
+                            : $"{c.Protocol} · {c.GeoBadge}",
                         RemoteLabel = c.RemotePort > 0
                             ? $"{(string.IsNullOrEmpty(c.RemoteHost) ? c.RemoteAddr : c.RemoteHost)}:{c.RemotePort}"
                             : $"Local :{c.LocalPort} ({c.TcpState})",
@@ -1912,11 +1943,32 @@ namespace CryoNet.Views
 
         private void StatsSub_Changed(object sender, RoutedEventArgs e)
         {
-            if (SubPanelTrafficStats == null || SubPanelConnHistory == null || SubPanelConnLog == null) return;
+            if (SubPanelTrafficStats == null || SubPanelConnHistory == null || SubPanelConnLog == null || SubPanelHeatmap == null) return;
             SubPanelTrafficStats.Visibility = SubBtnTrafficStats.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
             SubPanelConnHistory.Visibility = SubBtnConnHistory.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
             SubPanelConnLog.Visibility = SubBtnConnLog.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
-            RenderStatsAndHistory();
+            SubPanelHeatmap.Visibility = SubBtnHeatmap.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+            if (SubBtnHeatmap.IsChecked == true) RenderHeatmapUi();
+            else RenderStatsAndHistory();
+        }
+
+        private void RenderHeatmapUi()
+        {
+            var stats = App.CurrentApp?.StatsService;
+            if (stats == null) return;
+            var cells = stats.BuildWeeklyHeatmap(DateTime.Now).Select(c => new
+            {
+                c.TooltipText,
+                CellBg = new SolidColorBrush(c.Intensity switch
+                {
+                    0 => Color.FromRgb(0x16, 0x20, 0x32),
+                    1 => Color.FromRgb(0x1E, 0x3A, 0x5F),
+                    2 => Color.FromRgb(0x02, 0x84, 0xC7),
+                    3 => Color.FromRgb(0x0E, 0xA5, 0xE9),
+                    _ => Color.FromRgb(0x38, 0xBD, 0xF8)
+                })
+            }).ToList();
+            LstHeatmapCells.ItemsSource = cells;
         }
 
         private void StatsRange_Changed(object sender, RoutedEventArgs e) { if (!_loading) RenderStatsAndHistory(); }
@@ -2871,6 +2923,16 @@ namespace CryoNet.Views
                 s.BufferbloatGrade = res.BufferbloatGrade;
                 SettingsService.Instance.Save(notify: false);
                 TxtCalibrationSummary.Text = $"Multi-Stream SpeedTest: ↓ {res.DownloadMbps:0.0} Mbps · ↑ {res.UploadMbps:0.0} Mbps · Idle {res.IdlePingMs}ms -> Loaded +{res.BufferbloatDeltaMs}ms (Grade {res.BufferbloatGrade})";
+                App.CurrentApp?.SpeedTestHistory.AddRecord(new SpeedTestRecord
+                {
+                    DownloadMbps = res.DownloadMbps,
+                    UploadMbps = res.UploadMbps,
+                    IdlePingMs = res.IdlePingMs,
+                    LoadedPingMs = Math.Max(res.IdlePingMs, res.IdlePingMs + res.BufferbloatDeltaMs),
+                    BufferbloatGrade = res.BufferbloatGrade,
+                    ModeLabel = "Multi-Stream"
+                });
+                RenderSpeedTestHistoryUi();
                 UpdatePingHealthAndSpeedGuideUi();
             }
             finally
@@ -3181,6 +3243,16 @@ namespace CryoNet.Views
                 s.BufferbloatGrade = res.BufferbloatGrade;
                 SettingsService.Instance.Save(notify: false);
                 TxtCalibrationSummary.Text = $"Calibrated: ↓ {res.DownloadMbps:0.0} Mbps · ↑ {res.UploadMbps:0.0} Mbps · Idle {res.IdlePingMs} ms · Bufferbloat Grade {res.BufferbloatGrade} (+{res.BufferbloatDeltaMs} ms)";
+                App.CurrentApp?.SpeedTestHistory.AddRecord(new SpeedTestRecord
+                {
+                    DownloadMbps = res.DownloadMbps,
+                    UploadMbps = res.UploadMbps,
+                    IdlePingMs = res.IdlePingMs,
+                    LoadedPingMs = Math.Max(res.IdlePingMs, res.IdlePingMs + res.BufferbloatDeltaMs),
+                    BufferbloatGrade = res.BufferbloatGrade,
+                    ModeLabel = "Calibration"
+                });
+                RenderSpeedTestHistoryUi();
                 TxtFooterStatus.Text = $"Bufferbloat Grade {res.BufferbloatGrade} · Favor Ping ceiling {LineCalibrationService.ComputeFavorPingCapKbps(s)} KB/s";
             }
             finally

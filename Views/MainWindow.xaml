@@ -166,6 +166,7 @@
                                         <StackPanel Grid.Column="0" VerticalAlignment="Center">
                                             <TextBlock x:Name="TxtHeroConnection" Text="Active Internet" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="13.5" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
                                             <TextBlock x:Name="TxtHeroSub" Text="Live monitoring active" Foreground="{DynamicResource TextMutedBrush}" FontSize="10.5" Margin="0,2,0,0" TextTrimming="CharacterEllipsis"/>
+                                            <TextBlock x:Name="TxtWatchdogStatus" Text="Dual-Probe Watchdog: Probing Router &amp; WAN..." Foreground="{DynamicResource SuccessBrush}" FontSize="10" FontWeight="SemiBold" Margin="0,3,0,0" TextTrimming="CharacterEllipsis"/>
                                         </StackPanel>
                                         <Border Grid.Column="1" Background="{DynamicResource InsetBackgroundBrush}" BorderBrush="{DynamicResource BorderStrongBrush}" BorderThickness="1" CornerRadius="6" Padding="11,5" VerticalAlignment="Center" Margin="8,0,0,0">
                                             <TextBlock x:Name="TxtHeroPingBadge" Text="-- ms" Foreground="{DynamicResource SuccessBrush}" FontSize="12" FontWeight="Bold" FontFamily="Consolas"/>
@@ -390,6 +391,24 @@
                                     </DockPanel>
                                 </Border>
                                 <TextBlock x:Name="TxtSpeedGuideSummary" Text="Speed Guide: 1) Admin QoS  2) Ping Reply >= 50%  3) Line Calibrated  4) TCP &amp; MTU Checked" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="9.5" TextWrapping="Wrap"/>
+                                <Border BorderBrush="{DynamicResource DividerBrush}" BorderThickness="0,1,0,0" Padding="0,8,0,0" Margin="0,8,0,0">
+                                    <StackPanel>
+                                        <DockPanel Margin="0,0,0,5">
+                                            <Button Content="Clear" Style="{StaticResource SecondaryBtn}" Padding="7,2" FontSize="9" DockPanel.Dock="Right" Click="BtnClearSpeedHistory_Click"/>
+                                            <TextBlock Text="{DynamicResource Mon_SpeedHistoryTitle}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="10.5" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                        </DockPanel>
+                                        <TextBlock x:Name="TxtEmptySpeedHistory" Text="No speed tests recorded yet." Foreground="{DynamicResource TextMutedBrush}" FontSize="9.5"/>
+                                        <ItemsControl x:Name="LstSpeedTestHistory">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <Border Background="{DynamicResource InsetBackgroundBrush}" CornerRadius="4" Padding="7,4" Margin="0,0,0,3">
+                                                        <TextBlock Text="{Binding Summary}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="9.5" FontFamily="Consolas" TextTrimming="CharacterEllipsis"/>
+                                                    </Border>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </StackPanel>
+                                </Border>
                             </StackPanel>
                         </Border>
 
@@ -1236,6 +1255,7 @@
                             <RadioButton x:Name="SubBtnTrafficStats" Content="Traffic Statistics" GroupName="StatsSub" IsChecked="True" Checked="StatsSub_Changed" Style="{StaticResource SegmentedTabBtn}"/>
                             <RadioButton x:Name="SubBtnConnHistory" Content="Connection History" GroupName="StatsSub" Checked="StatsSub_Changed" Style="{StaticResource SegmentedTabBtn}"/>
                             <RadioButton x:Name="SubBtnConnLog" Content="Connection Log" GroupName="StatsSub" Checked="StatsSub_Changed" Style="{StaticResource SegmentedTabBtn}"/>
+                            <RadioButton x:Name="SubBtnHeatmap" Content="{DynamicResource Stats_HeatmapTab}" GroupName="StatsSub" Checked="StatsSub_Changed" Style="{StaticResource SegmentedTabBtn}"/>
                         </StackPanel>
                     </Border>
 
@@ -1366,6 +1386,27 @@
                             </StackPanel>
                         </ScrollViewer>
                     </Grid>
+
+                    <!-- 4D. 24x7 ISP Congestion & Traffic Heatmap -->
+                    <ScrollViewer Grid.Row="1" x:Name="SubPanelHeatmap" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
+                        <Border Style="{StaticResource BentoCard}">
+                            <StackPanel>
+                                <TextBlock Text="{DynamicResource Stats_HeatmapDesc}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="10.5" Margin="0,0,0,10" TextWrapping="Wrap"/>
+                                <ItemsControl x:Name="LstHeatmapCells">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate>
+                                            <UniformGrid Columns="24" Rows="7"/>
+                                        </ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border Background="{Binding CellBg}" CornerRadius="3" Margin="2" Height="24" ToolTip="{Binding TooltipText}"/>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </Border>
+                    </ScrollViewer>
 
                     <!-- 4C. Realtime Connection Log -->
                     <Grid Grid.Row="1" x:Name="SubPanelConnLog" Visibility="Collapsed">

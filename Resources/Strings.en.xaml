@@ -179,4 +179,7 @@
     <sys:String x:Key="Tb_Focus30">Focus 30m</sys:String>
     <sys:String x:Key="Flyout_OpenApp">Open App</sys:String>
     <sys:String x:Key="Flyout_TopApps">TOP ACTIVE APPS</sys:String>
+    <sys:String x:Key="Mon_SpeedHistoryTitle">SpeedTest &amp; Bufferbloat History (speedtests.json)</sys:String>
+    <sys:String x:Key="Stats_HeatmapTab">24x7 Heatmap</sys:String>
+    <sys:String x:Key="Stats_HeatmapDesc">7-day x 24-hour ISP traffic &amp; latency congestion grid (hover any cell for details)</sys:String>
 </ResourceDictionary>

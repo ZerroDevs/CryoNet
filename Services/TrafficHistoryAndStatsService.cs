@@ -584,5 +584,75 @@ namespace CryoNet.Services
             }
             File.WriteAllText(filePath, sb.ToString(), Encoding.UTF8);
         }
+
+        public void RecordPingSample(DateTime utcNow, int pingMs)
+        {
+            if (pingMs <= 0) return;
+            string hourKey = utcNow.ToLocalTime().ToString("yyyy-MM-dd HH");
+            lock (_sync)
+            {
+                if (!_stats.HourlyBuckets.TryGetValue(hourKey, out var bucket))
+                {
+                    bucket = new HourlyTrafficBucket { HourKey = hourKey };
+                    _stats.HourlyBuckets[hourKey] = bucket;
+                }
+                bucket.PingSumMs += pingMs;
+                bucket.PingCount++;
+            }
+        }
+
+        public List<HeatmapCell> BuildWeeklyHeatmap(DateTime localNow)
+        {
+            var cells = new List<HeatmapCell>(7 * 24);
+            var startDate = localNow.Date.AddDays(-6);
+            long maxBytes = 1;
+            var dayHourTotals = new (long Bytes, int PingMs)[7, 24];
+
+            lock (_sync)
+            {
+                for (int d = 0; d < 7; d++)
+                {
+                    var day = startDate.AddDays(d);
+                    for (int h = 0; h < 24; h++)
+                    {
+                        var localHour = day.AddHours(h);
+                        string localKey = localHour.ToString("yyyy-MM-dd HH");
+                        if (_stats.HourlyBuckets.TryGetValue(localKey, out var b))
+                        {
+                            long tot = b.InternetInBytes + b.InternetOutBytes + b.LocalInBytes + b.LocalOutBytes;
+                            dayHourTotals[d, h] = (tot, b.AvgPingMs);
+                            if (tot > maxBytes) maxBytes = tot;
+                        }
+                    }
+                }
+            }
+
+            for (int d = 0; d < 7; d++)
+            {
+                string dayLbl = startDate.AddDays(d).ToString("ddd");
+                for (int h = 0; h < 24; h++)
+                {
+                    var (bytes, ping) = dayHourTotals[d, h];
+                    double ratio = bytes / (double)maxBytes;
+                    int lvl = bytes == 0 ? 0
+                        : ratio < 0.25 ? 1
+                        : ratio < 0.50 ? 2
+                        : ratio < 0.75 ? 3
+                        : 4;
+                    string pingStr = ping > 0 ? $" · Avg Ping {ping} ms" : "";
+                    cells.Add(new HeatmapCell
+                    {
+                        DayLabel = dayLbl,
+                        Hour = h,
+                        TotalBytes = bytes,
+                        AvgPingMs = ping,
+                        Intensity = lvl,
+                        TooltipText = $"{dayLbl} {h:00}:00 · {NetworkMonitorService.FormatBytes(bytes)}{pingStr}"
+                    });
+                }
+            }
+
+            return cells;
+        }
     }
 }

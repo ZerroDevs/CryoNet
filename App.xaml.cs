@@ -47,6 +47,8 @@ namespace CryoNet
         private bool _prevVpnUp;
         private bool _vpnKillEngaged;
 
+        public GatewayWatchdogService GatewayWatchdog { get; } = new();
+        public SpeedTestHistoryService SpeedTestHistory { get; } = new();
         public SecurityRadarService SecurityRadar { get; } = new();
         public FocusModeService FocusMode { get; } = new();
         public SmartLagShieldService SmartLagShield { get; } = new();
@@ -456,6 +458,22 @@ namespace CryoNet
                         finally
                         {
                             Volatile.Write(ref _pingInFlight, 0);
+                        }
+                    });
+                }
+
+                if (tick % 2 == 0)
+                {
+                    if (_pingOk && _pingMs > 0) StatsService.RecordPingSample(DateTime.UtcNow, _pingMs);
+                    int wMs = _pingMs;
+                    bool wOk = _pingOk;
+                    _ = Task.Run(async () =>
+                    {
+                        string? gwIp = GatewayWatchdogService.GetDefaultGatewayIp();
+                        if (!string.IsNullOrWhiteSpace(gwIp))
+                        {
+                            var gw = await GatewayWatchdogService.ProbeGatewayAsync(gwIp);
+                            GatewayWatchdog.EvaluateDualProbe(gw.PingMs, gw.Ok, wMs, wOk, DateTime.UtcNow);
                         }
                     });
                 }

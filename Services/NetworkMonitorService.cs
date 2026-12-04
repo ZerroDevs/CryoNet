@@ -641,6 +641,7 @@ namespace CryoNet.Services
                             bool isEstab = row.State == 5 && row.RemoteAddr != 0;
                             double shareDown = isEstab ? downBps / establishedCount : 0;
                             double shareUp = isEstab ? upBps / establishedCount : 0;
+                            var connZone = ClassifyZone(row.RemoteAddr);
                             acc.Connections.Add(new ConnectionDetailItem
                             {
                                 ConnectionKey = key,
@@ -653,6 +654,7 @@ namespace CryoNet.Services
                                 RemoteAddr = remoteIp,
                                 RemotePort = row.RemotePort,
                                 RemoteHost = row.RemoteAddr != 0 ? GetCachedReverseDns(remoteIp) : "",
+                                GeoBadge = row.RemotePort > 0 ? GeoAsnService.ResolveBadge(remoteIp, connZone) : "",
                                 PortDescription = DescribePort(row.RemotePort > 0 ? row.RemotePort : row.LocalPort),
                                 TcpState = DescribeTcpState(row.State),
                                 RawTcpState = (int)row.State,
@@ -660,7 +662,7 @@ namespace CryoNet.Services
                                 RawLocalPort = row.RawLocalPort,
                                 RawRemoteAddr = row.RemoteAddr,
                                 RawRemotePort = row.RawRemotePort,
-                                Zone = ClassifyZone(row.RemoteAddr),
+                                Zone = connZone,
                                 IsOutbound = row.RemotePort > 0,
                                 OpenedUtc = opened,
                                 DownloadBytesPerSec = shareDown,
@@ -681,6 +683,7 @@ namespace CryoNet.Services
                                 acc.Sample = $"[{r6.RemoteIp}]:{r6.RemotePort}";
                             }
                             IPAddress.TryParse(r6.RemoteIp, out var rem6Addr);
+                            var zone6 = ClassifyZone(rem6Addr ?? IPAddress.IPv6None);
                             acc.Connections.Add(new ConnectionDetailItem
                             {
                                 ConnectionKey = key6,
@@ -693,10 +696,11 @@ namespace CryoNet.Services
                                 RemoteAddr = r6.RemoteIp,
                                 RemotePort = r6.RemotePort,
                                 RemoteHost = r6.RemotePort > 0 ? GetCachedReverseDns(r6.RemoteIp) : "",
+                                GeoBadge = r6.RemotePort > 0 ? GeoAsnService.ResolveBadge(r6.RemoteIp, zone6) : "",
                                 PortDescription = DescribePort(r6.RemotePort > 0 ? r6.RemotePort : r6.LocalPort),
                                 TcpState = DescribeTcpState(r6.State),
                                 RawTcpState = (int)r6.State,
-                                Zone = ClassifyZone(rem6Addr ?? IPAddress.IPv6None),
+                                Zone = zone6,
                                 IsOutbound = r6.RemotePort > 0,
                                 OpenedUtc = opened6
                             });
