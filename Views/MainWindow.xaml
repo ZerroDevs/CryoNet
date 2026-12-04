@@ -326,6 +326,8 @@
                                 </Grid>
                             </Border>
 
+                            <TextBlock x:Name="TxtWinDivertTelemetry" Text="Fast-Lane ACK: 0/s · Shaped: 0/s · Dropped: 0" Foreground="{DynamicResource TextMutedBrush}" FontSize="10" Margin="2,0,0,8" Visibility="Collapsed"/>
+
                             <!-- Top 3 Live Bandwidth Consumers -->
                             <Border Style="{StaticResource BentoCard}" Margin="0,0,0,10">
                                 <StackPanel>
@@ -530,6 +532,7 @@
                                 <TextBlock x:Name="TxtCalibrationSummary" Text="Not calibrated yet: measures Download, Upload &amp; Latency under load (A+..F)." Foreground="{DynamicResource TextMutedBrush}" FontSize="9.5" Margin="0,2,0,6" TextWrapping="Wrap"/>
                                 <WrapPanel Margin="0,0,0,6">
                                     <Button x:Name="BtnCalibrateLine" Content="Calibrate Line &amp; Bufferbloat" Style="{StaticResource PrimaryBtn}" Padding="10,4" FontSize="10" Click="BtnCalibrateLine_Click" Margin="0,0,6,4"/>
+                                    <Button x:Name="BtnResetCalibration" Content="Clear Calibration Data" Style="{StaticResource SecondaryBtn}" Padding="8,4" FontSize="10" Click="BtnResetCalibration_Click" Margin="0,0,6,4"/>
                                     <Button x:Name="BtnSpeedTest" Content="{DynamicResource Mon_SpeedTest}" Style="{StaticResource SecondaryBtn}" Padding="9,4" FontSize="10" Click="BtnSpeedTest_Click" Margin="0,0,6,4"/>
                                     <Button x:Name="BtnProbeMultiHop" Content="Multi-Hop Ping" Style="{StaticResource SecondaryBtn}" Padding="9,4" FontSize="10" Click="BtnProbeMultiHop_Click" Margin="0,0,6,4"/>
                                     <Button x:Name="BtnVisualTrace" Content="{DynamicResource Mon_VisualTrace}" Style="{StaticResource SecondaryBtn}" Padding="9,4" FontSize="10" Click="BtnVisualTrace_Click" Margin="0,0,6,4"/>
@@ -544,6 +547,7 @@
                                         <StackPanel Margin="0,0,8,0">
                                             <TextBlock Text="{DynamicResource Mon_PingHealth}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="10.5" FontWeight="SemiBold"/>
                                             <TextBlock x:Name="TxtPingHealthStats" Text="Reply 100% · Min/Avg/P95/Max: -- · Variance: 0 ms · Outages: 1x=0 · 2-4x=0 · 5+=0" Foreground="{DynamicResource TextMutedBrush}" FontSize="9.5" Margin="0,2,0,0" TextWrapping="Wrap"/>
+                                            <TextBlock x:Name="TxtRecentLagSpikes" Text="Recent spikes (&gt;100 ms / loss): None" Foreground="{DynamicResource TextMutedBrush}" FontSize="9.5" Margin="0,2,0,0" TextWrapping="Wrap"/>
                                         </StackPanel>
                                     </DockPanel>
                                 </Border>
@@ -799,16 +803,19 @@
                                     <TextBlock x:Name="TxtAppPlaceholder" Text="{DynamicResource Apps_SearchTip}" Foreground="{DynamicResource TextMutedBrush}" FontSize="11" IsHitTestVisible="False" VerticalAlignment="Center" Margin="9,0,0,0"/>
                                 </Grid>
                             </DockPanel>
-                            <Border Background="{DynamicResource SegmentBgBrush}" CornerRadius="6" Padding="2" HorizontalAlignment="Left">
-                                <WrapPanel Orientation="Horizontal">
-                                    <RadioButton x:Name="FltrAppsAll" Content="All" GroupName="AppViewFltr" IsChecked="True" Checked="AppViewFilter_Changed" Style="{StaticResource SegmentedTabBtn}" Padding="8,3" FontSize="10"/>
-                                    <RadioButton x:Name="FltrAppsOnline" Content="Online" GroupName="AppViewFltr" Checked="AppViewFilter_Changed" Style="{StaticResource SegmentedTabBtn}" Padding="8,3" FontSize="10"/>
-                                    <RadioButton x:Name="FltrAppsListening" Content="{DynamicResource Apps_Listening}" GroupName="AppViewFltr" Checked="AppViewFilter_Changed" Style="{StaticResource SegmentedTabBtn}" Padding="8,3" FontSize="10"/>
-                                    <RadioButton x:Name="FltrAppsBlocked" Content="Blocked" GroupName="AppViewFltr" Checked="AppViewFilter_Changed" Style="{StaticResource SegmentedTabBtn}" Padding="8,3" FontSize="10"/>
-                                    <RadioButton x:Name="FltrAppsBoosted" Content="Boosted" GroupName="AppViewFltr" Checked="AppViewFilter_Changed" Style="{StaticResource SegmentedTabBtn}" Padding="8,3" FontSize="10"/>
-                                    <RadioButton x:Name="FltrAppsLanOnly" Content="LAN-Only" GroupName="AppViewFltr" Checked="AppViewFilter_Changed" Style="{StaticResource SegmentedTabBtn}" Padding="8,3" FontSize="10"/>
-                                </WrapPanel>
-                            </Border>
+                            <StackPanel Orientation="Horizontal">
+                                <Border Background="{DynamicResource SegmentBgBrush}" CornerRadius="6" Padding="2" HorizontalAlignment="Left">
+                                    <WrapPanel Orientation="Horizontal">
+                                        <RadioButton x:Name="FltrAppsAll" Content="All" GroupName="AppViewFltr" IsChecked="True" Checked="AppViewFilter_Changed" Style="{StaticResource SegmentedTabBtn}" Padding="8,3" FontSize="10"/>
+                                        <RadioButton x:Name="FltrAppsOnline" Content="Online" GroupName="AppViewFltr" Checked="AppViewFilter_Changed" Style="{StaticResource SegmentedTabBtn}" Padding="8,3" FontSize="10"/>
+                                        <RadioButton x:Name="FltrAppsListening" Content="{DynamicResource Apps_Listening}" GroupName="AppViewFltr" Checked="AppViewFilter_Changed" Style="{StaticResource SegmentedTabBtn}" Padding="8,3" FontSize="10"/>
+                                        <RadioButton x:Name="FltrAppsBlocked" Content="Blocked" GroupName="AppViewFltr" Checked="AppViewFilter_Changed" Style="{StaticResource SegmentedTabBtn}" Padding="8,3" FontSize="10"/>
+                                        <RadioButton x:Name="FltrAppsBoosted" Content="Boosted" GroupName="AppViewFltr" Checked="AppViewFilter_Changed" Style="{StaticResource SegmentedTabBtn}" Padding="8,3" FontSize="10"/>
+                                        <RadioButton x:Name="FltrAppsLanOnly" Content="LAN-Only" GroupName="AppViewFltr" Checked="AppViewFilter_Changed" Style="{StaticResource SegmentedTabBtn}" Padding="8,3" FontSize="10"/>
+                                    </WrapPanel>
+                                </Border>
+                                <TextBlock x:Name="TxtAppsSocketSummary" Text="TCP: 0 · UDP: 0" Foreground="{DynamicResource TextMutedBrush}" FontSize="10" VerticalAlignment="Center" Margin="10,0,0,0"/>
+                            </StackPanel>
                         </StackPanel>
 
                         <ScrollViewer x:Name="AppsTreeScroll" Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" ScrollChanged="AppsTreeScroll_ScrollChanged">
@@ -932,7 +939,7 @@
                                                                                 <TextBlock Text="LISTEN" Foreground="{DynamicResource WarnBannerTextBrush}" FontSize="8" FontWeight="Bold"/>
                                                                             </Border>
                                                                             <TextBlock Text="{Binding ProtoZoneLabel}" Foreground="{DynamicResource TextMutedBrush}" FontSize="9" Width="70"/>
-                                                                            <TextBlock Text="{Binding RemoteLabel}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="9.5" TextTrimming="CharacterEllipsis" MaxWidth="175"/>
+                                                                            <TextBlock Text="{Binding RemoteLabel}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="9.5" TextTrimming="CharacterEllipsis" MaxWidth="175" Cursor="Hand" ToolTip="Click to copy endpoint" Tag="{Binding ConnectionKey}" MouseLeftButtonUp="CtxConnCopyRemote_Click"/>
                                                                         </StackPanel>
                                                                     </DockPanel>
                                                                 </Border>
@@ -2449,7 +2456,13 @@
                                             <CheckBox x:Name="ChkWebhookLanIntruder" Style="{StaticResource CryoCheckBox}" Content="Unknown LAN MAC" FontSize="10" Checked="CfpsBehavior_Changed" Unchecked="CfpsBehavior_Changed" Margin="0,0,12,2"/>
                                             <CheckBox x:Name="ChkMicroDvrEnabled" Style="{StaticResource CryoCheckBox}" Content="Lag-Spike Micro-DVR (&gt;100ms)" FontSize="10" Checked="CfpsBehavior_Changed" Unchecked="CfpsBehavior_Changed" Margin="0,0,12,2"/>
                                             <CheckBox x:Name="ChkBurstGuardEnabled" Style="{StaticResource CryoCheckBox}" Content="Download Burst Guard (&gt;5 Mbps updaters)" FontSize="10" Checked="CfpsBehavior_Changed" Unchecked="CfpsBehavior_Changed" Margin="0,0,12,2"/>
-                                            <CheckBox x:Name="ChkNightlyMaxDl" Style="{StaticResource CryoCheckBox}" Content="{DynamicResource Set_NightlyMaxDl}" FontSize="10" Checked="CfpsBehavior_Changed" Unchecked="CfpsBehavior_Changed" Margin="0,0,0,2"/>
+                                            <CheckBox x:Name="ChkNightlyMaxDl" Style="{StaticResource CryoCheckBox}" Content="{DynamicResource Set_NightlyMaxDl}" FontSize="10" Checked="CfpsBehavior_Changed" Unchecked="CfpsBehavior_Changed" Margin="0,0,8,2"/>
+                                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,12,2">
+                                                <ComboBox x:Name="CmbNightlyStartHour" Style="{StaticResource CryoComboBox}" Width="66" FontSize="9.5" SelectionChanged="CfpsBehavior_Changed"/>
+                                                <TextBlock Text="to" Foreground="{DynamicResource TextMutedBrush}" FontSize="9.5" VerticalAlignment="Center" Margin="4,0"/>
+                                                <ComboBox x:Name="CmbNightlyEndHour" Style="{StaticResource CryoComboBox}" Width="66" FontSize="9.5" SelectionChanged="CfpsBehavior_Changed"/>
+                                            </StackPanel>
+                                            <CheckBox x:Name="ChkIspAutoThrottle90" Style="{StaticResource CryoCheckBox}" Content="Auto-Balanced at 90% Monthly ISP Cap" FontSize="10" Checked="CfpsBehavior_Changed" Unchecked="CfpsBehavior_Changed" Margin="0,0,0,2"/>
                                         </WrapPanel>
                                     </StackPanel>
                                 </Border>

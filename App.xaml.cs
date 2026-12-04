@@ -79,6 +79,12 @@ namespace CryoNet
             LatestPingStats = _pingWifi.GetStatsSnapshot();
         }
         public string? UpdatedFromToBanner { get; private set; }
+        private readonly List<string> _recentLagSpikes = new();
+        private DateTime _lastLagSpikeRecordedUtc = DateTime.MinValue;
+        public IReadOnlyList<string> GetRecentLagSpikes()
+        {
+            lock (_recentLagSpikes) return _recentLagSpikes.ToList();
+        }
         public event Action<NetworkSnapshot, WifiStatusInfo>? TelemetryUpdated;
         public event Action? RulesUpdatedExternally;
 
@@ -537,6 +543,18 @@ namespace CryoNet
 
                     LatestSnapshot = _monitor.Sample(s.SelectedAdapterId, _pingMs, _jitterMs, _lossPct, _pingOk);
                     CfosPlusEngine.RecordPingWindowSample(_pingOk, _jitterMs);
+                    if ((!_pingOk || _pingMs > 100 || _lossPct >= 5) && (DateTime.UtcNow - _lastLagSpikeRecordedUtc).TotalSeconds >= 5)
+                    {
+                        _lastLagSpikeRecordedUtc = DateTime.UtcNow;
+                        string spikeMsg = !_pingOk
+                            ? $"[{DateTime.Now:HH:mm:ss}] Timeout ({_lossPct}% loss)"
+                            : $"[{DateTime.Now:HH:mm:ss}] {_pingMs} ms (Jitter {_jitterMs} ms)";
+                        lock (_recentLagSpikes)
+                        {
+                            _recentLagSpikes.Insert(0, spikeMsg);
+                            if (_recentLagSpikes.Count > 10) _recentLagSpikes.RemoveRange(10, _recentLagSpikes.Count - 10);
+                        }
+                    }
 
                     if (!needDetailedApps) return;
 
@@ -840,7 +858,14 @@ namespace CryoNet
                         long usedBytes = StatsService.ComputeBillingCycleUsageBytes(s.IspBillingDay, DateTime.Now);
                         double capBytes = s.IspMonthlyCapGb * 1024.0 * 1024.0 * 1024.0;
                         double pct = (usedBytes / Math.Max(1.0, capBytes)) * 100.0;
-                        if (pct >= 80 && StartupAndAlertService.CanEmitAlert("ispcap_" + DateTime.Now.ToString("yyyy-MM"), TimeSpan.FromHours(12), DateTime.UtcNow))
+                        if (pct >= 90 && s.IspCapAutoThrottleEnabled && s.ActiveShapingProfile != ShapingProfile.Balanced &&
+                            StartupAndAlertService.CanEmitAlert("ispcap90_" + DateTime.Now.ToString("yyyy-MM"), TimeSpan.FromHours(24), DateTime.UtcNow))
+                        {
+                            _ = ShapingProfileService.ApplyProfileAndSyncAsync(s, ShapingProfile.Balanced);
+                            _tray?.ShowNotification("ISP Cap 90% Auto-Throttle", "Switched shaping profile to Balanced to conserve monthly data.", isWarning: true);
+                            _ = Dispatcher.BeginInvoke(() => RulesUpdatedExternally?.Invoke());
+                        }
+                        else if (pct >= 80 && StartupAndAlertService.CanEmitAlert("ispcap_" + DateTime.Now.ToString("yyyy-MM"), TimeSpan.FromHours(12), DateTime.UtcNow))
                         {
                             _tray?.ShowNotification("ISP Monthly Cap Warning", $"Reached {pct:0}% of {s.IspMonthlyCapGb:0.#} GB monthly billing cap.", isWarning: true);
                         }

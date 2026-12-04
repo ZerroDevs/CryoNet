@@ -430,7 +430,14 @@ namespace CryoNet.Services
             }
         }
 
-        public static bool IsNightlyOffPeakWindow(DateTime localNow) => localNow.Hour >= 1 && localNow.Hour < 7;
+        public static bool IsNightlyOffPeakWindow(DateTime localNow, int startHour = 1, int endHour = 7)
+        {
+            int h = localNow.Hour;
+            int s = Math.Clamp(startHour, 0, 23);
+            int e = Math.Clamp(endHour, 0, 23);
+            if (s == e) return false;
+            return s < e ? (h >= s && h < e) : (h >= s || h < e);
+        }
 
         public (bool Changed, ShapingProfile TargetProfile) EvaluateNightlyMaxDl(NetSettings settings, DateTime localNow)
         {
@@ -444,7 +451,7 @@ namespace CryoNet.Services
                 return (false, settings.ActiveShapingProfile);
             }
 
-            bool inWindow = IsNightlyOffPeakWindow(localNow);
+            bool inWindow = IsNightlyOffPeakWindow(localNow, settings.NightlyMaxDlStartHour, settings.NightlyMaxDlEndHour);
             if (inWindow && !_nightlyActive)
             {
                 _preNightProfile = settings.ActiveShapingProfile;

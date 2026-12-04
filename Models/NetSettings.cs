@@ -206,6 +206,14 @@ namespace CryoNet.Models
         public int EntryCount { get; set; }
     }
 
+    public sealed class AdapterCalibrationEntry
+    {
+        public double DownloadKbps { get; set; }
+        public double UploadKbps { get; set; }
+        public int BaselinePingMs { get; set; }
+        public string BufferbloatGrade { get; set; } = "--";
+    }
+
     public sealed class HotspotClientRule
     {
         public string MacAddress { get; set; } = "";
@@ -292,6 +300,7 @@ namespace CryoNet.Models
         public double CalibratedDownloadKbps { get; set; }
         public double CalibratedUploadKbps { get; set; }
         public int CalibratedBaselinePingMs { get; set; }
+        public Dictionary<string, AdapterCalibrationEntry> AdapterCalibrations { get; set; } = new(StringComparer.OrdinalIgnoreCase);
         public string BufferbloatGrade { get; set; } = "";
         public int FavorPingCapPercent { get; set; } = 80;
 
@@ -378,6 +387,9 @@ namespace CryoNet.Models
         public bool BurstGuardEnabled { get; set; } = false;
         public double BurstGuardThresholdMbps { get; set; } = 5.0;
         public bool NightlyMaxDlEnabled { get; set; } = false;
+        public int NightlyMaxDlStartHour { get; set; } = 1;
+        public int NightlyMaxDlEndHour { get; set; } = 7;
+        public bool IspCapAutoThrottleEnabled { get; set; } = false;
         public bool SimpleUiMode { get; set; } = false;
         public bool AdaptiveBufferbloatEnabled { get; set; } = true;
         public string ConnectionMedium { get; set; } = "Auto"; // Auto, Fiber, PPPoE, Cable, WiFi, 5G

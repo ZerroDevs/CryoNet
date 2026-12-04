@@ -988,6 +988,26 @@ namespace CryoNet.Tests
                 AssertTrue(new NetSettings().HotspotGlobalCapKbps == 0);
             });
 
+            Test("Custom Nightly MaxDL windows (including cross-midnight) and new NetSettings defaults work", () =>
+            {
+                var def = new NetSettings();
+                AssertTrue(!def.IspCapAutoThrottleEnabled);
+                AssertTrue(def.NightlyMaxDlStartHour == 1 && def.NightlyMaxDlEndHour == 7);
+                AssertTrue(def.AdapterCalibrations != null && def.AdapterCalibrations.Count == 0);
+
+                // Standard same-day window [1..7)
+                AssertTrue(CfosPlusEngineService.IsNightlyOffPeakWindow(new DateTime(2026, 1, 1, 1, 0, 0), 1, 7));
+                AssertTrue(CfosPlusEngineService.IsNightlyOffPeakWindow(new DateTime(2026, 1, 1, 6, 59, 0), 1, 7));
+                AssertTrue(!CfosPlusEngineService.IsNightlyOffPeakWindow(new DateTime(2026, 1, 1, 7, 0, 0), 1, 7));
+                AssertTrue(!CfosPlusEngineService.IsNightlyOffPeakWindow(new DateTime(2026, 1, 1, 0, 30, 0), 1, 7));
+
+                // Cross-midnight window [23..6)
+                AssertTrue(CfosPlusEngineService.IsNightlyOffPeakWindow(new DateTime(2026, 1, 1, 23, 30, 0), 23, 6));
+                AssertTrue(CfosPlusEngineService.IsNightlyOffPeakWindow(new DateTime(2026, 1, 2, 3, 15, 0), 23, 6));
+                AssertTrue(!CfosPlusEngineService.IsNightlyOffPeakWindow(new DateTime(2026, 1, 2, 6, 0, 0), 23, 6));
+                AssertTrue(!CfosPlusEngineService.IsNightlyOffPeakWindow(new DateTime(2026, 1, 1, 22, 0, 0), 23, 6));
+            });
+
             Console.WriteLine($"CHECKS={_checks} FAILURES={_failures}");
             return _failures == 0 ? 0 : 1;
         }

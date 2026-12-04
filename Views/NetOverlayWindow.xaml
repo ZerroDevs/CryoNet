@@ -27,6 +27,9 @@
                 <TextBlock x:Name="TxtPingSep" Text=" · " Foreground="{DynamicResource TextMutedBrush}" FontSize="11" VerticalAlignment="Center"/>
                 <TextBlock x:Name="TxtPing" Text="-- ms" Foreground="{DynamicResource SuccessBrush}" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center"/>
                 <TextBlock x:Name="TxtGamerMetrics" Text="" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="10.5" VerticalAlignment="Center" Visibility="Collapsed"/>
+                <Border x:Name="BtnHudFavorPing" Background="#1E293B" CornerRadius="4" Padding="5,1" Margin="6,0,0,0" VerticalAlignment="Center" Cursor="Hand" MouseLeftButtonUp="BtnHudFavorPing_Click" ToolTip="Click to toggle Favor Ping (Low Latency)">
+                    <TextBlock x:Name="TxtHudFavorPing" Text="FP" Foreground="#94A3B8" FontSize="9" FontWeight="Bold"/>
+                </Border>
             </StackPanel>
 
             <Canvas x:Name="HudSparklineCanvas" Width="168" Height="16" Background="{DynamicResource ChartBackgroundBrush}" Margin="0,4,0,0" Visibility="Visible">

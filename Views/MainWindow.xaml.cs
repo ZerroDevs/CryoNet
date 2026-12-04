@@ -398,6 +398,17 @@ namespace CryoNet.Views
             ChkMicroDvrEnabled.IsChecked = s.MicroDvrEnabled;
             ChkBurstGuardEnabled.IsChecked = s.BurstGuardEnabled;
             ChkNightlyMaxDl.IsChecked = s.NightlyMaxDlEnabled;
+            if (CmbNightlyStartHour.Items.Count == 0)
+            {
+                for (int h = 0; h < 24; h++)
+                {
+                    CmbNightlyStartHour.Items.Add(new ComboBoxItem { Content = $"{h:00}:00", Tag = h });
+                    CmbNightlyEndHour.Items.Add(new ComboBoxItem { Content = $"{h:00}:00", Tag = h });
+                }
+            }
+            CmbNightlyStartHour.SelectedIndex = Math.Clamp(s.NightlyMaxDlStartHour, 0, 23);
+            CmbNightlyEndHour.SelectedIndex = Math.Clamp(s.NightlyMaxDlEndHour, 0, 23);
+            ChkIspAutoThrottle90.IsChecked = s.IspCapAutoThrottleEnabled;
             ChkTrayAlerts.IsChecked = s.TrayAlertsEnabled;
             SelectTag(CmbConnectionMedium, s.ConnectionMedium);
             TxtMtuStatus.Text = $"Recommended MTU ({s.ConnectionMedium}): {CfosPlusEngineService.GetRecommendedMtu(s.ConnectionMedium)} bytes";
@@ -570,6 +581,16 @@ namespace CryoNet.Views
             BarLineUlLoad.Value = ulPct;
             TxtLineDlPct.Text = $"DL {dlPct:0}% ({s.CalibratedDownloadKbps / 1000.0:0.#} Mbps)";
             TxtLineUlPct.Text = $"UL {ulPct:0}% ({s.CalibratedUploadKbps / 1000.0:0.#} Mbps)";
+            if (App.CurrentApp?.WinDivert is { IsRunning: true } wd)
+            {
+                var (fast, shaped, dropped) = wd.GetTelemetrySnapshot();
+                TxtWinDivertTelemetry.Text = $"Fast-Lane ACK: {fast}/s · Shaped: {shaped}/s · Dropped: {dropped:N0}";
+                TxtWinDivertTelemetry.Visibility = Visibility.Visible;
+            }
+            else
+            {
+                TxtWinDivertTelemetry.Visibility = Visibility.Collapsed;
+            }
         }
 
         private void UpdatePingHealthAndSpeedGuideUi()
@@ -580,6 +601,10 @@ namespace CryoNet.Views
                 TxtPingHealthStats.Text =
                     $"Reply {ps.ReplyPercent}% ({ps.Received}/{ps.Sent}) · Min/Avg/P95/Max: {ps.MinMs}/{ps.AvgMs}/{ps.P95Ms}/{ps.MaxMs} ms · Variance: {ps.VarianceMs} ms · Outages: 1x={ps.Outages1}, 2-4x={ps.Outages2To4}, 5+={ps.Outages5Plus}";
             }
+            var spikes = App.CurrentApp?.GetRecentLagSpikes();
+            TxtRecentLagSpikes.Text = spikes == null || spikes.Count == 0
+                ? "Recent spikes (>100 ms / loss): None"
+                : "Recent spikes: " + string.Join(" · ", spikes.Take(5));
 
             var s = SettingsService.Instance.Current;
             bool step1 = FirewallAndQosService.IsElevated();
@@ -1216,6 +1241,16 @@ namespace CryoNet.Views
             PnlBlockedApps.Visibility = _blockedAppsObs.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
             TxtBlockedHeader.Text = $"{LocalizationService.Get("Apps_BlockedSection")} ({_blockedAppsObs.Count})";
             TxtEmptyApps.Visibility = _activeAppsObs.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+            int tcpCount = 0, udpCount = 0;
+            foreach (var a in _cachedApps)
+            {
+                foreach (var c in a.Connections)
+                {
+                    if (string.Equals(c.Protocol, "UDP", StringComparison.OrdinalIgnoreCase)) udpCount++;
+                    else tcpCount++;
+                }
+            }
+            TxtAppsSocketSummary.Text = $"TCP: {tcpCount} · UDP: {udpCount}";
         }
 
         private static void SyncAppsCollection(
@@ -1475,12 +1510,13 @@ namespace CryoNet.Views
 
         private void CtxConnCopyRemote_Click(object sender, RoutedEventArgs e)
         {
-            if (sender is MenuItem mi && mi.Tag is string key)
+            if ((sender as FrameworkElement)?.Tag is string key)
             {
                 var conn = FindConnByKey(key);
                 if (conn != null)
                 {
-                    try { Clipboard.SetText($"{conn.RemoteAddr}:{conn.RemotePort}"); TxtFooterStatus.Text = "Remote endpoint copied"; } catch { }
+                    string endpoint = conn.RemotePort > 0 ? $"{conn.RemoteAddr}:{conn.RemotePort}" : $"Local :{conn.LocalPort}";
+                    try { Clipboard.SetText(endpoint); TxtFooterStatus.Text = $"Copied {endpoint}"; } catch { }
                 }
             }
         }
@@ -4383,6 +4419,9 @@ namespace CryoNet.Views
             s.MicroDvrEnabled = ChkMicroDvrEnabled.IsChecked == true;
             s.BurstGuardEnabled = ChkBurstGuardEnabled.IsChecked == true;
             s.NightlyMaxDlEnabled = ChkNightlyMaxDl.IsChecked == true;
+            if (CmbNightlyStartHour.SelectedItem is ComboBoxItem ns && ns.Tag is int sh) s.NightlyMaxDlStartHour = sh;
+            if (CmbNightlyEndHour.SelectedItem is ComboBoxItem ne && ne.Tag is int eh) s.NightlyMaxDlEndHour = eh;
+            s.IspCapAutoThrottleEnabled = ChkIspAutoThrottle90.IsChecked == true;
             SettingsService.Instance.Save();
             RefreshSettingsHealthPills();
         }
@@ -4764,6 +4803,7 @@ namespace CryoNet.Views
                 s.CalibratedUploadKbps = Math.Max(64, res.UploadMbps * 1000.0);
                 s.CalibratedBaselinePingMs = res.IdlePingMs;
                 s.BufferbloatGrade = res.BufferbloatGrade;
+                SaveCalibrationForActiveAdapter(s);
                 SettingsService.Instance.Save(notify: false);
                 TxtCalibrationSummary.Text = $"Multi-Stream SpeedTest: ↓ {res.DownloadMbps:0.0} Mbps · ↑ {res.UploadMbps:0.0} Mbps · Idle {res.IdlePingMs}ms -> Loaded +{res.BufferbloatDeltaMs}ms (Grade {res.BufferbloatGrade})";
                 App.CurrentApp?.SpeedTestHistory.AddRecord(new SpeedTestRecord
@@ -5082,6 +5122,34 @@ namespace CryoNet.Views
             TxtSlotsDetail.Text = parts.Count > 0 ? string.Join(" · ", parts) : "Idle";
         }
 
+        private static void SaveCalibrationForActiveAdapter(NetSettings s)
+        {
+            string key = string.IsNullOrWhiteSpace(s.SelectedAdapterId) ? "__default__" : s.SelectedAdapterId;
+            s.AdapterCalibrations[key] = new AdapterCalibrationEntry
+            {
+                DownloadKbps = s.CalibratedDownloadKbps,
+                UploadKbps = s.CalibratedUploadKbps,
+                BaselinePingMs = s.CalibratedBaselinePingMs,
+                BufferbloatGrade = s.BufferbloatGrade
+            };
+        }
+
+        private void BtnResetCalibration_Click(object sender, RoutedEventArgs e)
+        {
+            var s = SettingsService.Instance.Current;
+            s.CalibratedDownloadKbps = 0;
+            s.CalibratedUploadKbps = 0;
+            s.CalibratedBaselinePingMs = 0;
+            s.BufferbloatGrade = "";
+            string key = string.IsNullOrWhiteSpace(s.SelectedAdapterId) ? "__default__" : s.SelectedAdapterId;
+            s.AdapterCalibrations.Remove(key);
+            SettingsService.Instance.Save();
+            TxtCalibrationSummary.Text = "Calibration cleared. Run Calibrate Line & Bufferbloat when ready.";
+            PnlLineUtilization.Visibility = Visibility.Collapsed;
+            UpdatePingHealthAndSpeedGuideUi();
+            TxtFooterStatus.Text = "Line calibration cleared";
+        }
+
         private async void BtnCalibrateLine_Click(object sender, RoutedEventArgs e)
         {
             BtnCalibrateLine.IsEnabled = false;
@@ -5094,6 +5162,7 @@ namespace CryoNet.Views
                 s.CalibratedUploadKbps = Math.Round(res.UploadMbps * 1000.0);
                 s.CalibratedBaselinePingMs = res.IdlePingMs;
                 s.BufferbloatGrade = res.BufferbloatGrade;
+                SaveCalibrationForActiveAdapter(s);
                 SettingsService.Instance.Save(notify: false);
                 TxtCalibrationSummary.Text = $"Calibrated: ↓ {res.DownloadMbps:0.0} Mbps · ↑ {res.UploadMbps:0.0} Mbps · Idle {res.IdlePingMs} ms · Bufferbloat Grade {res.BufferbloatGrade} (+{res.BufferbloatDeltaMs} ms)";
                 App.CurrentApp?.SpeedTestHistory.AddRecord(new SpeedTestRecord
@@ -5810,9 +5879,28 @@ namespace CryoNet.Views
         private void CmbAdapters_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
             if (_loading) return;
-            SettingsService.Instance.Current.SelectedAdapterId =
-                (CmbAdapters.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "";
+            var s = SettingsService.Instance.Current;
+            s.SelectedAdapterId = (CmbAdapters.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "";
+            string key = string.IsNullOrWhiteSpace(s.SelectedAdapterId) ? "__default__" : s.SelectedAdapterId;
+            if (s.AdapterCalibrations.TryGetValue(key, out var cal))
+            {
+                s.CalibratedDownloadKbps = cal.DownloadKbps;
+                s.CalibratedUploadKbps = cal.UploadKbps;
+                s.CalibratedBaselinePingMs = cal.BaselinePingMs;
+                s.BufferbloatGrade = cal.BufferbloatGrade;
+                TxtCalibrationSummary.Text = $"Restored adapter calibration: ↓ {cal.DownloadKbps / 1000.0:0.0} Mbps · ↑ {cal.UploadKbps / 1000.0:0.0} Mbps · Grade {cal.BufferbloatGrade}";
+            }
+            else
+            {
+                s.CalibratedDownloadKbps = 0;
+                s.CalibratedUploadKbps = 0;
+                s.CalibratedBaselinePingMs = 0;
+                s.BufferbloatGrade = "";
+                PnlLineUtilization.Visibility = Visibility.Collapsed;
+                TxtCalibrationSummary.Text = "No saved calibration for this adapter.";
+            }
             SettingsService.Instance.Save(notify: false);
+            UpdatePingHealthAndSpeedGuideUi();
             _ = RefreshAdapterOverviewAsync();
             _ = RefreshTcpStackAsync();
         }

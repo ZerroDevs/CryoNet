@@ -213,6 +213,7 @@ namespace CryoNet.Views
             var unit = s.RateUnitMode;
             TxtDown.Text = NetworkMonitorService.FormatSpeed(snap.DownloadBytesPerSec, unit);
             TxtUp.Text = NetworkMonitorService.FormatSpeed(snap.UploadBytesPerSec, unit);
+            UpdateHudFavorPingPill(s);
             TxtPing.Text = snap.PingReachable ? $"{snap.PingMs} ms" : "timeout";
 
             if (s.OverlayShowSparkline && snap.DownloadHistory.Count > 1)
@@ -249,13 +250,31 @@ namespace CryoNet.Views
                 TxtHudSubLeft.Text = $"Jitter {snap.JitterMs} ms · Top: {topText}";
                 TxtHudSubRight.Text = profileLabel;
             }
-            else if (s.HudSkin == HudSkin.Gamer)
+            if (s.HudSkin == HudSkin.Gamer)
             {
                 TxtGamerMetrics.Text = $" · Jitter {snap.JitterMs} ms · Loss {snap.LossPercent}%";
                 string grade = string.IsNullOrEmpty(s.BufferbloatGrade) ? "Uncalibrated" : $"Bloat {s.BufferbloatGrade}";
                 TxtHudSubLeft.Text = $"{grade} · {topText}";
                 TxtHudSubRight.Text = profileLabel;
             }
+        }
+
+        private void UpdateHudFavorPingPill(NetSettings s)
+        {
+            BtnHudFavorPing.Visibility = !s.OverlayClickThrough ? Visibility.Visible : Visibility.Collapsed;
+            BtnHudFavorPing.Background = new System.Windows.Media.SolidColorBrush(s.FavorPingMode ? System.Windows.Media.Color.FromArgb(0x28, 0x22, 0xC5, 0x5E) : System.Windows.Media.Color.FromRgb(0x1E, 0x29, 0x3B));
+            TxtHudFavorPing.Foreground = new System.Windows.Media.SolidColorBrush(s.FavorPingMode ? System.Windows.Media.Color.FromRgb(0x4A, 0xDE, 0x80) : System.Windows.Media.Color.FromRgb(0x94, 0xA3, 0xB8));
+        }
+
+        private async void BtnHudFavorPing_Click(object sender, System.Windows.Input.MouseButtonEventArgs e)
+        {
+            e.Handled = true;
+            var s = SettingsService.Instance.Current;
+            s.FavorPingMode = !s.FavorPingMode;
+            SettingsService.Instance.Save(notify: false);
+            UpdateHudFavorPingPill(s);
+            await FirewallAndQosService.ApplyFavorPingCeilingAsync(s);
+            App.CurrentApp?.NotifyRulesUpdated();
         }
 
         private void Window_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
