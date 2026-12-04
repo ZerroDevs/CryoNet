@@ -2891,12 +2891,20 @@ namespace CryoNet.Views
             }
         }
 
+        private void SetSidebarCollapsed(bool collapsed)
+        {
+            ColSidebar.Width = new GridLength(collapsed ? 60 : 196);
+            ImgSidebarLogo.Visibility = collapsed ? Visibility.Collapsed : Visibility.Visible;
+            PnlSidebarBrand.Visibility = collapsed ? Visibility.Collapsed : Visibility.Visible;
+            PnlSidebarTelemetry.Visibility = collapsed ? Visibility.Collapsed : Visibility.Visible;
+            Grid.SetColumn(BtnToggleSidebar, collapsed ? 0 : 1);
+            BtnToggleSidebar.HorizontalAlignment = collapsed ? HorizontalAlignment.Center : HorizontalAlignment.Right;
+        }
+
         private void BtnToggleSidebar_Click(object sender, RoutedEventArgs e)
         {
             bool collapsing = ColSidebar.Width.Value > 100;
-            ColSidebar.Width = new GridLength(collapsing ? 56 : 196);
-            PnlSidebarBrand.Visibility = collapsing ? Visibility.Collapsed : Visibility.Visible;
-            PnlSidebarTelemetry.Visibility = collapsing ? Visibility.Collapsed : Visibility.Visible;
+            SetSidebarCollapsed(collapsing);
         }
 
         private void BtnToggleCompact_Click(object sender, RoutedEventArgs e)
@@ -2904,17 +2912,13 @@ namespace CryoNet.Views
             if (Width > 760)
             {
                 Width = 660;
-                ColSidebar.Width = new GridLength(56);
-                PnlSidebarBrand.Visibility = Visibility.Collapsed;
-                PnlSidebarTelemetry.Visibility = Visibility.Collapsed;
+                SetSidebarCollapsed(true);
                 ColInfoView.Width = new GridLength(0);
             }
             else
             {
                 Width = 980;
-                ColSidebar.Width = new GridLength(196);
-                PnlSidebarBrand.Visibility = Visibility.Visible;
-                PnlSidebarTelemetry.Visibility = Visibility.Visible;
+                SetSidebarCollapsed(false);
                 ColInfoView.Width = new GridLength(250);
             }
             PositionAboveTray();
