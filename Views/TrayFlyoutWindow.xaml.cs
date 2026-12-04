@@ -121,8 +121,7 @@ namespace CryoNet.Views
                 TxtFlyoutGrade.Text = diag.Grade;
                 bool goodGrade = diag.Grade.StartsWith("A", StringComparison.OrdinalIgnoreCase);
                 TxtFlyoutGrade.Foreground = new SolidColorBrush(goodGrade ? Color.FromRgb(0x4A, 0xDE, 0x80) : Color.FromRgb(0xFB, 0xBF, 0x24));
-                PnlFlyoutGrade.Background = new SolidColorBrush(goodGrade ? Color.FromRgb(0x14, 0x33, 0x22) : Color.FromRgb(0x3B, 0x28, 0x10));
-                PnlFlyoutGrade.BorderBrush = new SolidColorBrush(goodGrade ? Color.FromRgb(0x22, 0xC5, 0x5E) : Color.FromRgb(0xD9, 0x77, 0x06));
+                PnlFlyoutGrade.Background = new SolidColorBrush(goodGrade ? Color.FromArgb(0x24, 0x22, 0xC5, 0x5E) : Color.FromArgb(0x24, 0xF5, 0x9E, 0x0B));
             }
 
             BtnFlyFreeze.Content = settings.KillSwitchActive ? "Unfreeze" : "Freeze";
@@ -186,19 +185,25 @@ namespace CryoNet.Views
             var wd = App.CurrentApp?.GatewayWatchdog;
             if (wd != null)
             {
-                TxtFlyoutWatchdog.Text = wd.LastDiagnosis;
+                TxtFlyoutWatchdog.Text = wd.LastDiagnosis.Replace("Router: 0 ms", "Router: <1 ms", StringComparison.Ordinal);
                 TxtFlyoutWatchdog.SetResourceReference(TextBlock.ForegroundProperty, wd.CurrentState == WatchdogState.Healthy ? "SuccessBrush" : "WarnBannerTextBrush");
             }
 
-            var activeHogs = apps
-                .Where(a => !string.IsNullOrWhiteSpace(a.ExePath) && a.TotalBytesPerSec > 0)
+            var filteredApps = apps
+                .Where(a => !string.IsNullOrWhiteSpace(a.ExePath)
+                    && !a.AppName.Equals("CryoNet", StringComparison.OrdinalIgnoreCase)
+                    && !a.ExePath.EndsWith("\\CryoNet.exe", StringComparison.OrdinalIgnoreCase))
+                .ToList();
+
+            var activeHogs = filteredApps
+                .Where(a => a.TotalBytesPerSec > 0)
                 .OrderByDescending(a => a.TotalBytesPerSec)
                 .Take(3)
                 .ToList();
             if (activeHogs.Count == 0)
             {
-                activeHogs = apps
-                    .Where(a => !string.IsNullOrWhiteSpace(a.ExePath) && a.TotalSockets > 0)
+                activeHogs = filteredApps
+                    .Where(a => a.TotalSockets > 0)
                     .OrderByDescending(a => a.TotalSockets)
                     .Take(3)
                     .ToList();
@@ -331,6 +336,7 @@ namespace CryoNet.Views
         private async void BtnFlyHotspot_Click(object sender, RoutedEventArgs e)
         {
             BtnFlyHotspot.IsEnabled = false;
+            BtnFlyHotspot.Content = HotspotService.LatestStatusSnapshot.IsRunning ? "Stopping..." : "Starting...";
             try
             {
                 var st = await HotspotService.QueryStatusAsync();
@@ -343,6 +349,13 @@ namespace CryoNet.Views
             {
                 BtnFlyHotspot.IsEnabled = true;
             }
+        }
+
+        private void FlyAppRow_Click(object sender, System.Windows.Input.MouseButtonEventArgs e)
+        {
+            Hide();
+            App.CurrentApp?.ShowMainWindow();
+            if (Application.Current.MainWindow is MainWindow mw) mw.OpenAppsTab();
         }
 
         private async void BtnFlyFreeze_Click(object sender, RoutedEventArgs e)

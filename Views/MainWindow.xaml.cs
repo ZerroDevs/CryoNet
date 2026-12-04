@@ -2841,6 +2841,11 @@ namespace CryoNet.Views
 
         public Task RefreshHotspotFromTrayAsync() => RefreshHotspotStateAsync();
 
+        public void OpenAppsTab()
+        {
+            if (TabApps != null) TabApps.IsChecked = true;
+        }
+
         private async Task RefreshHotspotStateAsync()
         {
             var st = await HotspotService.QueryStatusAsync();

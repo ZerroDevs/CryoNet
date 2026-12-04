@@ -29,7 +29,7 @@
             <!-- Header -->
             <DockPanel Grid.Row="0" Margin="0,0,0,10">
                 <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center">
-                    <Border x:Name="PnlFlyoutGrade" Background="#143322" BorderBrush="#22C55E" BorderThickness="1" CornerRadius="5" Padding="6,3" Margin="0,0,5,0">
+                    <Border x:Name="PnlFlyoutGrade" Background="#2422C55E" BorderThickness="0" CornerRadius="4" Padding="6,3" Margin="0,0,5,0" UseLayoutRounding="True">
                         <TextBlock x:Name="TxtFlyoutGrade" Text="A" Foreground="#4ADE80" FontSize="10" FontWeight="Bold" FontFamily="Consolas"/>
                     </Border>
                     <Border Background="{DynamicResource InsetBackgroundBrush}" BorderBrush="{DynamicResource BorderStrongBrush}" BorderThickness="1" CornerRadius="5" Padding="7,3" Margin="0,0,6,0">
@@ -114,7 +114,7 @@
                                     </Button>
                                     <Button Content="{Binding BlockText}" Style="{StaticResource DangerBtn}" Padding="6,2" FontSize="9" Tag="{Binding ExePath}" Click="BtnFlyBlock_Click"/>
                                 </StackPanel>
-                                <StackPanel Margin="0,0,6,0">
+                                <StackPanel Margin="0,0,6,0" MouseLeftButtonUp="FlyAppRow_Click" Cursor="Hand" ToolTip="Open in Apps &amp; Tree">
                                     <StackPanel Orientation="Horizontal">
                                         <Image Source="{Binding AppIcon}" Width="14" Height="14" RenderOptions.BitmapScalingMode="HighQuality" Margin="0,0,5,0" VerticalAlignment="Center"/>
                                         <TextBlock Text="{Binding AppName}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="11" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
