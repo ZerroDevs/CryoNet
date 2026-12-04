@@ -129,6 +129,19 @@ namespace CryoNet
             _tray = new TrayIconService();
             _tray.OpenRequested += () => Dispatcher.BeginInvoke(new Action(ShowMainWindow));
             _tray.FlyoutRequested += () => Dispatcher.BeginInvoke(new Action(ToggleTrayFlyout));
+            _tray.TrayBadgeModeRequested += mode => Dispatcher.BeginInvoke(() =>
+            {
+                var cur = SettingsService.Instance.Current;
+                cur.TrayBadgeMode = mode;
+                SettingsService.Instance.Save();
+                _tray?.UpdateLiveStatus(
+                    LatestSnapshot.DownloadBytesPerSec,
+                    LatestSnapshot.UploadBytesPerSec,
+                    $"CryoNet · DL {NetworkMonitorService.FormatSpeed(LatestSnapshot.DownloadBytesPerSec, cur.RateUnitMode)}",
+                    cur.DynamicTrayIcon,
+                    cur.TrayBadgeMode,
+                    LatestSnapshot.PingMs);
+            });
             _tray.OpenGameAnalyzerRequested += () => Dispatcher.BeginInvoke(() => { ShowMainWindow(); _mainWindow?.SelectGameAnalyzerTab(); });
             _tray.ToggleOverlayRequested += () => Dispatcher.BeginInvoke(new Action(ToggleOverlay));
             _tray.ToggleClickThroughRequested += () => Dispatcher.BeginInvoke(() =>

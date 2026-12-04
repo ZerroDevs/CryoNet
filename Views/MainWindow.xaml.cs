@@ -331,6 +331,7 @@ namespace CryoNet.Views
             TxtHudOpacityPct.Text = $"{Math.Round(SldHudOpacity.Value * 100)}%";
             ChkDynamicTray.IsChecked = s.DynamicTrayIcon;
             SelectTag(CmbTrayBadgeMode, s.TrayBadgeMode.ToString());
+            SelectTag(CmbTrayClickAction, s.TrayLeftClickAction.ToString());
             ChkNetTalk.IsChecked = s.NetTalkEnabled;
             ChkAutoDnsRefresh.IsChecked = s.AutoDnsRefreshEnabled;
             TxtCustomPingTarget.Text = s.PingTarget;
@@ -3411,6 +3412,16 @@ namespace CryoNet.Views
             if (Enum.TryParse<TrayBadgeMode>((CmbTrayBadgeMode.SelectedItem as ComboBoxItem)?.Tag?.ToString(), out var mode))
             {
                 SettingsService.Instance.Current.TrayBadgeMode = mode;
+                SettingsService.Instance.Save();
+            }
+        }
+
+        private void CmbTrayClickAction_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (_loading) return;
+            if (Enum.TryParse<TrayLeftClickAction>((CmbTrayClickAction.SelectedItem as ComboBoxItem)?.Tag?.ToString(), out var action))
+            {
+                SettingsService.Instance.Current.TrayLeftClickAction = action;
                 SettingsService.Instance.Save();
             }
         }

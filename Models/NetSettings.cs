@@ -94,8 +94,18 @@ namespace CryoNet.Models
     public enum TrayBadgeMode
     {
         SpeedDualRow,
+        SpeedDualRowDark,
+        ActivityBars,
+        MiniSparkline,
         LivePingMs,
         ClassicIcon
+    }
+
+    public enum TrayLeftClickAction
+    {
+        QuickFlyout,
+        OpenMainWindow,
+        ToggleMiniDock
     }
 
     public enum TcpTuningProfile
@@ -317,6 +327,7 @@ namespace CryoNet.Models
         public double IspMonthlyCapGb { get; set; } = 0;
         public int IspBillingDay { get; set; } = 1;
         public TrayBadgeMode TrayBadgeMode { get; set; } = TrayBadgeMode.SpeedDualRow;
+        public TrayLeftClickAction TrayLeftClickAction { get; set; } = TrayLeftClickAction.QuickFlyout;
         public bool MiniDockEnabled { get; set; } = false;
         public bool MiniDockRightSide { get; set; } = true;
         public Dictionary<string, string> LanDeviceAliases { get; set; } = new(StringComparer.OrdinalIgnoreCase);

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -21,6 +22,30 @@ namespace CryoNet.Views
     {
         private DateTime _shownUtc = DateTime.MinValue;
 
+        [StructLayout(LayoutKind.Sequential)]
+        private struct POINT { public int X, Y; }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct RECT { public int Left, Top, Right, Bottom; }
+
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Auto)]
+        private struct MONITORINFO
+        {
+            public int cbSize;
+            public RECT rcMonitor;
+            public RECT rcWork;
+            public int dwFlags;
+        }
+
+        [DllImport("user32.dll")]
+        private static extern bool GetCursorPos(out POINT lpPoint);
+
+        [DllImport("user32.dll")]
+        private static extern IntPtr MonitorFromPoint(POINT pt, uint dwFlags);
+
+        [DllImport("user32.dll", CharSet = CharSet.Auto)]
+        private static extern bool GetMonitorInfo(IntPtr hMonitor, ref MONITORINFO lpmi);
+
         public TrayFlyoutWindow()
         {
             InitializeComponent();
@@ -29,8 +54,34 @@ namespace CryoNet.Views
         public void ShowAboveTray()
         {
             var area = SystemParameters.WorkArea;
-            Left = area.Right - Width - 10;
-            Top = area.Bottom - Height - 10;
+            if (GetCursorPos(out var pt))
+            {
+                IntPtr hMon = MonitorFromPoint(pt, 2 /* MONITOR_DEFAULTTONEAREST */);
+                var mi = new MONITORINFO { cbSize = Marshal.SizeOf<MONITORINFO>() };
+                if (hMon != IntPtr.Zero && GetMonitorInfo(hMon, ref mi))
+                {
+                    var dpi = VisualTreeHelper.GetDpi(this);
+                    double sx = dpi.DpiScaleX > 0 ? dpi.DpiScaleX : 1.0;
+                    double sy = dpi.DpiScaleY > 0 ? dpi.DpiScaleY : 1.0;
+                    double wLeft = mi.rcWork.Left / sx;
+                    double wTop = mi.rcWork.Top / sy;
+                    double wRight = mi.rcWork.Right / sx;
+                    double wBottom = mi.rcWork.Bottom / sy;
+                    double curX = pt.X / sx;
+                    Left = Math.Clamp(curX - Width / 2.0, wLeft + 8, wRight - Width - 10);
+                    Top = Math.Max(wTop + 8, wBottom - Height - 10);
+                }
+                else
+                {
+                    Left = area.Right - Width - 10;
+                    Top = area.Bottom - Height - 10;
+                }
+            }
+            else
+            {
+                Left = area.Right - Width - 10;
+                Top = area.Bottom - Height - 10;
+            }
             _shownUtc = DateTime.UtcNow;
             Show();
             Activate();

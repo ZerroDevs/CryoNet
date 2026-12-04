@@ -738,6 +738,14 @@ namespace CryoNet.Tests
 
                     var sug = CommandPaletteService.FilterSuggestions("cap ch", new[] { "chrome", "steam" }, new[] { "focus 30" });
                     AssertTrue(sug.Any(x => x.CommandText == "cap chrome 250"));
+
+                    var sDef = new NetSettings();
+                    AssertTrue(sDef.TrayBadgeMode == TrayBadgeMode.SpeedDualRow && sDef.TrayLeftClickAction == TrayLeftClickAction.QuickFlyout);
+                    foreach (var tm in new[] { TrayBadgeMode.SpeedDualRow, TrayBadgeMode.SpeedDualRowDark, TrayBadgeMode.ActivityBars, TrayBadgeMode.MiniSparkline, TrayBadgeMode.LivePingMs })
+                    {
+                        IntPtr hIcon = TrayIconService.RenderBadgeForMode(tm, 250_000, 45_000, 24, new[] { 1000.0, 250000.0 }, new[] { 500.0, 45000.0 });
+                        AssertTrue(hIcon != IntPtr.Zero);
+                    }
                 }
                 finally { try { Directory.Delete(tmpDir, true); } catch { } }
             });

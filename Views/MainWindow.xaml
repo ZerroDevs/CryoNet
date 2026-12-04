@@ -2084,9 +2084,25 @@
                                     </Grid.ColumnDefinitions>
                                     <TextBlock Text="{DynamicResource Set_TrayMode}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" VerticalAlignment="Center"/>
                                     <ComboBox Grid.Column="1" x:Name="CmbTrayBadgeMode" Style="{StaticResource CryoComboBox}" SelectionChanged="CmbTrayBadgeMode_SelectionChanged">
-                                        <ComboBoxItem Tag="SpeedDualRow" Content="Dual-Row Rate Badge (DL/UL)"/>
+                                        <ComboBoxItem Tag="SpeedDualRow" Content="Dual-Row Rate Badge (Default)"/>
+                                        <ComboBoxItem Tag="SpeedDualRowDark" Content="Nordic Dark Dual-Row"/>
+                                        <ComboBoxItem Tag="ActivityBars" Content="Live Activity Meter Bars"/>
+                                        <ComboBoxItem Tag="MiniSparkline" Content="Live Mini-Sparkline Graph"/>
                                         <ComboBoxItem Tag="LivePingMs" Content="Live Latency Badge (ms)"/>
                                         <ComboBoxItem Tag="ClassicIcon" Content="Classic CryoNet Icon"/>
+                                    </ComboBox>
+                                </Grid>
+
+                                <Grid Margin="0,0,0,7">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="156"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="{DynamicResource Set_TrayClickAction}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" VerticalAlignment="Center"/>
+                                    <ComboBox Grid.Column="1" x:Name="CmbTrayClickAction" Style="{StaticResource CryoComboBox}" SelectionChanged="CmbTrayClickAction_SelectionChanged">
+                                        <ComboBoxItem Tag="QuickFlyout" Content="Open Tray Quick-Flyout (Default)"/>
+                                        <ComboBoxItem Tag="OpenMainWindow" Content="Open Main Window"/>
+                                        <ComboBoxItem Tag="ToggleMiniDock" Content="Toggle Floating Mini-Dock"/>
                                     </ComboBox>
                                 </Grid>
 

@@ -42,11 +42,14 @@ namespace CryoNet.Services
         private bool _added;
         private double _lastDownBps;
         private double _lastUpBps;
+        private readonly double[] _sparkDown = new double[16];
+        private readonly double[] _sparkUp = new double[16];
         private Window? _menuHostWindow;
         private ContextMenu? _contextMenu;
 
         public event Action? OpenRequested;
         public event Action? FlyoutRequested;
+        public event Action<TrayBadgeMode>? TrayBadgeModeRequested;
         public event Action? OpenGameAnalyzerRequested;
         public event Action? ToggleOverlayRequested;
         public event Action? ToggleClickThroughRequested;
@@ -222,6 +225,10 @@ namespace CryoNet.Services
         {
             _lastDownBps = downBps;
             _lastUpBps = upBps;
+            Array.Copy(_sparkDown, 1, _sparkDown, 0, _sparkDown.Length - 1);
+            Array.Copy(_sparkUp, 1, _sparkUp, 0, _sparkUp.Length - 1);
+            _sparkDown[^1] = downBps;
+            _sparkUp[^1] = upBps;
             if (!_added)
             {
                 AddIcon(tooltip, _dynamicIcon != IntPtr.Zero ? _dynamicIcon : _fallbackIcon);
@@ -231,9 +238,7 @@ namespace CryoNet.Services
             IntPtr nextDynamic = IntPtr.Zero;
             if (dynamicIconEnabled && mode != TrayBadgeMode.ClassicIcon)
             {
-                nextDynamic = mode == TrayBadgeMode.LivePingMs
-                    ? RenderPingBadge(pingMs)
-                    : RenderMergedBadge(downBps, upBps);
+                nextDynamic = RenderBadgeForMode(mode, downBps, upBps, pingMs, _sparkDown, _sparkUp);
             }
             IntPtr iconToUse = nextDynamic != IntPtr.Zero ? nextDynamic : _fallbackIcon;
             var data = BuildData(NIF_TIP | (iconToUse != IntPtr.Zero ? NIF_ICON : 0), iconToUse, tooltip);
@@ -321,48 +326,7 @@ namespace CryoNet.Services
                     SelectObject(hdc, prevBmp);
                 }
 
-                // 5px rounded-corner AA mask matching CryoTray TrayIconManager.DrawMerged
-                const double Radius = 5.0;
-                const double InnerMin = Radius;
-                const double InnerMax = IconSize - Radius;
-                for (int y = 0; y < IconSize; y++)
-                {
-                    int rowOffset = y * IconSize;
-                    double py = y + 0.5;
-                    bool yBand = py < InnerMin || py > InnerMax;
-                    double cy = py < InnerMin ? InnerMin : (py > InnerMax ? InnerMax : py);
-                    for (int x = 0; x < IconSize; x++)
-                    {
-                        int idx = rowOffset + x;
-                        double px = x + 0.5;
-                        if (!yBand || (px >= InnerMin && px <= InnerMax))
-                        {
-                            pixels[idx] |= 0xFF000000u;
-                            continue;
-                        }
-
-                        double cx = px < InnerMin ? InnerMin : InnerMax;
-                        double dist = Math.Sqrt((px - cx) * (px - cx) + (py - cy) * (py - cy));
-                        if (dist >= Radius)
-                        {
-                            pixels[idx] = 0u;
-                        }
-                        else if (dist > Radius - 1.0)
-                        {
-                            double cov = Radius - dist;
-                            uint rgb = pixels[idx];
-                            byte a = (byte)Math.Round(255.0 * cov);
-                            byte r = (byte)Math.Round(((rgb >> 16) & 0xFF) * cov);
-                            byte g = (byte)Math.Round(((rgb >> 8) & 0xFF) * cov);
-                            byte b = (byte)Math.Round((rgb & 0xFF) * cov);
-                            pixels[idx] = ((uint)a << 24) | ((uint)r << 16) | ((uint)g << 8) | b;
-                        }
-                        else
-                        {
-                            pixels[idx] |= 0xFF000000u;
-                        }
-                    }
-                }
+                ApplyRoundedMask(pixels);
 
                 var ii = new ICONINFO { fIcon = true, hbmMask = hbmMask, hbmColor = hbmColor };
                 return CreateIconIndirect(ref ii);
@@ -374,6 +338,228 @@ namespace CryoNet.Services
             finally
             {
                 if (font != IntPtr.Zero) DeleteObject(font);
+                if (hbmColor != IntPtr.Zero) DeleteObject(hbmColor);
+                if (hbmMask != IntPtr.Zero) DeleteObject(hbmMask);
+                if (hdc != IntPtr.Zero) DeleteDC(hdc);
+            }
+        }
+
+        public static IntPtr RenderBadgeForMode(
+            TrayBadgeMode mode,
+            double downBps,
+            double upBps,
+            int pingMs,
+            double[]? sparkDown = null,
+            double[]? sparkUp = null)
+        {
+            return mode switch
+            {
+                TrayBadgeMode.SpeedDualRowDark => RenderDarkDualRowBadge(downBps, upBps),
+                TrayBadgeMode.ActivityBars => RenderActivityBarsBadge(downBps, upBps),
+                TrayBadgeMode.MiniSparkline => RenderMiniSparklineBadge(sparkDown ?? Array.Empty<double>(), sparkUp ?? Array.Empty<double>()),
+                TrayBadgeMode.LivePingMs => RenderPingBadge(pingMs),
+                _ => RenderMergedBadge(downBps, upBps)
+            };
+        }
+
+        private static unsafe void ApplyRoundedMask(uint* pixels)
+        {
+            const double Radius = 5.0;
+            const double InnerMin = Radius;
+            const double InnerMax = IconSize - Radius;
+            for (int y = 0; y < IconSize; y++)
+            {
+                int rowOffset = y * IconSize;
+                double py = y + 0.5;
+                bool yBand = py < InnerMin || py > InnerMax;
+                double cy = py < InnerMin ? InnerMin : (py > InnerMax ? InnerMax : py);
+                for (int x = 0; x < IconSize; x++)
+                {
+                    int idx = rowOffset + x;
+                    double px = x + 0.5;
+                    if (!yBand || (px >= InnerMin && px <= InnerMax))
+                    {
+                        pixels[idx] |= 0xFF000000u;
+                        continue;
+                    }
+
+                    double cx = px < InnerMin ? InnerMin : InnerMax;
+                    double dist = Math.Sqrt((px - cx) * (px - cx) + (py - cy) * (py - cy));
+                    if (dist >= Radius)
+                    {
+                        pixels[idx] = 0u;
+                    }
+                    else if (dist > Radius - 1.0)
+                    {
+                        double cov = Radius - dist;
+                        uint rgb = pixels[idx];
+                        byte a = (byte)Math.Round(255.0 * cov);
+                        byte r = (byte)Math.Round(((rgb >> 16) & 0xFF) * cov);
+                        byte g = (byte)Math.Round(((rgb >> 8) & 0xFF) * cov);
+                        byte b = (byte)Math.Round((rgb & 0xFF) * cov);
+                        pixels[idx] = ((uint)a << 24) | ((uint)r << 16) | ((uint)g << 8) | b;
+                    }
+                    else
+                    {
+                        pixels[idx] |= 0xFF000000u;
+                    }
+                }
+            }
+        }
+
+        private static unsafe IntPtr RenderDarkDualRowBadge(double downBps, double upBps)
+        {
+            IntPtr hdc = IntPtr.Zero, hbmColor = IntPtr.Zero, hbmMask = IntPtr.Zero, font = IntPtr.Zero;
+            try
+            {
+                hdc = CreateCompatibleDC(IntPtr.Zero);
+                if (hdc == IntPtr.Zero) return IntPtr.Zero;
+                var bmi = new BITMAPINFO { biSize = Marshal.SizeOf<BITMAPINFO>(), biWidth = IconSize, biHeight = -IconSize, biPlanes = 1, biBitCount = 32 };
+                hbmColor = CreateDIBSection(hdc, ref bmi, 0, out IntPtr pBits, IntPtr.Zero, 0);
+                if (hbmColor == IntPtr.Zero || pBits == IntPtr.Zero) return IntPtr.Zero;
+                hbmMask = CreateBitmap(IconSize, IconSize, 1, 1, IntPtr.Zero);
+
+                uint* pixels = (uint*)pBits;
+                uint topPixel = ToOpaqueBgra(Color.FromRgb(0x16, 0x20, 0x32));
+                uint divPixel = ToOpaqueBgra(Color.FromRgb(0x28, 0x35, 0x48));
+                uint botPixel = ToOpaqueBgra(Color.FromRgb(0x0F, 0x17, 0x2A));
+                int dividerRow = IconHalf - 1;
+                for (int y = 0; y < IconSize; y++)
+                {
+                    uint rowPixel = y < dividerRow ? topPixel : (y == dividerRow ? divPixel : botPixel);
+                    int offset = y * IconSize;
+                    for (int x = 0; x < IconSize; x++) pixels[offset + x] = rowPixel;
+                }
+
+                string downText = FormatCompactRate(downBps);
+                string upText = FormatCompactRate(upBps);
+                font = CreateFontW(-13, 0, 0, 0, 700, 0, 0, 0, 0, 0, 0, 4, 0, "Segoe UI");
+                IntPtr prevBmp = SelectObject(hdc, hbmColor);
+                IntPtr prevFont = font != IntPtr.Zero ? SelectObject(hdc, font) : IntPtr.Zero;
+                try
+                {
+                    SetBkMode(hdc, 1);
+                    var rTop = new RECT { Left = 0, Top = 0, Right = IconSize, Bottom = dividerRow };
+                    var rBot = new RECT { Left = 0, Top = IconHalf, Right = IconSize, Bottom = IconSize };
+                    SetTextColor(hdc, 0x00F8BD38u); // #38BDF8 (BGR: F8 BD 38)
+                    DrawTextW(hdc, downText, downText.Length, ref rTop, 0x0825);
+                    SetTextColor(hdc, 0x00FA8BA7u); // #A78BFA (BGR: FA 8B A7)
+                    DrawTextW(hdc, upText, upText.Length, ref rBot, 0x0825);
+                    GdiFlush();
+                }
+                finally
+                {
+                    if (prevFont != IntPtr.Zero) SelectObject(hdc, prevFont);
+                    SelectObject(hdc, prevBmp);
+                }
+                ApplyRoundedMask(pixels);
+                var ii = new ICONINFO { fIcon = true, hbmMask = hbmMask, hbmColor = hbmColor };
+                return CreateIconIndirect(ref ii);
+            }
+            catch { return IntPtr.Zero; }
+            finally
+            {
+                if (font != IntPtr.Zero) DeleteObject(font);
+                if (hbmColor != IntPtr.Zero) DeleteObject(hbmColor);
+                if (hbmMask != IntPtr.Zero) DeleteObject(hbmMask);
+                if (hdc != IntPtr.Zero) DeleteDC(hdc);
+            }
+        }
+
+        private static unsafe IntPtr RenderActivityBarsBadge(double downBps, double upBps)
+        {
+            IntPtr hdc = IntPtr.Zero, hbmColor = IntPtr.Zero, hbmMask = IntPtr.Zero;
+            try
+            {
+                hdc = CreateCompatibleDC(IntPtr.Zero);
+                if (hdc == IntPtr.Zero) return IntPtr.Zero;
+                var bmi = new BITMAPINFO { biSize = Marshal.SizeOf<BITMAPINFO>(), biWidth = IconSize, biHeight = -IconSize, biPlanes = 1, biBitCount = 32 };
+                hbmColor = CreateDIBSection(hdc, ref bmi, 0, out IntPtr pBits, IntPtr.Zero, 0);
+                if (hbmColor == IntPtr.Zero || pBits == IntPtr.Zero) return IntPtr.Zero;
+                hbmMask = CreateBitmap(IconSize, IconSize, 1, 1, IntPtr.Zero);
+
+                uint* pixels = (uint*)pBits;
+                uint bg = ToOpaqueBgra(Color.FromRgb(0x0F, 0x17, 0x2A));
+                uint track = ToOpaqueBgra(Color.FromRgb(0x1E, 0x29, 0x3B));
+                uint dlColor = ToOpaqueBgra(Color.FromRgb(0x38, 0xBD, 0xF8));
+                uint ulColor = ToOpaqueBgra(Color.FromRgb(0xA7, 0x8B, 0xFA));
+                for (int i = 0; i < IconSize * IconSize; i++) pixels[i] = bg;
+
+                double dlRatio = downBps <= 10 ? 0.08 : Math.Clamp(Math.Log10(1.0 + downBps / 1024.0) / 4.2, 0.12, 1.0);
+                double ulRatio = upBps <= 10 ? 0.08 : Math.Clamp(Math.Log10(1.0 + upBps / 1024.0) / 4.2, 0.12, 1.0);
+                int maxH = IconSize - 8;
+                int dlFillTop = (IconSize - 4) - (int)Math.Round(dlRatio * maxH);
+                int ulFillTop = (IconSize - 4) - (int)Math.Round(ulRatio * maxH);
+
+                for (int y = 4; y < IconSize - 4; y++)
+                {
+                    int row = y * IconSize;
+                    for (int x = 5; x <= 13; x++) pixels[row + x] = y >= dlFillTop ? dlColor : track;
+                    for (int x = 18; x <= 26; x++) pixels[row + x] = y >= ulFillTop ? ulColor : track;
+                }
+
+                ApplyRoundedMask(pixels);
+                var ii = new ICONINFO { fIcon = true, hbmMask = hbmMask, hbmColor = hbmColor };
+                return CreateIconIndirect(ref ii);
+            }
+            catch { return IntPtr.Zero; }
+            finally
+            {
+                if (hbmColor != IntPtr.Zero) DeleteObject(hbmColor);
+                if (hbmMask != IntPtr.Zero) DeleteObject(hbmMask);
+                if (hdc != IntPtr.Zero) DeleteDC(hdc);
+            }
+        }
+
+        private static unsafe IntPtr RenderMiniSparklineBadge(double[] downHist, double[] upHist)
+        {
+            IntPtr hdc = IntPtr.Zero, hbmColor = IntPtr.Zero, hbmMask = IntPtr.Zero;
+            try
+            {
+                hdc = CreateCompatibleDC(IntPtr.Zero);
+                if (hdc == IntPtr.Zero) return IntPtr.Zero;
+                var bmi = new BITMAPINFO { biSize = Marshal.SizeOf<BITMAPINFO>(), biWidth = IconSize, biHeight = -IconSize, biPlanes = 1, biBitCount = 32 };
+                hbmColor = CreateDIBSection(hdc, ref bmi, 0, out IntPtr pBits, IntPtr.Zero, 0);
+                if (hbmColor == IntPtr.Zero || pBits == IntPtr.Zero) return IntPtr.Zero;
+                hbmMask = CreateBitmap(IconSize, IconSize, 1, 1, IntPtr.Zero);
+
+                uint* pixels = (uint*)pBits;
+                uint bg = ToOpaqueBgra(Color.FromRgb(0x0F, 0x17, 0x2A));
+                uint grid = ToOpaqueBgra(Color.FromRgb(0x1E, 0x29, 0x3B));
+                uint dlColor = ToOpaqueBgra(Color.FromRgb(0x38, 0xBD, 0xF8));
+                uint ulColor = ToOpaqueBgra(Color.FromRgb(0xA7, 0x8B, 0xFA));
+                for (int i = 0; i < IconSize * IconSize; i++) pixels[i] = bg;
+                for (int x = 3; x < IconSize - 3; x++) pixels[(IconHalf * IconSize) + x] = grid;
+
+                double maxVal = 32 * 1024;
+                for (int i = 0; i < downHist.Length; i++) maxVal = Math.Max(maxVal, downHist[i]);
+                for (int i = 0; i < upHist.Length; i++) maxVal = Math.Max(maxVal, upHist[i]);
+
+                int cols = Math.Min(13, Math.Max(downHist.Length, upHist.Length));
+                for (int c = 0; c < cols; c++)
+                {
+                    int x0 = 3 + c * 2;
+                    double dVal = c < downHist.Length ? downHist[downHist.Length - cols + c] : 0;
+                    double uVal = c < upHist.Length ? upHist[upHist.Length - cols + c] : 0;
+                    int dH = Math.Max(1, (int)Math.Round(Math.Clamp(dVal / maxVal, 0, 1) * 12));
+                    int uH = Math.Max(1, (int)Math.Round(Math.Clamp(uVal / maxVal, 0, 1) * 10));
+                    for (int y = IconSize - 4; y >= IconSize - 4 - dH && y >= 4; y--)
+                    {
+                        pixels[y * IconSize + x0] = dlColor;
+                    }
+                    for (int y = IconSize - 4; y >= IconSize - 4 - uH && y >= 4; y--)
+                    {
+                        pixels[y * IconSize + x0 + 1] = ulColor;
+                    }
+                }
+
+                ApplyRoundedMask(pixels);
+                var ii = new ICONINFO { fIcon = true, hbmMask = hbmMask, hbmColor = hbmColor };
+                return CreateIconIndirect(ref ii);
+            }
+            catch { return IntPtr.Zero; }
+            finally
+            {
                 if (hbmColor != IntPtr.Zero) DeleteObject(hbmColor);
                 if (hbmMask != IntPtr.Zero) DeleteObject(hbmMask);
                 if (hdc != IntPtr.Zero) DeleteDC(hdc);
@@ -456,7 +642,19 @@ namespace CryoNet.Services
                 int mouseMsg = lParam.ToInt32() & 0xFFFF;
                 if (mouseMsg == WM_LBUTTONUP)
                 {
-                    (FlyoutRequested ?? OpenRequested)?.Invoke();
+                    var clickAction = SettingsService.Instance.Current.TrayLeftClickAction;
+                    if (clickAction == TrayLeftClickAction.OpenMainWindow)
+                    {
+                        OpenRequested?.Invoke();
+                    }
+                    else if (clickAction == TrayLeftClickAction.ToggleMiniDock)
+                    {
+                        ToggleMiniDockRequested?.Invoke();
+                    }
+                    else
+                    {
+                        (FlyoutRequested ?? OpenRequested)?.Invoke();
+                    }
                     handled = true;
                 }
                 else if (mouseMsg == WM_RBUTTONUP)
@@ -530,6 +728,27 @@ namespace CryoNet.Services
             var mOpen = new MenuItem { Header = LocalizationService.Get("Tray_Open"), FontWeight = FontWeights.SemiBold };
             mOpen.Click += (_, _) => OpenRequested?.Invoke();
 
+            var mFlyout = new MenuItem { Header = "Open Quick-Flyout" };
+            mFlyout.Click += (_, _) => FlyoutRequested?.Invoke();
+
+            var mTrayStyle = new MenuItem { Header = "Tray Icon Style" };
+            var styleOptions = new (TrayBadgeMode Mode, string Label)[]
+            {
+                (TrayBadgeMode.SpeedDualRow, "Dual-Row Rate (Default)"),
+                (TrayBadgeMode.SpeedDualRowDark, "Nordic Dark Dual-Row"),
+                (TrayBadgeMode.ActivityBars, "Live Activity Bars"),
+                (TrayBadgeMode.MiniSparkline, "Live Mini-Sparkline"),
+                (TrayBadgeMode.LivePingMs, "Live Latency (ms)"),
+                (TrayBadgeMode.ClassicIcon, "Classic CryoNet Icon")
+            };
+            foreach (var opt in styleOptions)
+            {
+                var stItem = new MenuItem { Header = opt.Label, IsCheckable = true, IsChecked = s.TrayBadgeMode == opt.Mode };
+                TrayBadgeMode chosen = opt.Mode;
+                stItem.Click += (_, _) => TrayBadgeModeRequested?.Invoke(chosen);
+                mTrayStyle.Items.Add(stItem);
+            }
+
             var mGame = new MenuItem { Header = "Game Analyzer (5m)" };
             mGame.Click += (_, _) => OpenGameAnalyzerRequested?.Invoke();
 
@@ -597,6 +816,8 @@ namespace CryoNet.Services
             menu.Items.Add(mCopyIp);
             menu.Items.Add(new Separator());
             menu.Items.Add(mOpen);
+            menu.Items.Add(mFlyout);
+            menu.Items.Add(mTrayStyle);
             menu.Items.Add(mGame);
             menu.Items.Add(mShaping);
             menu.Items.Add(mHud);
