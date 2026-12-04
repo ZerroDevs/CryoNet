@@ -933,6 +933,15 @@ namespace CryoNet.Tests
                 AssertTrue(sticky != null && sticky.CustomName == "My iPhone" && sticky.DownloadLimitKbps == 1000);
                 var byIp = HotspotService.FindClientRule(rules, "AA-BB-CC-DD-EE-FF", "192.168.137.59");
                 AssertTrue(byIp == null); // keyed by MAC, not IP
+
+                DateTime now = new DateTime(2026, 12, 4, 19, 0, 0, DateTimeKind.Utc);
+                rules["EXPIRED"] = new HotspotClientRule { IpAddress = "192.168.137.70", InternetAllowed = true, AccessExpiresUtc = now.AddMinutes(-1) };
+                rules["ACTIVE"] = new HotspotClientRule { IpAddress = "192.168.137.71", InternetAllowed = true, AccessExpiresUtc = now.AddMinutes(15) };
+                var expired = HotspotService.EnforceExpiredDeviceTimers(rules, now);
+                AssertTrue(expired.Count == 1 && !rules["EXPIRED"].InternetAllowed && rules["EXPIRED"].AccessExpiresUtc == null);
+                AssertTrue(rules["ACTIVE"].InternetAllowed && rules["ACTIVE"].AccessExpiresUtc.HasValue);
+                var totalSummary = HotspotForwardShaper.Instance.GetTotalTrafficSummary();
+                AssertTrue(totalSummary.TotalDlBps >= 0 && totalSummary.TotalUlBps >= 0);
             });
 
             Console.WriteLine($"CHECKS={_checks} FAILURES={_failures}");

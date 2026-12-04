@@ -164,6 +164,7 @@ namespace CryoNet.Views
         public Visibility TrafficVisibility { get; init; } = Visibility.Collapsed;
         public string InternetBtnText { get; init; } = "";
         public string GamingBtnText { get; init; } = "";
+        public string TimerBtnText { get; init; } = "⏱";
         public string LimitKbps { get; init; } = "0";
     }
 
@@ -2827,6 +2828,8 @@ namespace CryoNet.Views
             if (!_hotspotAutoRefreshTimer.IsEnabled) _hotspotAutoRefreshTimer.Start();
         }
 
+        public Task RefreshHotspotFromTrayAsync() => RefreshHotspotStateAsync();
+
         private async Task RefreshHotspotStateAsync()
         {
             var st = await HotspotService.QueryStatusAsync();
@@ -2849,6 +2852,14 @@ namespace CryoNet.Views
         private async Task RefreshHotspotClientsAsync(IReadOnlyList<(string Mac, string Host)>? winrtClients = null, bool? hotspotRunning = null)
         {
             var savedRules = SettingsService.Instance.Current.HotspotClients;
+            var expiredRules = HotspotService.EnforceExpiredDeviceTimers(savedRules);
+            if (expiredRules.Count > 0)
+            {
+                foreach (var exp in expiredRules) HotspotService.ApplyClientRule(exp);
+                SettingsService.Instance.Save(notify: false);
+                TxtFooterStatus.Text = $"{expiredRules.Count} device timer(s) expired — access blocked";
+            }
+
             var clients = await HotspotService.GetConnectedClientsAsync(savedRules, winrtClients ?? _lastWinrtClients);
 
             bool isRunning = hotspotRunning ?? _hotspotRunning;
@@ -2865,11 +2876,29 @@ namespace CryoNet.Views
             UpdateShaperStatusBadge(isRunning);
 
             var trafficMap = HotspotForwardShaper.Instance.GetDeviceTrafficSnapshot();
+            long sumDl = 0, sumUl = 0, sumTotal = 0;
+            foreach (var v in trafficMap.Values)
+            {
+                sumDl += v.DlBps;
+                sumUl += v.UlBps;
+                sumTotal += v.SessionTotalBytes;
+            }
+            if (isRunning && (sumDl > 0 || sumUl > 0 || sumTotal > 0))
+            {
+                TxtHotspotTotalTraffic.Text = $"↓ {FormatBytesRate(sumDl)}  ↑ {FormatBytesRate(sumUl)} · Session {FormatTotalBytes(sumTotal)}";
+                TxtHotspotTotalTraffic.Visibility = Visibility.Visible;
+            }
+            else
+            {
+                TxtHotspotTotalTraffic.Visibility = Visibility.Collapsed;
+            }
+
             TxtNoClients.Visibility = clients.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
             _loadingHotspotClients = true;
             try
             {
                 _hotspotClientKeyMap.Clear();
+                DateTime nowUtc = DateTime.UtcNow;
                 LstHotspotClients.ItemsSource = clients.Select(c =>
                 {
                     string normMac = LanGuardAndDnsTailService.NormalizeMac(c.MacAddress);
@@ -2897,8 +2926,25 @@ namespace CryoNet.Views
                         : (hasKnownVendor ? c.Vendor : (HotspotService.IsRandomizedMac(c.MacAddress) ? "Mobile / Private MAC" : "Connected Device"));
                     string title = hasCustom ? $"{rule!.CustomName} ({baseTitle})" : baseTitle;
 
-                    int capKbps = rule?.DownloadLimitKbps ?? 0;
-                    string capSuffix = capKbps > 0 ? $" · Cap {capKbps / 1000} Mbps" : "";
+                    int dlKbps = rule?.DownloadLimitKbps ?? 0;
+                    int ulKbps = rule?.UploadLimitKbps ?? 0;
+                    string capSuffix = "";
+                    if (dlKbps > 0 || ulKbps > 0)
+                    {
+                        capSuffix = dlKbps == ulKbps
+                            ? $" · Cap {dlKbps / 1000.0:0.##} Mbps"
+                            : $" · Cap ↓{dlKbps / 1000.0:0.##}/↑{ulKbps / 1000.0:0.##} Mbps";
+                    }
+
+                    bool isPreset = dlKbps == ulKbps && (dlKbps is 0 or 1000 or 2000 or 5000 or 10000 or 25000 or 50000);
+                    string limitTag = isPreset ? dlKbps.ToString() : "-1";
+
+                    string timerText = "⏱";
+                    if (rule?.AccessExpiresUtc is DateTime exp && exp > nowUtc)
+                    {
+                        int mins = Math.Max(1, (int)Math.Ceiling((exp - nowUtc).TotalMinutes));
+                        timerText = $"⏱ {mins}m";
+                    }
 
                     string trafficText = "";
                     Visibility trafficVis = Visibility.Collapsed;
@@ -2919,7 +2965,8 @@ namespace CryoNet.Views
                         TrafficVisibility = trafficVis,
                         InternetBtnText = c.InternetAllowed ? "Internet: ON" : "Blocked",
                         GamingBtnText = c.GamingMode ? "Gaming: ON" : "Gaming: OFF",
-                        LimitKbps = capKbps.ToString()
+                        TimerBtnText = timerText,
+                        LimitKbps = limitTag
                     };
                 }).ToList();
             }
@@ -3316,14 +3363,30 @@ namespace CryoNet.Views
             if (sender is not ComboBox cb || cb.Tag is not string ruleKey || cb.SelectedValue is not string valStr) return;
             if (!int.TryParse(valStr, out int limitKbps)) return;
 
-            var s = SettingsService.Instance.Current;
             var rule = GetOrCreateStickyRule(ruleKey);
-            if (rule.DownloadLimitKbps == limitKbps) return;
-            rule.DownloadLimitKbps = limitKbps;
-            rule.UploadLimitKbps = limitKbps;
+            int dlKbps = limitKbps;
+            int ulKbps = limitKbps;
+            if (limitKbps == -1)
+            {
+                var custom = PromptCustomDeviceCap(rule.DownloadLimitKbps, rule.UploadLimitKbps);
+                if (custom == null)
+                {
+                    await RefreshHotspotClientsAsync();
+                    return;
+                }
+                dlKbps = custom.Value.DlKbps;
+                ulKbps = custom.Value.UlKbps;
+            }
+            else if (rule.DownloadLimitKbps == dlKbps && rule.UploadLimitKbps == ulKbps)
+            {
+                return;
+            }
+
+            rule.DownloadLimitKbps = dlKbps;
+            rule.UploadLimitKbps = ulKbps;
             SettingsService.Instance.Save(notify: false);
 
-            if (limitKbps > 0 && !WinDivertShaperService.IsDriverAvailable)
+            if ((dlKbps > 0 || ulKbps > 0) && !WinDivertShaperService.IsDriverAvailable)
             {
                 TxtFooterStatus.Text = "Installing WinDivert packet shaper for per-device speed limit...";
                 var dl = await WinDivertShaperService.DownloadAndInstallDriverAsync();
@@ -3335,16 +3398,124 @@ namespace CryoNet.Views
 
             await RefreshHotspotClientsAsync();
             bool shaped = HotspotForwardShaper.Instance.IsRunning;
-            if (limitKbps > 0 && !shaped && !FirewallAndQosService.IsElevated())
+            if ((dlKbps > 0 || ulKbps > 0) && !shaped && !FirewallAndQosService.IsElevated())
             {
                 MessageBox.Show(this, "Per-device speed limits require running CryoNet as Administrator.", "CryoNet Hotspot Limit", MessageBoxButton.OK, MessageBoxImage.Warning);
             }
             string label = string.IsNullOrWhiteSpace(rule.IpAddress) ? ruleKey : rule.IpAddress;
-            TxtFooterStatus.Text = limitKbps > 0
+            TxtFooterStatus.Text = (dlKbps > 0 || ulKbps > 0)
                 ? (shaped
-                    ? $"Device {label} capped at {limitKbps / 1000} Mbps (WinDivert active)"
-                    : $"Saved {label} cap ({limitKbps / 1000} Mbps) — WinDivert err {HotspotForwardShaper.Instance.LastWin32Error}")
+                    ? $"Device {label} capped (↓{dlKbps / 1000.0:0.##} / ↑{ulKbps / 1000.0:0.##} Mbps)"
+                    : $"Saved {label} cap — WinDivert err {HotspotForwardShaper.Instance.LastWin32Error}")
                 : $"Device {label} speed limit removed";
+        }
+
+        private async void BtnClientTimer_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is not Button btn || btn.Tag is not string ruleKey) return;
+            var rule = GetOrCreateStickyRule(ruleKey);
+            DateTime now = DateTime.UtcNow;
+            double remMins = rule.AccessExpiresUtc.HasValue ? (rule.AccessExpiresUtc.Value - now).TotalMinutes : 0;
+
+            int nextMins = remMins switch
+            {
+                <= 0 => 15,
+                <= 15 => 30,
+                <= 30 => 60,
+                _ => 0
+            };
+
+            if (nextMins > 0)
+            {
+                rule.AccessExpiresUtc = now.AddMinutes(nextMins);
+                rule.InternetAllowed = true;
+                HotspotService.ApplyClientRule(rule);
+                TxtFooterStatus.Text = $"Timed access: {rule.IpAddress} allowed for {nextMins} min";
+            }
+            else
+            {
+                rule.AccessExpiresUtc = null;
+                TxtFooterStatus.Text = $"Timed access cleared for {rule.IpAddress}";
+            }
+            SettingsService.Instance.Save(notify: false);
+            await RefreshHotspotClientsAsync();
+        }
+
+        private (int DlKbps, int UlKbps)? PromptCustomDeviceCap(int curDlKbps, int curUlKbps)
+        {
+            var dlg = new Window
+            {
+                Title = "Custom Device Limit",
+                Width = 340,
+                SizeToContent = SizeToContent.Height,
+                WindowStartupLocation = WindowStartupLocation.CenterOwner,
+                Owner = this,
+                ResizeMode = ResizeMode.NoResize,
+                WindowStyle = WindowStyle.None,
+                AllowsTransparency = true,
+                Background = Brushes.Transparent
+            };
+
+            var shell = new Border
+            {
+                Background = TryFindResource("CardBackgroundBrush") as Brush ?? new SolidColorBrush(Color.FromRgb(0x14, 0x1B, 0x26)),
+                BorderBrush = TryFindResource("DividerBrush") as Brush ?? new SolidColorBrush(Color.FromRgb(0x33, 0x41, 0x55)),
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(8),
+                Padding = new Thickness(16, 14, 16, 16)
+            };
+
+            var root = new StackPanel();
+            var header = new Border { Margin = new Thickness(0, 0, 0, 10), Background = Brushes.Transparent };
+            header.Child = new TextBlock
+            {
+                Text = "Custom Device Speed Limit (Mbps)",
+                Foreground = TryFindResource("TextPrimaryBrush") as Brush ?? Brushes.White,
+                FontSize = 13,
+                FontWeight = FontWeights.SemiBold
+            };
+            header.MouseLeftButtonDown += (_, _) => { try { dlg.DragMove(); } catch { } };
+            root.Children.Add(header);
+
+            TextBox MakeBox(double mbps) => new TextBox
+            {
+                Text = mbps > 0 ? mbps.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) : "0",
+                Height = 30,
+                Padding = new Thickness(8, 0, 8, 0),
+                VerticalContentAlignment = VerticalAlignment.Center,
+                FontSize = 11.5,
+                Background = TryFindResource("InputBackgroundBrush") as Brush ?? new SolidColorBrush(Color.FromRgb(0x1E, 0x29, 0x3B)),
+                Foreground = TryFindResource("TextPrimaryBrush") as Brush ?? Brushes.White,
+                BorderBrush = TryFindResource("InputBorderBrush") as Brush ?? Brushes.Gray
+            };
+
+            root.Children.Add(new TextBlock { Text = "Download Limit (Mbps, 0 = Unlimited):", Foreground = TryFindResource("TextMutedBrush") as Brush ?? Brushes.LightGray, FontSize = 10.5, Margin = new Thickness(0, 0, 0, 4) });
+            var tbDl = MakeBox(curDlKbps / 1000.0);
+            root.Children.Add(tbDl);
+
+            root.Children.Add(new TextBlock { Text = "Upload Limit (Mbps, 0 = Unlimited):", Foreground = TryFindResource("TextMutedBrush") as Brush ?? Brushes.LightGray, FontSize = 10.5, Margin = new Thickness(0, 8, 0, 4) });
+            var tbUl = MakeBox(curUlKbps / 1000.0);
+            root.Children.Add(tbUl);
+
+            var btns = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 14, 0, 0) };
+            (int Dl, int Ul)? result = null;
+            var btnCancel = new Button { Content = "Cancel", MinWidth = 76, Padding = new Thickness(12, 5, 12, 5), Margin = new Thickness(0, 0, 8, 0), IsCancel = true, Style = TryFindResource("SecondaryBtn") as Style };
+            var btnOk = new Button { Content = "Apply", MinWidth = 76, Padding = new Thickness(12, 5, 12, 5), IsDefault = true, Style = TryFindResource("PrimaryBtn") as Style };
+            btnOk.Click += (_, _) =>
+            {
+                double.TryParse(tbDl.Text.Trim(), System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out double dlM);
+                double.TryParse(tbUl.Text.Trim(), System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out double ulM);
+                result = ((int)Math.Max(0, Math.Round(dlM * 1000)), (int)Math.Max(0, Math.Round(ulM * 1000)));
+                dlg.DialogResult = true;
+            };
+            btns.Children.Add(btnCancel);
+            btns.Children.Add(btnOk);
+            root.Children.Add(btns);
+
+            shell.Child = root;
+            dlg.Content = shell;
+            dlg.Loaded += (_, _) => { tbDl.Focus(); tbDl.SelectAll(); };
+            return dlg.ShowDialog() == true ? result : null;
         }
 
         private async void BtnToggleClientGaming_Click(object sender, RoutedEventArgs e)

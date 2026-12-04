@@ -444,6 +444,19 @@ namespace CryoNet.Services
             return result;
         }
 
+        public (long TotalDlBps, long TotalUlBps, long TotalSessionBytes) GetTotalTrafficSummary()
+        {
+            var snap = GetDeviceTrafficSnapshot();
+            long dl = 0, ul = 0, total = 0;
+            foreach (var v in snap.Values)
+            {
+                dl += v.DlBps;
+                ul += v.UlBps;
+                total += v.SessionTotalBytes;
+            }
+            return (dl, ul, total);
+        }
+
         private bool EnsureStarted(string filter)
         {
             if (IsRunning && string.Equals(_activeFilter, filter, StringComparison.Ordinal)) return true;

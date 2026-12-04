@@ -794,7 +794,21 @@ namespace CryoNet.Services
             mHud.Items.Add(mHudClick);
             mHud.Items.Add(mHudSkin);
 
-            var mHotspot = new MenuItem { Header = "Toggle PC Wi-Fi Hotspot" };
+            var hs = HotspotService.LatestStatusSnapshot;
+            string hsHeader;
+            if (hs.IsRunning)
+            {
+                var hsTraffic = HotspotForwardShaper.Instance.GetTotalTrafficSummary();
+                string rateText = (hsTraffic.TotalDlBps > 0 || hsTraffic.TotalUlBps > 0)
+                    ? $" · ↓ {FormatCompactRate(hsTraffic.TotalDlBps)} ↑ {FormatCompactRate(hsTraffic.TotalUlBps)}"
+                    : "";
+                hsHeader = $"Stop Hotspot ({hs.ClientCount}/{hs.MaxClientCount}{rateText})";
+            }
+            else
+            {
+                hsHeader = "Start Hotspot";
+            }
+            var mHotspot = new MenuItem { Header = hsHeader };
             mHotspot.Click += (_, _) => ToggleHotspotRequested?.Invoke();
 
             var mDock = new MenuItem { Header = "Mini-Dock Edge Bar", IsCheckable = true, IsChecked = s.MiniDockEnabled };

@@ -2050,7 +2050,10 @@
                         <Border Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1" CornerRadius="4" Padding="10">
                             <StackPanel>
                                 <DockPanel Margin="0,0,0,6">
-                                    <TextBlock Text="{DynamicResource Hs_ClientsTitle}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12" FontWeight="SemiBold" DockPanel.Dock="Left" VerticalAlignment="Center"/>
+                                    <StackPanel Orientation="Horizontal" DockPanel.Dock="Left" VerticalAlignment="Center">
+                                        <TextBlock Text="{DynamicResource Hs_ClientsTitle}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                        <TextBlock x:Name="TxtHotspotTotalTraffic" Text="" Foreground="#38BDF8" FontSize="10" Margin="10,0,0,0" VerticalAlignment="Center" Visibility="Collapsed"/>
+                                    </StackPanel>
                                     <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" HorizontalAlignment="Right" VerticalAlignment="Center">
                                         <Border x:Name="PnlShaperBadge" Background="#1E293B" BorderBrush="#334155" BorderThickness="1" CornerRadius="3" Padding="6,2" Margin="0,0,6,0" VerticalAlignment="Center">
                                             <TextBlock x:Name="TxtShaperBadge" Text="Shaper: Idle" Foreground="#94A3B8" FontSize="9.5" FontWeight="SemiBold"/>
@@ -2085,6 +2088,7 @@
                                                             <ComboBoxItem Content="10 Mbps" Tag="10000"/>
                                                             <ComboBoxItem Content="25 Mbps" Tag="25000"/>
                                                             <ComboBoxItem Content="50 Mbps" Tag="50000"/>
+                                                            <ComboBoxItem Content="Custom..." Tag="-1"/>
                                                         </ComboBox>
                                                         <Button Content="{Binding InternetBtnText}" Padding="7,2" FontSize="9.5" Tag="{Binding RuleKey}" Click="BtnToggleClientInternet_Click" Margin="0,0,4,0">
                                                             <Button.Style>
@@ -2099,7 +2103,8 @@
                                                                 </Style>
                                                             </Button.Style>
                                                         </Button>
-                                                        <Button Content="{Binding GamingBtnText}" Style="{StaticResource SecondaryBtn}" Padding="7,2" FontSize="9.5" Tag="{Binding RuleKey}" Click="BtnToggleClientGaming_Click"/>
+                                                        <Button Content="{Binding GamingBtnText}" Style="{StaticResource SecondaryBtn}" Padding="7,2" FontSize="9.5" Tag="{Binding RuleKey}" Click="BtnToggleClientGaming_Click" Margin="0,0,4,0"/>
+                                                        <Button Content="{Binding TimerBtnText}" Style="{StaticResource SecondaryBtn}" Padding="6,2" FontSize="9.5" Tag="{Binding RuleKey}" Click="BtnClientTimer_Click" ToolTip="Cycle timed access (15m / 30m / 1h / Off)"/>
                                                     </StackPanel>
                                                 </DockPanel>
                                             </Border>

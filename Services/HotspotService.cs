@@ -26,6 +26,7 @@ namespace CryoNet.Services
     public static class HotspotService
     {
         public static bool IsSessionActive { get; private set; }
+        public static HotspotRuntimeStatus LatestStatusSnapshot { get; private set; } = new();
         private static readonly IReadOnlyDictionary<string, string> OuiVendors =
             new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
             {
@@ -200,7 +201,7 @@ try {
                         }
                     }
 
-                    return new HotspotRuntimeStatus
+                    var status = new HotspotRuntimeStatus
                     {
                         IsRunning = running,
                         StateLabel = state,
@@ -212,6 +213,8 @@ try {
                         Uptime = _startedUtc.HasValue ? DateTime.UtcNow - _startedUtc.Value : TimeSpan.Zero,
                         ConnectedClients = tList
                     };
+                    LatestStatusSnapshot = status;
+                    return status;
                 }
                 catch
                 {
@@ -376,6 +379,7 @@ $res.Status.ToString()
                 });
                 _startedUtc = null;
                 IsSessionActive = false;
+                LatestStatusSnapshot = new HotspotRuntimeStatus { StateLabel = "Off" };
                 onProgress?.Invoke("Clearing session & refreshing hotspot status...|Hotspot stopped");
                 string finalOut = string.IsNullOrWhiteSpace(lastResult) ? outStr : lastResult;
                 return finalOut.Contains("Success", StringComparison.OrdinalIgnoreCase);
@@ -798,6 +802,25 @@ $res.Status.ToString()
             }
 
             return FirewallAndQosService.RunElevatedPowerShell(sb.ToString());
+        }
+
+        public static List<HotspotClientRule> EnforceExpiredDeviceTimers(
+            IDictionary<string, HotspotClientRule>? rules,
+            DateTime? nowUtc = null)
+        {
+            var expired = new List<HotspotClientRule>();
+            if (rules == null || rules.Count == 0) return expired;
+            DateTime now = nowUtc ?? DateTime.UtcNow;
+            foreach (var r in rules.Values)
+            {
+                if (r.AccessExpiresUtc.HasValue && r.AccessExpiresUtc.Value <= now)
+                {
+                    r.AccessExpiresUtc = null;
+                    r.InternetAllowed = false;
+                    expired.Add(r);
+                }
+            }
+            return expired;
         }
 
         public static Task<(bool Ok, string Message)> RepairIcsServiceAsync(Action<string>? onProgress = null) => Task.Run(() =>

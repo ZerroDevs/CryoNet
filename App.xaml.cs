@@ -202,6 +202,7 @@ namespace CryoNet
                 var cur = SettingsService.Instance.Current;
                 if (st.IsRunning) await HotspotService.StopHotspotAsync();
                 else await HotspotService.StartHotspotAsync(cur.HotspotSsid, cur.HotspotPassword, cur.HotspotBand, cur.HotspotDnsId, cur.HotspotAdBlockEnabled);
+                if (_mainWindow != null) await _mainWindow.RefreshHotspotFromTrayAsync();
             });
             _tray.ToggleKillSwitchRequested += () => Dispatcher.BeginInvoke(() => _ = ToggleKillSwitchAsync());
             _tray.ToggleMiniDockRequested += () => Dispatcher.BeginInvoke(() =>

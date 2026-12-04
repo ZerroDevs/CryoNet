@@ -215,6 +215,7 @@ namespace CryoNet.Models
         public bool GamingMode { get; set; } = false;
         public int DownloadLimitKbps { get; set; } = 0;
         public int UploadLimitKbps { get; set; } = 0;
+        public DateTime? AccessExpiresUtc { get; set; }
     }
 
     public sealed class NetworkLocationProfile
