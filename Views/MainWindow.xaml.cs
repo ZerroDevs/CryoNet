@@ -530,7 +530,7 @@ namespace CryoNet.Views
                 $"Speed Guide: {(step1 ? "[OK]" : "[!]")} Admin QoS  ·  {(step2 ? "[OK]" : "[!]")} Ping Health (>=50%)  ·  {(step3 ? "[OK]" : "[ ]")} Line Calibrated  ·  {(step4 ? "[OK]" : "[ ]")} MTU/TCP Checked";
             if (App.CurrentApp?.FocusMode is { } focus)
             {
-                BtnFocusToggle.Content = focus.IsActive ? $"Focus {focus.GetRemainingLabel()}" : LocalizationService.Get("Tb_Focus30");
+                BtnFocusToggle.Content = focus.IsActive ? $"Focus {focus.GetRemainingLabel()}" : "Focus";
             }
         }
 
@@ -591,7 +591,7 @@ namespace CryoNet.Views
             TxtProtocolShareSummary.Text = $"TCP {proto.Tcp} · UDP {proto.Udp} · QUIC {proto.Quic}";
 
             var sn = App.CurrentApp?.RuleSnooze;
-            BtnSnoozeToggle.Content = sn?.IsActive == true ? $"Snooze {sn.GetRemainingLabel()}" : LocalizationService.Get("Tb_Snooze15");
+            BtnSnoozeToggle.Content = sn?.IsActive == true ? $"Snooze {sn.GetRemainingLabel()}" : "Snooze";
 
             var qd = CfosPlusEngineService.ComputeQueueDistribution(apps ?? Array.Empty<AppNetworkEntry>());
             ColQueueHigh.Width = new GridLength(Math.Max(0.05, qd.HighPct), GridUnitType.Star);
@@ -880,7 +880,7 @@ namespace CryoNet.Views
             }
             SettingsService.Instance.Save();
             await FirewallAndQosService.SyncAllRulesAsync(s);
-            BtnSnoozeToggle.Content = app.RuleSnooze.IsActive ? $"Snooze {app.RuleSnooze.GetRemainingLabel()}" : LocalizationService.Get("Tb_Snooze15");
+            BtnSnoozeToggle.Content = app.RuleSnooze.IsActive ? $"Snooze {app.RuleSnooze.GetRemainingLabel()}" : "Snooze";
             _ = RefreshAppsListAsync();
         }
 
@@ -889,7 +889,7 @@ namespace CryoNet.Views
             if (App.CurrentApp == null) return;
             await App.CurrentApp.ToggleFocusReserveAsync(30);
             var f = App.CurrentApp.FocusMode;
-            BtnFocusToggle.Content = f.IsActive ? $"Focus {f.GetRemainingLabel()}" : LocalizationService.Get("Tb_Focus30");
+            BtnFocusToggle.Content = f.IsActive ? $"Focus {f.GetRemainingLabel()}" : "Focus";
             TxtFooterStatus.Text = f.IsActive ? "Timed Focus Reserve active (30m) — Gaming QoS locked" : "Focus Reserve ended";
         }
 

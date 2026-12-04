@@ -95,36 +95,40 @@
                 </Grid.RowDefinitions>
 
                 <!-- Unified Pro Command Header (Drag surface) -->
-                <Border Grid.Row="0" Background="{DynamicResource TitleBarBackgroundBrush}" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="0,0,0,1" Padding="14,0,10,0" MouseLeftButtonDown="TitleBar_MouseLeftButtonDown">
+                <Border Grid.Row="0" Background="{DynamicResource TitleBarBackgroundBrush}" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="0,0,0,1" Padding="12,0,10,0" MouseLeftButtonDown="TitleBar_MouseLeftButtonDown">
                     <Grid>
-                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                            <TextBlock x:Name="TxtActivePageTitle" Text="{DynamicResource Nav_Monitor}" Foreground="{DynamicResource TextTitleBrush}" FontSize="14.5" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,14,0"/>
-                            <TextBlock Text="{DynamicResource Tb_Profile}" Foreground="{DynamicResource TextMutedBrush}" FontSize="10" VerticalAlignment="Center" Margin="0,0,5,0"/>
-                            <ComboBox x:Name="CmbShapingProfile" Style="{StaticResource CryoComboBox}" Width="132" SelectionChanged="CmbShapingProfile_SelectionChanged" Margin="0,0,8,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                            <TextBlock x:Name="TxtActivePageTitle" Text="{DynamicResource Nav_Monitor}" Foreground="{DynamicResource TextTitleBrush}" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,10,0" TextTrimming="CharacterEllipsis"/>
+                            <TextBlock Text="{DynamicResource Tb_Profile}" Foreground="{DynamicResource TextMutedBrush}" FontSize="10" VerticalAlignment="Center" Margin="0,0,4,0"/>
+                            <ComboBox x:Name="CmbShapingProfile" Style="{StaticResource CryoComboBox}" Width="110" SelectionChanged="CmbShapingProfile_SelectionChanged" Margin="0,0,6,0">
                                 <ComboBoxItem Tag="Balanced" Content="Balanced"/>
                                 <ComboBoxItem Tag="Gaming" Content="Gaming Low-Latency"/>
                                 <ComboBoxItem Tag="Streaming" Content="Streaming &amp; Calls"/>
                                 <ComboBoxItem Tag="MaxDownload" Content="Max Download"/>
                             </ComboBox>
-                            <ComboBox x:Name="CmbUnits" Style="{StaticResource CryoComboBox}" Width="70" SelectionChanged="CmbUnits_SelectionChanged">
+                            <ComboBox x:Name="CmbUnits" Style="{StaticResource CryoComboBox}" Width="62" SelectionChanged="CmbUnits_SelectionChanged">
                                 <ComboBoxItem Tag="Auto" Content="Auto"/>
                                 <ComboBoxItem Tag="Bytes" Content="B/s"/>
                                 <ComboBoxItem Tag="Kilobytes" Content="KB/s"/>
                                 <ComboBoxItem Tag="Megabytes" Content="MB/s"/>
                             </ComboBox>
                         </StackPanel>
-                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-                            <Button x:Name="BtnCommandPalette" Content="Ctrl+K" Style="{StaticResource SecondaryBtn}" Padding="7,3" FontSize="9.5" FontFamily="Consolas" Click="BtnCommandPalette_Click" Margin="0,0,5,0" ToolTip="Command Palette (Ctrl+K)"/>
-                            <Button x:Name="BtnSimpleProMode" Content="Pro" Style="{StaticResource SecondaryBtn}" Padding="7,3" FontSize="9.5" Click="BtnSimpleProMode_Click" Margin="0,0,5,0" ToolTip="Switch between Simple Mode (clean essentials) and Pro Mode (all tools)"/>
-                            <Button x:Name="BtnPinLockBadge" Content="🔓" Style="{StaticResource SecondaryBtn}" Padding="7,3" FontSize="10" Click="BtnPinLockBadge_Click" Margin="0,0,5,0" ToolTip="Permissions PIN Lock"/>
-                            <Button x:Name="BtnFocusToggle" Content="{DynamicResource Tb_Focus30}" Style="{StaticResource SecondaryBtn}" Padding="8,4" FontSize="10" Click="BtnFocusToggle_Click" Margin="0,0,5,0" ToolTip="30-min Timed Focus Bandwidth Reserve"/>
-                            <Button x:Name="BtnSnoozeToggle" Content="{DynamicResource Tb_Snooze15}" Style="{StaticResource SecondaryBtn}" Padding="8,4" FontSize="10" Click="BtnSnoozeToggle_Click" Margin="0,0,5,0" ToolTip="15-min Temporary Rule Snooze (Pause blocks/caps)"/>
-                            <Button x:Name="BtnFreezeToggle" Content="{DynamicResource Tb_Freeze}" Style="{StaticResource DangerBtn}" Padding="9,4" FontSize="10" Click="BtnKillSwitch_Click" Margin="0,0,5,0" ToolTip="Emergency Internet Freeze (Ctrl+Alt+K)"/>
-                            <Button Content="{DynamicResource Tb_Dock}" Style="{StaticResource SecondaryBtn}" Padding="8,4" FontSize="10" Click="BtnToggleDock_Click" Margin="0,0,5,0" ToolTip="Toggle Mini-Dock Edge Bar"/>
-                            <Button Content="?" Style="{StaticResource SecondaryBtn}" Padding="7,3" FontSize="10" Click="BtnShowHelp_Click" Margin="0,0,5,0" ToolTip="Shortcuts &amp; Legend (F1)"/>
-                            <Button Content="⇄" Style="{StaticResource SecondaryBtn}" Padding="7,3" FontSize="10" Click="BtnToggleCompact_Click" Margin="0,0,5,0" ToolTip="Toggle Compact / Widescreen Layout"/>
-                            <Button Content="{DynamicResource Mon_OverlayBtn}" Style="{StaticResource SecondaryBtn}" Padding="8,4" FontSize="10" Click="BtnToggleOverlay_Click" Margin="0,0,5,0"/>
-                            <Button Content="✕" Style="{StaticResource SecondaryBtn}" Padding="7,3" FontSize="10" Click="BtnMinimizeTray_Click" ToolTip="Minimize to System Tray"/>
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="8,0,0,0">
+                            <Button x:Name="BtnCommandPalette" Content="Ctrl+K" Style="{StaticResource SecondaryBtn}" Padding="6,3" FontSize="9.5" FontFamily="Consolas" Click="BtnCommandPalette_Click" Margin="0,0,3,0" ToolTip="Command Palette (Ctrl+K)"/>
+                            <Button x:Name="BtnSimpleProMode" Content="Pro" Style="{StaticResource SecondaryBtn}" Padding="6,3" FontSize="9.5" Click="BtnSimpleProMode_Click" Margin="0,0,3,0" ToolTip="Switch between Simple Mode (clean essentials) and Pro Mode (all tools)"/>
+                            <Button x:Name="BtnPinLockBadge" Content="🔓" Style="{StaticResource SecondaryBtn}" Padding="6,3" FontSize="9.5" Click="BtnPinLockBadge_Click" Margin="0,0,3,0" ToolTip="Permissions PIN Lock"/>
+                            <Button x:Name="BtnFocusToggle" Content="Focus" Style="{StaticResource SecondaryBtn}" Padding="6,3" FontSize="9.5" Click="BtnFocusToggle_Click" Margin="0,0,3,0" ToolTip="30-min Timed Focus Bandwidth Reserve"/>
+                            <Button x:Name="BtnSnoozeToggle" Content="Snooze" Style="{StaticResource SecondaryBtn}" Padding="6,3" FontSize="9.5" Click="BtnSnoozeToggle_Click" Margin="0,0,3,0" ToolTip="15-min Temporary Rule Snooze (Pause blocks/caps)"/>
+                            <Button x:Name="BtnFreezeToggle" Content="{DynamicResource Tb_Freeze}" Style="{StaticResource DangerBtn}" Padding="7,3" FontSize="9.5" Click="BtnKillSwitch_Click" Margin="0,0,3,0" ToolTip="Emergency Internet Freeze (Ctrl+Alt+K)"/>
+                            <Button Content="{DynamicResource Tb_Dock}" Style="{StaticResource SecondaryBtn}" Padding="6,3" FontSize="9.5" Click="BtnToggleDock_Click" Margin="0,0,3,0" ToolTip="Toggle Mini-Dock Edge Bar"/>
+                            <Button Content="?" Style="{StaticResource SecondaryBtn}" Padding="6,3" FontSize="9.5" Click="BtnShowHelp_Click" Margin="0,0,3,0" ToolTip="Shortcuts &amp; Legend (F1)"/>
+                            <Button Content="⇄" Style="{StaticResource SecondaryBtn}" Padding="6,3" FontSize="9.5" Click="BtnToggleCompact_Click" Margin="0,0,3,0" ToolTip="Toggle Compact / Widescreen Layout"/>
+                            <Button Content="{DynamicResource Mon_OverlayBtn}" Style="{StaticResource SecondaryBtn}" Padding="6,3" FontSize="9.5" Click="BtnToggleOverlay_Click" Margin="0,0,3,0"/>
+                            <Button Content="✕" Style="{StaticResource SecondaryBtn}" Padding="6,3" FontSize="9.5" Click="BtnMinimizeTray_Click" ToolTip="Minimize to System Tray"/>
                         </StackPanel>
                     </Grid>
                 </Border>
