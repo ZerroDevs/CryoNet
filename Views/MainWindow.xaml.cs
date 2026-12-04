@@ -3227,26 +3227,15 @@ namespace CryoNet.Views
             };
 
             var root = new StackPanel();
-            var header = new DockPanel { Margin = new Thickness(0, 0, 0, 10) };
-            header.Children.Add(new TextBlock
+            var header = new Border { Margin = new Thickness(0, 0, 0, 10), Background = Brushes.Transparent };
+            header.Child = new TextBlock
             {
                 Text = "Rename Connected Device",
                 Foreground = TryFindResource("TextPrimaryBrush") as Brush ?? Brushes.White,
                 FontSize = 13,
                 FontWeight = FontWeights.SemiBold,
                 VerticalAlignment = VerticalAlignment.Center
-            });
-            var btnClose = new Button
-            {
-                Content = "✕",
-                Style = TryFindResource("SecondaryBtn") as Style,
-                Padding = new Thickness(6, 2, 6, 2),
-                FontSize = 10,
-                HorizontalAlignment = HorizontalAlignment.Right,
-                IsCancel = true
             };
-            DockPanel.SetDock(btnClose, Dock.Right);
-            header.Children.Insert(0, btnClose);
             header.MouseLeftButtonDown += (_, _) => { try { dlg.DragMove(); } catch { } };
             root.Children.Add(header);
 
@@ -3273,8 +3262,8 @@ namespace CryoNet.Views
 
             var btns = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 14, 0, 0) };
             string? result = null;
-            var btnOk = new Button { Content = "Save", MinWidth = 76, Padding = new Thickness(12, 5, 12, 5), Margin = new Thickness(0, 0, 8, 0), IsDefault = true, Style = TryFindResource("PrimaryBtn") as Style };
-            var btnCancel = new Button { Content = "Cancel", MinWidth = 76, Padding = new Thickness(12, 5, 12, 5), IsCancel = true, Style = TryFindResource("SecondaryBtn") as Style };
+            var btnOk = new Button { Content = "Save", MinWidth = 76, Padding = new Thickness(12, 5, 12, 5), IsDefault = true, Style = TryFindResource("PrimaryBtn") as Style };
+            var btnCancel = new Button { Content = "Cancel", MinWidth = 76, Padding = new Thickness(12, 5, 12, 5), Margin = new Thickness(0, 0, 8, 0), IsCancel = true, Style = TryFindResource("SecondaryBtn") as Style };
             btnOk.Click += (_, _) => { result = tb.Text; dlg.DialogResult = true; };
             btns.Children.Add(btnCancel);
             btns.Children.Add(btnOk);
