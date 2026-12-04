@@ -13,11 +13,25 @@ namespace CryoNet.Services
         public string RecordType { get; init; } = "A";
         public int TtlSeconds { get; init; }
         public string TargetIp { get; init; } = "";
-        public string Summary => $"{RecordType} · {TargetIp} · TTL {TtlSeconds}s";
+        public bool IsTelemetry { get; init; }
+        public string Summary => $"{RecordType} · {TargetIp} · TTL {TtlSeconds}s{(IsTelemetry ? " · [Telemetry/Ad]" : "")}";
     }
 
     public static class LanGuardAndDnsTailService
     {
+        private static readonly string[] TelemetryKeywords =
+        {
+            "telemetry", "metrics", "analytics", "doubleclick", "adservice",
+            "pagead", "scorecardresearch", "app-measurement", "vortex.data", "ads."
+        };
+
+        public static bool IsTelemetryOrAdDomain(string domain)
+        {
+            if (string.IsNullOrWhiteSpace(domain)) return false;
+            string d = domain.Trim().ToLowerInvariant();
+            return TelemetryKeywords.Any(k => d.Contains(k, StringComparison.OrdinalIgnoreCase));
+        }
+
         public static string NormalizeMac(string mac)
         {
             return new string((mac ?? "")
@@ -92,7 +106,8 @@ namespace CryoNet.Services
                             Domain = currentDomain,
                             RecordType = currentType,
                             TtlSeconds = currentTtl,
-                            TargetIp = currentTarget
+                            TargetIp = currentTarget,
+                            IsTelemetry = IsTelemetryOrAdDomain(currentDomain)
                         });
                     }
                 }

@@ -105,8 +105,16 @@ namespace CryoNet.Views
             RadFlyStreaming.IsChecked = settings.ActiveShapingProfile == ShapingProfile.Streaming;
             RadFlyMaxDl.IsChecked = settings.ActiveShapingProfile == ShapingProfile.MaxDownload;
 
-            BtnFlyFreeze.Content = settings.KillSwitchActive ? "Unfreeze Internet" : "Freeze Internet";
+            BtnFlyFreeze.Content = settings.KillSwitchActive ? "Unfreeze" : "Freeze";
             BtnFlyFocus.Content = focus.IsActive ? $"Focus {focus.GetRemainingLabel()}" : "Focus 30m";
+            var snooze = App.CurrentApp?.RuleSnooze;
+            BtnFlySnooze.Content = snooze?.IsActive == true ? $"Snooze {snooze.GetRemainingLabel()}" : "Snooze 15m";
+            var wd = App.CurrentApp?.GatewayWatchdog;
+            if (wd != null)
+            {
+                TxtFlyoutWatchdog.Text = wd.LastDiagnosis;
+                TxtFlyoutWatchdog.SetResourceReference(TextBlock.ForegroundProperty, wd.CurrentState == WatchdogState.Healthy ? "SuccessBrush" : "WarnBannerTextBrush");
+            }
 
             var activeHogs = apps
                 .Where(a => !string.IsNullOrWhiteSpace(a.ExePath) && a.TotalBytesPerSec > 0)
@@ -175,6 +183,19 @@ namespace CryoNet.Views
         {
             Hide();
             App.CurrentApp?.ShowMainWindow();
+        }
+
+        private async void BtnFlySnooze_Click(object sender, RoutedEventArgs e)
+        {
+            var app = App.CurrentApp;
+            if (app == null) return;
+            var s = SettingsService.Instance.Current;
+            if (app.RuleSnooze.IsActive) app.RuleSnooze.Cancel(s);
+            else app.RuleSnooze.Activate(s, 15);
+            SettingsService.Instance.Save();
+            await FirewallAndQosService.SyncAllRulesAsync(s);
+            BtnFlySnooze.Content = app.RuleSnooze.IsActive ? $"Snooze {app.RuleSnooze.GetRemainingLabel()}" : "Snooze 15m";
+            app.NotifyRulesUpdated();
         }
 
         private async void FlyProfile_Click(object sender, RoutedEventArgs e)

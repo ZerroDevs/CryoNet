@@ -190,4 +190,7 @@
     <sys:String x:Key="Lan_TrustAllBtn">توثيق أجهزة الشبكة الحالية</sys:String>
     <sys:String x:Key="Dns_TailTitle">نطاقات DNS الحية وحجبها بنقرة واحدة</sys:String>
     <sys:String x:Key="Set_TrayClickAction">إجراء النقر الأيسر على أيقونة النظام</sys:String>
+    <sys:String x:Key="Tb_Snooze15">إيقاف مؤقت 15د</sys:String>
+    <sys:String x:Key="Mon_ProtocolShareTitle">توزيع البروتوكولات المباشر (TCP / UDP / QUIC)</sys:String>
+    <sys:String x:Key="Stats_ExportIspReport">تقرير المزود (HTML)</sys:String>
 </ResourceDictionary>

@@ -750,6 +750,37 @@ namespace CryoNet.Tests
                 finally { try { Directory.Delete(tmpDir, true); } catch { } }
             });
 
+            Test("Wave 11: RuleSnooze, BurstGuard, IspSupportReport HTML, Telemetry DNS check, and Palette verbs work", () =>
+            {
+                var s = new NetSettings { GlobalBlockerEnabled = true, GlobalLimiterEnabled = true, BurstGuardEnabled = true, BurstGuardThresholdMbps = 4.0 };
+                var sn = new RuleSnoozeService();
+                var t0 = DateTime.UtcNow;
+                sn.Activate(s, 15, t0);
+                AssertTrue(sn.IsActive && !s.GlobalBlockerEnabled && !s.GlobalLimiterEnabled && sn.GetRemainingLabel(t0.AddMinutes(5)).StartsWith("10:"));
+                AssertTrue(sn.CheckExpired(s, t0.AddMinutes(16)) && !sn.IsActive && s.GlobalBlockerEnabled && s.GlobalLimiterEnabled);
+
+                var apps = new List<AppNetworkEntry>
+                {
+                    new() { AppName = "steam", ExePath = @"C:\steam.exe", ProcessId = 10, DownloadBytesPerSec = 2_000_000 },
+                    new() { AppName = "cs2", ExePath = @"C:\cs2.exe", ProcessId = 20, DownloadBytesPerSec = 50_000 }
+                };
+                var bg = sn.EvaluateBurstGuard(s, apps, foregroundPid: 20, isFullscreen: true);
+                AssertTrue(bg.HogsToCap.Count == 1 && bg.HogsToCap[0].AppName == "steam");
+
+                AssertTrue(LanGuardAndDnsTailService.IsTelemetryOrAdDomain("telemetry.example.com"));
+                AssertTrue(!LanGuardAndDnsTailService.IsTelemetryOrAdDomain("github.com"));
+
+                string html = IspSupportReportService.BuildHtmlReport("Ethernet (192.168.1.5)", "Router & ISP healthy", Array.Empty<IncidentSnapshot>(), Array.Empty<WatchdogOutageEvent>(), Array.Empty<SpeedTestRecord>());
+                AssertTrue(html.Contains("CryoNet ISP Support") && html.Contains("Ethernet (192.168.1.5)"));
+
+                var c1 = CommandPaletteService.ParseCommand("snooze 20");
+                var c2 = CommandPaletteService.ParseCommand("lanonly chrome");
+                var c3 = CommandPaletteService.ParseCommand("report");
+                AssertTrue(c1.Kind == PaletteActionKind.SnoozeRules && c1.NumericArg == 20);
+                AssertTrue(c2.Kind == PaletteActionKind.LanOnlyApp && c2.Target == "chrome");
+                AssertTrue(c3.Kind == PaletteActionKind.ExportIspReport);
+            });
+
             Console.WriteLine($"CHECKS={_checks} FAILURES={_failures}");
             return _failures == 0 ? 0 : 1;
         }

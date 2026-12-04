@@ -15,7 +15,10 @@ namespace CryoNet.Services
         FreezeToggle,
         ThemeSwitch,
         TraceHost,
-        SwitchTab
+        SwitchTab,
+        SnoozeRules,
+        LanOnlyApp,
+        ExportIspReport
     }
 
     public sealed class ParsedPaletteCommand
@@ -37,6 +40,9 @@ namespace CryoNet.Services
         public static IReadOnlyList<PaletteSuggestion> DefaultSuggestions { get; } = new[]
         {
             new PaletteSuggestion { CommandText = "focus 30", Description = "Lock Gaming QoS & boost foreground app for 30 min" },
+            new PaletteSuggestion { CommandText = "snooze 15", Description = "Temporarily pause all blocks, caps & schedules for 15 min" },
+            new PaletteSuggestion { CommandText = "lanonly chrome", Description = "Allow LocalNetwork only (block Internet WAN) for app" },
+            new PaletteSuggestion { CommandText = "report", Description = "Export 1-click printable ISP Support Diagnostic HTML Report" },
             new PaletteSuggestion { CommandText = "freeze", Description = "Toggle Emergency Internet Freeze (Kill-Switch)" },
             new PaletteSuggestion { CommandText = "dns cloudflare", Description = "Switch active adapter DNS to Cloudflare (1.1.1.1)" },
             new PaletteSuggestion { CommandText = "dns quad9", Description = "Switch active adapter DNS to Quad9 (9.9.9.9)" },
@@ -148,6 +154,13 @@ namespace CryoNet.Services
                     return new ParsedPaletteCommand { Kind = PaletteActionKind.TraceHost, Target = string.IsNullOrEmpty(arg1) ? "1.1.1.1" : arg1 };
                 case "tab" when !string.IsNullOrEmpty(arg1):
                     return new ParsedPaletteCommand { Kind = PaletteActionKind.SwitchTab, Target = arg1.ToLowerInvariant() };
+                case "snooze":
+                    int sMins = int.TryParse(arg1, out int sm) ? Math.Clamp(sm, 1, 180) : 15;
+                    return new ParsedPaletteCommand { Kind = PaletteActionKind.SnoozeRules, NumericArg = sMins };
+                case "lanonly" when !string.IsNullOrEmpty(arg1):
+                    return new ParsedPaletteCommand { Kind = PaletteActionKind.LanOnlyApp, Target = arg1 };
+                case "report":
+                    return new ParsedPaletteCommand { Kind = PaletteActionKind.ExportIspReport };
                 default:
                     return new ParsedPaletteCommand { Kind = PaletteActionKind.None };
             }

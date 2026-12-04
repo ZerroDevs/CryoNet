@@ -367,6 +367,7 @@ namespace CryoNet.Views
             ChkWebhookIspRestored.IsChecked = s.WebhookNotifyIspRestored;
             ChkWebhookLanIntruder.IsChecked = s.WebhookNotifyLanIntruder;
             ChkMicroDvrEnabled.IsChecked = s.MicroDvrEnabled;
+            ChkBurstGuardEnabled.IsChecked = s.BurstGuardEnabled;
             SelectTag(CmbLedMode, s.KeyboardLedMode.ToString());
             SelectTag(CmbTheme, s.Theme);
             SelectTag(CmbAccent, s.AccentPreset);
@@ -571,6 +572,42 @@ namespace CryoNet.Views
             }).ToList();
             LstMonitorTopHogs.ItemsSource = rows;
             TxtEmptyTopHogs.Visibility = rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+
+            var proto = NetworkMonitorService.ComputeProtocolShare(apps ?? Array.Empty<AppNetworkEntry>());
+            int totalProto = Math.Max(1, proto.Tcp + proto.Udp + proto.Quic);
+            ColProtoTcp.Width = new GridLength(Math.Max(0.1, proto.Tcp / (double)totalProto), GridUnitType.Star);
+            ColProtoUdp.Width = new GridLength(proto.Udp / (double)totalProto, GridUnitType.Star);
+            ColProtoQuic.Width = new GridLength(proto.Quic / (double)totalProto, GridUnitType.Star);
+            TxtProtocolShareSummary.Text = $"TCP {proto.Tcp} · UDP {proto.Udp} · QUIC {proto.Quic}";
+
+            var sn = App.CurrentApp?.RuleSnooze;
+            BtnSnoozeToggle.Content = sn?.IsActive == true ? $"Snooze {sn.GetRemainingLabel()}" : LocalizationService.Get("Tb_Snooze15");
+        }
+
+        private async void BtnSnoozeToggle_Click(object sender, RoutedEventArgs e)
+        {
+            await ToggleSnoozeMinutesAsync(15);
+        }
+
+        private async Task ToggleSnoozeMinutesAsync(int minutes)
+        {
+            var app = App.CurrentApp;
+            if (app == null) return;
+            var s = SettingsService.Instance.Current;
+            if (app.RuleSnooze.IsActive)
+            {
+                app.RuleSnooze.Cancel(s);
+                TxtFooterStatus.Text = "Rule Snooze ended — blocks, caps & schedules resumed";
+            }
+            else
+            {
+                app.RuleSnooze.Activate(s, minutes);
+                TxtFooterStatus.Text = $"Rule Snooze active ({minutes}m) — blocks, caps & schedules paused";
+            }
+            SettingsService.Instance.Save();
+            await FirewallAndQosService.SyncAllRulesAsync(s);
+            BtnSnoozeToggle.Content = app.RuleSnooze.IsActive ? $"Snooze {app.RuleSnooze.GetRemainingLabel()}" : LocalizationService.Get("Tb_Snooze15");
+            _ = RefreshAppsListAsync();
         }
 
         private async void BtnFocusToggle_Click(object sender, RoutedEventArgs e)
@@ -2021,6 +2058,48 @@ namespace CryoNet.Views
             RefreshMicroDvrUi();
         }
 
+        private void BtnCopyIncidentProof_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is not Button btn || btn.Tag is not string id) return;
+            var inc = App.CurrentApp?.LagMicroDvr.GetIncidents().FirstOrDefault(x => x.Id == id);
+            if (inc == null) return;
+            string summary = $"[CryoNet Micro-DVR {inc.TimeDisplay}] {inc.TriggerReason} | {inc.PathDisplay} | Top Hogs: {inc.TopHogsSummary}";
+            try { Clipboard.SetText(summary); } catch { }
+            TxtFooterStatus.Text = "Copied Micro-DVR incident proof to clipboard";
+        }
+
+        private void BtnExportIspReport_Click(object sender, RoutedEventArgs e)
+        {
+            ExportIspSupportReport();
+        }
+
+        private void ExportIspSupportReport()
+        {
+            var app = App.CurrentApp;
+            if (app == null) return;
+            var s = SettingsService.Instance.Current;
+            var ov = TcpTuningAndAdapterService.GetAdapterOverview(s.SelectedAdapterId);
+            string adapterSummary = $"{ov.Name} ({ov.Ipv4Address})";
+            string html = IspSupportReportService.BuildHtmlReport(
+                adapterSummary,
+                app.GatewayWatchdog.LastDiagnosis,
+                app.LagMicroDvr.GetIncidents(),
+                app.GatewayWatchdog.GetEventsSnapshot(),
+                app.SpeedTestHistory.GetRecords(),
+                TxtVisualTraceResult.Text);
+
+            var dlg = new Microsoft.Win32.SaveFileDialog
+            {
+                Filter = "HTML Report (*.html)|*.html",
+                FileName = $"CryoNet-ISP-Report-{DateTime.Now:yyyyMMdd-HHmm}.html"
+            };
+            if (dlg.ShowDialog() == true)
+            {
+                System.IO.File.WriteAllText(dlg.FileName, html);
+                TxtFooterStatus.Text = $"Saved ISP Support Report: {System.IO.Path.GetFileName(dlg.FileName)}";
+            }
+        }
+
         private void StatsRange_Changed(object sender, RoutedEventArgs e) { if (!_loading) RenderStatsAndHistory(); }
         private void StatsEntity_Changed(object sender, RoutedEventArgs e) { if (!_loading) RenderStatsAndHistory(); }
         private void CmbStatsScope_SelectionChanged(object sender, SelectionChangedEventArgs e) { if (!_loading) RenderStatsAndHistory(); }
@@ -2884,6 +2963,7 @@ namespace CryoNet.Views
             s.WebhookNotifyIspRestored = ChkWebhookIspRestored.IsChecked == true;
             s.WebhookNotifyLanIntruder = ChkWebhookLanIntruder.IsChecked == true;
             s.MicroDvrEnabled = ChkMicroDvrEnabled.IsChecked == true;
+            s.BurstGuardEnabled = ChkBurstGuardEnabled.IsChecked == true;
             SettingsService.Instance.Save();
             RefreshSettingsHealthPills();
         }
@@ -2908,11 +2988,28 @@ namespace CryoNet.Views
             LineWifiRate.Points = BuildPoints(hist.Select(x => x.RxMbps).ToArray(), w, h, maxRate);
         }
 
+        private List<DnsTailEntry> _latestDnsTail = new();
+
         private async void BtnRefreshDnsTail_Click(object sender, RoutedEventArgs e)
         {
-            var entries = await LanGuardAndDnsTailService.FetchDisplayDnsTailAsync();
-            LstDnsTail.ItemsSource = entries;
-            TxtEmptyDnsTail.Visibility = entries.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+            _latestDnsTail = await LanGuardAndDnsTailService.FetchDisplayDnsTailAsync();
+            ApplyDnsTailFilter();
+        }
+
+        private void TxtDnsTailSearch_TextChanged(object sender, TextChangedEventArgs e)
+        {
+            TxtDnsTailPlaceholder.Visibility = string.IsNullOrEmpty(TxtDnsTailSearch.Text) ? Visibility.Visible : Visibility.Collapsed;
+            ApplyDnsTailFilter();
+        }
+
+        private void ApplyDnsTailFilter()
+        {
+            string q = (TxtDnsTailSearch.Text ?? "").Trim();
+            var filtered = string.IsNullOrEmpty(q)
+                ? _latestDnsTail
+                : _latestDnsTail.Where(d => d.Domain.Contains(q, StringComparison.OrdinalIgnoreCase) || d.Summary.Contains(q, StringComparison.OrdinalIgnoreCase)).ToList();
+            LstDnsTail.ItemsSource = filtered;
+            TxtEmptyDnsTail.Visibility = filtered.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         }
 
         private async void BtnSinkholeDomain_Click(object sender, RoutedEventArgs e)
@@ -2949,6 +3046,7 @@ namespace CryoNet.Views
                 case PaletteActionKind.BlockApp:
                 case PaletteActionKind.AllowApp:
                 case PaletteActionKind.CapApp:
+                case PaletteActionKind.LanOnlyApp:
                     var apps = App.CurrentApp?.LatestApps ?? Array.Empty<AppNetworkEntry>();
                     var match = apps.FirstOrDefault(a => a.AppName.Contains(cmd.Target, StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(a.ExePath));
                     if (match == null) { TxtFooterStatus.Text = $"Palette: app '{cmd.Target}' not active"; return; }
@@ -2957,12 +3055,19 @@ namespace CryoNet.Views
                         rule = new AppNetworkRule { ExePath = match.ExePath, AppName = match.AppName };
                         s.AppRules[match.ExePath] = rule;
                     }
-                    if (cmd.Kind == PaletteActionKind.BlockApp) rule.Action = NetRuleAction.Block;
-                    else if (cmd.Kind == PaletteActionKind.AllowApp) rule.Action = NetRuleAction.Allow;
+                    if (cmd.Kind == PaletteActionKind.BlockApp) { rule.Action = NetRuleAction.Block; rule.Zone = NetZone.Any; }
+                    else if (cmd.Kind == PaletteActionKind.AllowApp) { rule.Action = NetRuleAction.Allow; rule.Zone = NetZone.Any; }
+                    else if (cmd.Kind == PaletteActionKind.LanOnlyApp) { rule.Action = NetRuleAction.Block; rule.Zone = NetZone.Internet; }
                     else { rule.Action = NetRuleAction.Allow; rule.ThrottleKbps = cmd.NumericArg; rule.UploadThrottleKbps = cmd.NumericArg; }
                     SettingsService.Instance.Save();
                     await FirewallAndQosService.ApplyRuleAsync(rule, s, includeQos: cmd.Kind == PaletteActionKind.CapApp);
                     TxtFooterStatus.Text = $"Palette: {cmd.Kind} -> {match.AppName}";
+                    break;
+                case PaletteActionKind.SnoozeRules:
+                    await ToggleSnoozeMinutesAsync(cmd.NumericArg);
+                    break;
+                case PaletteActionKind.ExportIspReport:
+                    ExportIspSupportReport();
                     break;
                 case PaletteActionKind.FocusMinutes:
                     if (App.CurrentApp != null) await App.CurrentApp.ToggleFocusReserveAsync(cmd.NumericArg);

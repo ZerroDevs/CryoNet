@@ -365,6 +365,8 @@ namespace CryoNet.Models
         public bool LanIntruderAlertEnabled { get; set; } = true;
         public bool MicroDvrEnabled { get; set; } = true;
         public int MicroDvrThresholdMs { get; set; } = 100;
+        public bool BurstGuardEnabled { get; set; } = false;
+        public double BurstGuardThresholdMbps { get; set; } = 5.0;
         public List<string> CommandPaletteHistory { get; set; } = new();
     }
 }

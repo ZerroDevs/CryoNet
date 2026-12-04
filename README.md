@@ -62,6 +62,13 @@ The current baseline is `0.0.100`. CryoNet launches as a standard user (`asInvok
 
 ## Feature tour
 
+### Recent Highlights (`v0.0.100`)
+- **Command Palette (`Ctrl+K`)**: Quick-action modal with running-app autocomplete (`cap`, `block`, `allow`, `lanonly`, `focus`, `snooze`, `dns`, `freeze`, `theme`, `trace`, `report`) and `Ctrl+Up/Down` history.
+- **Tray Quick-Flyout & 6 Tray Icon Styles**: Left-click taskbar icon for a compact live graph, profile pills, `Focus 30m`, `Snooze 15m`, `Freeze`, and `Router vs ISP` status; switch between `Dual-Row Rate (Default)`, `Nordic Dark Dual-Row`, `Live Activity Bars`, `Live Mini-Sparkline`, `Live Latency (ms)`, and `Classic Icon`.
+- **LAN-Only Mode, Known-MAC Guard & Live DNS Tail**: Block Internet WAN per app while keeping `LocalNetwork` open, detect unknown LAN MACs on ARP scan, and inspect/sinkhole `ipconfig /displaydns` domains in 1 click.
+- **Router vs ISP Watchdog, Micro-DVR & ISP Support Report**: Dual-probe Gateway + WAN health diagnosis, auto-saved latency/loss snapshots with `Copy Proof`, 24×7 congestion heatmap, and 1-click printable HTML ISP diagnostic report.
+- **Per-App Automation Bundles, Wi-Fi Signal Chart & Away Webhooks**: Boost/cap app groups on process launch (`OBS`, `CS2`, `Zoom`), track Wi-Fi signal % + link rate, and send opt-in `Discord`/`Slack`/`JSON` webhooks.
+
 ### Dashboard
 
 The dashboard is a custom-drawn, resizable Cryo-family WPF window (`800×620`, `MinWidth="510"`, compact/wide layout toggle `⇄`, positioned above the taskbar notification area by default) organized into eight tabs: **Monitor**, **Game Analyzer**, **Apps & Tree**, **Filters & Quotas**, **Stats & Logs**, **DNS & Wi-Fi**, **Hotspot**, and **Settings** (including self-updates, RAM trimming, and About).

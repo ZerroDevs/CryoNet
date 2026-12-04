@@ -28,6 +28,9 @@ namespace CryoNet.Models
         public int JitterMs { get; init; }
         public int LossPercent { get; init; }
         public bool PingReachable { get; init; }
+        public int TcpSockets { get; init; }
+        public int UdpSockets { get; init; }
+        public int QuicSockets { get; init; }
     }
 
     public sealed class AppNetworkEntry

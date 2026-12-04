@@ -482,6 +482,29 @@ namespace CryoNet.Services
             };
         }
 
+        public static (int Tcp, int Udp, int Quic) ComputeProtocolShare(IReadOnlyList<AppNetworkEntry> apps)
+        {
+            int tcp = 0, udp = 0, quic = 0;
+            foreach (var app in apps)
+            {
+                if (app.Connections != null && app.Connections.Count > 0)
+                {
+                    foreach (var c in app.Connections)
+                    {
+                        if (string.Equals(c.Protocol, "TCP", StringComparison.OrdinalIgnoreCase)) tcp++;
+                        else if (c.RemotePort == 443) quic++;
+                        else udp++;
+                    }
+                }
+                else
+                {
+                    tcp += app.TcpConnections;
+                    udp += app.UdpSockets;
+                }
+            }
+            return (tcp, udp, quic);
+        }
+
         internal static void PushHistory(Queue<double> queue, double value, int capacity = HistoryLength)
         {
             queue.Enqueue(Math.Max(0, value));

@@ -28,7 +28,7 @@
                 <TextBlock Text="Command Palette (Ctrl+K)" Foreground="{DynamicResource AccentTextBrush}" FontSize="11.5" FontWeight="SemiBold"/>
             </DockPanel>
 
-            <TextBox Grid.Row="1" x:Name="TxtPaletteQuery" FontSize="12.5" FontFamily="Consolas" Padding="10,7" Margin="0,0,0,10" TextChanged="TxtPaletteQuery_TextChanged" PreviewKeyDown="TxtPaletteQuery_PreviewKeyDown"/>
+            <TextBox Grid.Row="1" x:Name="TxtPaletteQuery" Background="{DynamicResource InputBackgroundBrush}" Foreground="{DynamicResource TextPrimaryBrush}" BorderBrush="{DynamicResource InputBorderBrush}" FontSize="12.5" FontFamily="Consolas" Padding="10,7" Margin="0,0,0,10" TextChanged="TxtPaletteQuery_TextChanged" PreviewKeyDown="TxtPaletteQuery_PreviewKeyDown"/>
 
             <ListBox Grid.Row="2" x:Name="LstSuggestions" Background="{DynamicResource InsetBackgroundBrush}" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1" SelectionChanged="LstSuggestions_SelectionChanged" MouseDoubleClick="LstSuggestions_MouseDoubleClick" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
                 <ListBox.ItemTemplate>

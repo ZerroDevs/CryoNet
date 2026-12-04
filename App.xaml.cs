@@ -55,6 +55,7 @@ namespace CryoNet
         public GatewayWatchdogService GatewayWatchdog { get; } = new();
         public SpeedTestHistoryService SpeedTestHistory { get; } = new();
         public SecurityRadarService SecurityRadar { get; } = new();
+        public RuleSnoozeService RuleSnooze { get; } = new();
         public FocusModeService FocusMode { get; } = new();
         public SmartLagShieldService SmartLagShield { get; } = new();
         public GameSessionScorecardService GameScorecards { get; } = new();
@@ -657,6 +658,36 @@ namespace CryoNet
                         _ = Dispatcher.BeginInvoke(() => RulesUpdatedExternally?.Invoke());
                     }
 
+                    if (RuleSnooze.CheckExpired(s, DateTime.UtcNow))
+                    {
+                        SettingsService.Instance.Save();
+                        _ = FirewallAndQosService.SyncAllRulesAsync(s);
+                        if (s.AlertsEnabled) _tray?.ShowNotification("Rule Snooze Ended", "Blocks, caps, and schedules resumed.");
+                        _ = Dispatcher.BeginInvoke(() => RulesUpdatedExternally?.Invoke());
+                    }
+
+                    if (tick % 3 == 2 && s.BurstGuardEnabled)
+                    {
+                        int fgPidBurst = NetworkMonitorService.GetForegroundPid();
+                        var bgEval = RuleSnooze.EvaluateBurstGuard(s, LatestApps, fgPidBurst, _autoGameActive);
+                        foreach (var hog in bgEval.HogsToCap)
+                        {
+                            var capRule = new AppNetworkRule
+                            {
+                                ExePath = hog.ExePath,
+                                AppName = hog.AppName,
+                                ThrottleKbps = 250,
+                                UploadThrottleKbps = 128,
+                                Priority = NetPriorityLevel.Low
+                            };
+                            _ = FirewallAndQosService.ApplyRuleAsync(capRule, s, includeQos: true);
+                        }
+                        foreach (var exe in bgEval.ExesToRestore)
+                        {
+                            _ = FirewallAndQosService.ClearTemporaryQosAsync(exe);
+                        }
+                    }
+
                     SmartLagShield.UpdatePingSample(_pingMs, _pingOk);
                     if (tick % 2 == 1 && (s.SmartLagShieldEnabled || SmartLagShield.ActiveThrottledExes.Count > 0))
                     {
@@ -1153,18 +1184,24 @@ namespace CryoNet
             MemoryTrimService.Cancel(shuttingDown: true);
             try { Microsoft.Win32.SystemEvents.PowerModeChanged -= OnPowerModeChanged; } catch { }
             StatsService.FlushStatsIfDue(force: true);
+            try { _tray?.Dispose(); _tray = null; } catch { }
             RemoteAdmin.Dispose();
             NetTalk.Dispose();
             WinDivert.Dispose();
             KeyboardLed.Dispose();
-            _miniDock?.Close();
-            _flyout?.Close();
-            _overlay?.Close();
-            _mainWindow?.Close();
-            _tray?.Dispose();
+            try { _miniDock?.Close(); } catch { }
+            try { _flyout?.Close(); } catch { }
+            try { _overlay?.Close(); } catch { }
+            try { _mainWindow?.Close(); } catch { }
             GlobalHotkeyService.Instance.Dispose();
             _singleInstance?.Dispose();
             Shutdown();
+        }
+
+        protected override void OnExit(ExitEventArgs e)
+        {
+            try { _tray?.Dispose(); _tray = null; } catch { }
+            base.OnExit(e);
         }
     }
 }

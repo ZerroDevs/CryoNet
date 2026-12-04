@@ -190,4 +190,7 @@
     <sys:String x:Key="Lan_TrustAllBtn">Trust Current LAN</sys:String>
     <sys:String x:Key="Dns_TailTitle">Live DNS Domain Tail &amp; 1-Click Sinkhole</sys:String>
     <sys:String x:Key="Set_TrayClickAction">Tray Left-Click Action</sys:String>
+    <sys:String x:Key="Tb_Snooze15">Snooze 15m</sys:String>
+    <sys:String x:Key="Mon_ProtocolShareTitle">Live Protocol Share (TCP / UDP / QUIC)</sys:String>
+    <sys:String x:Key="Stats_ExportIspReport">ISP Report (HTML)</sys:String>
 </ResourceDictionary>
