@@ -323,7 +323,7 @@ namespace CryoNet
                 () =>
                 {
                     NetworkMonitorService.PruneTransientCaches();
-                    AppIconCacheService.PruneIfOversized();
+                    AppIconCacheService.PruneIfOversized(_mainWindow is not { IsVisible: true } ? 0 : 48);
                 });
 
             bool startMinimized = e.Args.Any(a => string.Equals(a, "--minimized", StringComparison.OrdinalIgnoreCase));
@@ -499,24 +499,27 @@ namespace CryoNet
                 if (tick % 2 == 0)
                 {
                     if (_pingOk && _pingMs > 0) StatsService.RecordPingSample(DateTime.UtcNow, _pingMs);
-                    int wMs = _pingMs;
-                    bool wOk = _pingOk;
-                    _ = Task.Run(async () =>
+                    if (uiActive || s.WebhookNotifyIspRestored || s.MicroDvrEnabled)
                     {
-                        string? gwIp = GatewayWatchdogService.GetDefaultGatewayIp();
-                        if (!string.IsNullOrWhiteSpace(gwIp))
+                        int wMs = _pingMs;
+                        bool wOk = _pingOk;
+                        _ = Task.Run(async () =>
                         {
-                            var gw = await GatewayWatchdogService.ProbeGatewayAsync(gwIp);
-                            _lastGatewayPingMs = gw.PingMs;
-                            _lastGatewayOk = gw.Ok;
-                            var wdState = GatewayWatchdog.EvaluateDualProbe(gw.PingMs, gw.Ok, wMs, wOk, DateTime.UtcNow);
-                            if (_prevWatchdogState == WatchdogState.IspUpstreamIssue && wdState == WatchdogState.Healthy && s.WebhookNotifyIspRestored)
+                            string? gwIp = GatewayWatchdogService.GetDefaultGatewayIp();
+                            if (!string.IsNullOrWhiteSpace(gwIp))
                             {
-                                _ = WebhookAlertService.SendAlertAsync(s, "wh_isp_restored", "ISP Restored", "WAN connectivity recovered", $"Router {gw.PingMs} ms · WAN {wMs} ms");
+                                var gw = await GatewayWatchdogService.ProbeGatewayAsync(gwIp);
+                                _lastGatewayPingMs = gw.PingMs;
+                                _lastGatewayOk = gw.Ok;
+                                var wdState = GatewayWatchdog.EvaluateDualProbe(gw.PingMs, gw.Ok, wMs, wOk, DateTime.UtcNow);
+                                if (_prevWatchdogState == WatchdogState.IspUpstreamIssue && wdState == WatchdogState.Healthy && s.WebhookNotifyIspRestored)
+                                {
+                                    _ = WebhookAlertService.SendAlertAsync(s, "wh_isp_restored", "ISP Restored", "WAN connectivity recovered", $"Router {gw.PingMs} ms · WAN {wMs} ms");
+                                }
+                                _prevWatchdogState = wdState;
                             }
-                            _prevWatchdogState = wdState;
-                        }
-                    });
+                        });
+                    }
                 }
 
                 bool needDetailedApps = uiActive || StatsService.IsLoggingEnabled || s.Quotas.Count > 0 || s.BlockerAskMode || s.ForegroundBoostEnabled || s.WinDivertEnabled;

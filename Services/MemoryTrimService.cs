@@ -20,7 +20,7 @@ namespace CryoNet.Services
 
         public static readonly TimeSpan InteractionCooldown = TimeSpan.FromMilliseconds(1200);
         public static readonly TimeSpan MinDeactivatedInterval = TimeSpan.FromSeconds(5);
-        public static readonly TimeSpan IdleMonitorInterval = TimeSpan.FromSeconds(90);
+        public static readonly TimeSpan IdleMonitorInterval = TimeSpan.FromSeconds(30);
 
         private static readonly object Gate = new();
         private static Timer? _timer;
@@ -262,17 +262,15 @@ namespace CryoNet.Services
                 GCSettings.LargeObjectHeapCompactionMode = GCLargeObjectHeapCompactionMode.CompactOnce;
                 GC.Collect(GC.MaxGeneration, GCCollectionMode.Forced, blocking: true, compacting: true);
                 GC.WaitForPendingFinalizers();
-                GC.Collect(0, GCCollectionMode.Forced, blocking: false);
+                GCSettings.LargeObjectHeapCompactionMode = GCLargeObjectHeapCompactionMode.CompactOnce;
+                GC.Collect(GC.MaxGeneration, GCCollectionMode.Forced, blocking: true, compacting: true);
                 if (IsShuttingDown()) return;
 
                 if (Interlocked.Exchange(ref _skipNextWorkingSetTrim, 0) == 0)
                 {
                     IntPtr hProc = GetCurrentProcess();
                     EmptyWorkingSet(hProc);
-                    if (isTray?.Invoke() == true)
-                    {
-                        SetProcessWorkingSetSizeEx(hProc, (IntPtr)(-1), (IntPtr)(-1), 0);
-                    }
+                    SetProcessWorkingSetSizeEx(hProc, (IntPtr)(-1), (IntPtr)(-1), 0);
                 }
                 Interlocked.Exchange(ref _lastTrimCompletedUtcTicks, DateTime.UtcNow.Ticks);
             }

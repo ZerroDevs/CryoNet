@@ -3900,9 +3900,20 @@ namespace CryoNet.Views
             }
             if (TabGame.IsChecked == true) Dispatcher.BeginInvoke(new Action(RenderGameAnalyzer));
             if (TabApps.IsChecked == true) Dispatcher.BeginInvoke(new Action(RefreshAppsList));
+            else { _activeAppsObs.Clear(); _blockedAppsObs.Clear(); }
+
             if (TabRules.IsChecked == true) Dispatcher.BeginInvoke(new Action(RefreshRulesLists));
             if (TabStats.IsChecked == true) Dispatcher.BeginInvoke(new Action(RenderStatsAndHistory));
+            else
+            {
+                LstConnHistory.ItemsSource = null;
+                LstConnLog.ItemsSource = null;
+                LstStatsEntities.ItemsSource = null;
+            }
+
             if (TabDns.IsChecked == true && App.CurrentApp != null) UpdateTelemetryUi(App.CurrentApp.LatestSnapshot, App.CurrentApp.LatestWifi);
+            else LstDisplayDnsCache.ItemsSource = null;
+
             if (TabHotspot.IsChecked == true)
             {
                 _ = RefreshHotspotStateAsync();
@@ -3911,6 +3922,7 @@ namespace CryoNet.Views
             else
             {
                 _hotspotAutoRefreshTimer?.Stop();
+                LstHotspotActivity.ItemsSource = null;
             }
             if (TabSettings.IsChecked == true)
             {

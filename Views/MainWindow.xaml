@@ -1554,10 +1554,17 @@
                                     <RadioButton x:Name="EntProtocols" Content="{DynamicResource Stats_Protocols}" GroupName="StatsEnt" Checked="StatsEntity_Changed" Style="{StaticResource FlushTabBtn}" Padding="8,3" FontSize="10"/>
                                 </StackPanel>
                             </DockPanel>
-                            <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
-                                <StackPanel>
-                                    <TextBlock x:Name="TxtEmptyStats" Text="{DynamicResource Empty_Stats}" Foreground="{DynamicResource TextMutedBrush}" FontSize="10.5" Visibility="Collapsed" Margin="0,6,0,0"/>
-                                    <ItemsControl x:Name="LstStatsEntities">
+                            <Grid Grid.Row="1">
+                                <TextBlock x:Name="TxtEmptyStats" Text="{DynamicResource Empty_Stats}" Foreground="{DynamicResource TextMutedBrush}" FontSize="10.5" Visibility="Collapsed" Margin="0,6,0,0"/>
+                                <ItemsControl x:Name="LstStatsEntities" VirtualizingStackPanel.IsVirtualizing="True" VirtualizingStackPanel.VirtualizationMode="Recycling" ScrollViewer.CanContentScroll="True">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate><VirtualizingStackPanel/></ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                    <ItemsControl.Template>
+                                        <ControlTemplate TargetType="ItemsControl">
+                                            <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False"><ItemsPresenter/></ScrollViewer>
+                                        </ControlTemplate>
+                                    </ItemsControl.Template>
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate>
                                             <Border Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1" CornerRadius="3" Padding="8,4" Margin="0,0,0,3">
@@ -1575,8 +1582,7 @@
                                         </DataTemplate>
                                     </ItemsControl.ItemTemplate>
                                 </ItemsControl>
-                                </StackPanel>
-                            </ScrollViewer>
+                            </Grid>
                         </Grid>
                     </Grid>
 
