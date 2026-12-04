@@ -965,6 +965,26 @@ namespace CryoNet.Tests
                 AssertTrue(polGuard.NewlyBlocked.Count == 1 && !c3.InternetAllowed);
 
                 HotspotForwardShaper.Instance.ResetTrafficCounters();
+
+                // Per-device data quota enforcement
+                var qRules = new Dictionary<string, HotspotClientRule>(StringComparer.OrdinalIgnoreCase)
+                {
+                    ["Q1"] = new HotspotClientRule { IpAddress = "192.168.137.80", InternetAllowed = true, SessionQuotaMb = 500 },
+                    ["Q2"] = new HotspotClientRule { IpAddress = "192.168.137.81", InternetAllowed = true, SessionQuotaMb = 1000 }
+                };
+                var qTraffic = new Dictionary<string, (long DlBps, long UlBps, long SessionTotalBytes)>
+                {
+                    ["192.168.137.80"] = (0, 0, 500L * 1024 * 1024),
+                    ["192.168.137.81"] = (0, 0, 200L * 1024 * 1024)
+                };
+                var exceeded = HotspotService.EnforceDeviceDataQuotas(qRules, qTraffic);
+                AssertTrue(exceeded.Count == 1 && !qRules["Q1"].InternetAllowed && qRules["Q2"].InternetAllowed);
+
+                // Activity log 20-entry cap
+                HotspotService.ClearActivityLog();
+                for (int i = 0; i < 25; i++) HotspotService.RecordActivity($"Event {i}");
+                AssertTrue(HotspotService.GetActivitySnapshot().Count == 20);
+                HotspotService.ClearActivityLog();
             });
 
             Console.WriteLine($"CHECKS={_checks} FAILURES={_failures}");

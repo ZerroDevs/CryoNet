@@ -165,6 +165,7 @@ namespace CryoNet.Views
         public string InternetBtnText { get; init; } = "";
         public string GamingBtnText { get; init; } = "";
         public string TimerBtnText { get; init; } = "⏱";
+        public string QuotaBtnText { get; init; } = "∞";
         public string LimitKbps { get; init; } = "0";
     }
 
@@ -407,6 +408,7 @@ namespace CryoNet.Views
             PwdHotspotPassword.Password = s.HotspotPassword;
             SelectTag(CmbHotspotBand, s.HotspotBand.ToString());
             SelectTag(CmbHotspotMaxClients, Math.Clamp(s.HotspotMaxClients, 1, 12).ToString());
+            SelectTag(CmbHotspotDns, s.HotspotAdBlockEnabled ? "adguard" : (string.IsNullOrWhiteSpace(s.HotspotDnsId) ? "dhcp" : s.HotspotDnsId));
             ChkHotspotAdBlock.IsChecked = s.HotspotAdBlockEnabled;
             ChkHotspotGuestGuard.IsChecked = s.HotspotGuestGuardEnabled;
             ChkHotspotAutoStart.IsChecked = s.HotspotAutoStartOnBoot;
@@ -2854,10 +2856,12 @@ namespace CryoNet.Views
 
             PnlSidebarHotspotPill.Visibility = st.IsRunning ? Visibility.Visible : Visibility.Collapsed;
             TxtSidebarHotspotCount.Text = $"{st.ClientCount}/{effectiveMax}";
+            TxtSidebarHotspotCount.Visibility = ColSidebar.Width.Value <= 100 ? Visibility.Collapsed : Visibility.Visible;
             if (!st.IsRunning) _knownHotspotMacs.Clear();
 
             _lastWinrtClients = st.ConnectedClients;
             await RefreshHotspotClientsAsync(st.ConnectedClients, st.IsRunning);
+            RefreshHotspotActivityUi();
         }
 
         private async Task RefreshHotspotClientsAsync(IReadOnlyList<(string Mac, string Host)>? winrtClients = null, bool? hotspotRunning = null)
@@ -2901,6 +2905,19 @@ namespace CryoNet.Views
             UpdateShaperStatusBadge(isRunning);
 
             var trafficMap = HotspotForwardShaper.Instance.GetDeviceTrafficSnapshot();
+            var quotaExceeded = isRunning ? HotspotService.EnforceDeviceDataQuotas(savedRules, trafficMap) : new List<HotspotClientRule>();
+            if (quotaExceeded.Count > 0)
+            {
+                foreach (var q in quotaExceeded) HotspotService.ApplyClientRule(q);
+                HotspotForwardShaper.Instance.ApplyClientLimits(savedRules, clients.Select(c => c.IpAddress));
+                SettingsService.Instance.Save(notify: false);
+                TxtFooterStatus.Text = $"{quotaExceeded.Count} device(s) hit data quota — access blocked";
+                foreach (var q in quotaExceeded)
+                {
+                    var match = clients.FirstOrDefault(c => c.IpAddress == q.IpAddress);
+                    if (match != null) match.InternetAllowed = false;
+                }
+            }
             long sumDl = 0, sumUl = 0, sumTotal = 0;
             foreach (var v in trafficMap.Values)
             {
@@ -2973,6 +2990,14 @@ namespace CryoNet.Views
                         timerText = $"⏱ {mins}m";
                     }
 
+                    long qMb = rule?.SessionQuotaMb ?? 0;
+                    string quotaText = qMb switch
+                    {
+                        >= 1000 => $"{qMb / 1000}G",
+                        > 0 => $"{qMb}M",
+                        _ => "∞"
+                    };
+
                     string trafficText = "";
                     Visibility trafficVis = Visibility.Collapsed;
                     if (trafficMap.TryGetValue(c.IpAddress, out var tf) && (tf.DlBps > 0 || tf.UlBps > 0 || tf.SessionTotalBytes > 0))
@@ -2993,6 +3018,7 @@ namespace CryoNet.Views
                         InternetBtnText = c.InternetAllowed ? "Internet: ON" : "Blocked",
                         GamingBtnText = c.GamingMode ? "Gaming: ON" : "Gaming: OFF",
                         TimerBtnText = timerText,
+                        QuotaBtnText = quotaText,
                         LimitKbps = limitTag
                     };
                 }).ToList();
@@ -3208,10 +3234,63 @@ namespace CryoNet.Views
                 s.HotspotMaxClients = Math.Clamp(maxClients, 1, 12);
             }
             s.HotspotAdBlockEnabled = ChkHotspotAdBlock.IsChecked == true;
+            if (s.HotspotAdBlockEnabled)
+            {
+                s.HotspotDnsId = "adguard";
+                _loading = true;
+                SelectTag(CmbHotspotDns, "adguard");
+                _loading = false;
+            }
             s.HotspotGuestGuardEnabled = ChkHotspotGuestGuard.IsChecked == true;
             s.HotspotAutoStartOnBoot = ChkHotspotAutoStart.IsChecked == true;
             SettingsService.Instance.Save(notify: false);
             if (_hotspotRunning) _ = RefreshHotspotStateAsync();
+        }
+
+        private void CmbHotspotDns_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (_loading) return;
+            string dnsId = (CmbHotspotDns.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "adguard";
+            var s = SettingsService.Instance.Current;
+            s.HotspotDnsId = dnsId;
+            s.HotspotAdBlockEnabled = dnsId.Equals("adguard", StringComparison.OrdinalIgnoreCase);
+            _loading = true;
+            ChkHotspotAdBlock.IsChecked = s.HotspotAdBlockEnabled;
+            _loading = false;
+            SettingsService.Instance.Save(notify: false);
+            TxtFooterStatus.Text = $"Hotspot DNS set to {dnsId} (applies on next Start)";
+        }
+
+        private async void BtnClientQuota_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is not Button btn || btn.Tag is not string ruleKey) return;
+            var rule = GetOrCreateStickyRule(ruleKey);
+            long nextMb = rule.SessionQuotaMb switch
+            {
+                0 => 500,
+                500 => 1000,
+                1000 => 5000,
+                _ => 0
+            };
+            rule.SessionQuotaMb = nextMb;
+            SettingsService.Instance.Save(notify: false);
+            TxtFooterStatus.Text = nextMb > 0
+                ? $"Data quota set for {rule.IpAddress}: {(nextMb >= 1000 ? $"{nextMb / 1000} GB" : $"{nextMb} MB")}"
+                : $"Data quota cleared for {rule.IpAddress}";
+            await RefreshHotspotClientsAsync();
+        }
+
+        private void RefreshHotspotActivityUi()
+        {
+            var log = HotspotService.GetActivitySnapshot();
+            TxtNoHotspotActivity.Visibility = log.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+            LstHotspotActivity.ItemsSource = log;
+        }
+
+        private void BtnClearHotspotActivity_Click(object sender, RoutedEventArgs e)
+        {
+            HotspotService.ClearActivityLog();
+            RefreshHotspotActivityUi();
         }
 
         private async void BtnResetHotspotStats_Click(object sender, RoutedEventArgs e)
@@ -3614,6 +3693,12 @@ namespace CryoNet.Views
             TxtRailUp.FontSize = collapsed ? 9 : 10.5;
             TxtRailDown.HorizontalAlignment = collapsed ? HorizontalAlignment.Center : HorizontalAlignment.Right;
             TxtRailUp.HorizontalAlignment = collapsed ? HorizontalAlignment.Center : HorizontalAlignment.Right;
+            if (TxtSidebarHotspotCount != null)
+            {
+                TxtSidebarHotspotCount.Visibility = collapsed ? Visibility.Collapsed : Visibility.Visible;
+                PnlSidebarHotspotPill.Padding = collapsed ? new Thickness(3) : new Thickness(6, 2, 6, 2);
+                PnlSidebarHotspotPill.Margin = collapsed ? new Thickness(0, 0, 5, 0) : new Thickness(0, 0, 8, 0);
+            }
             if (!_loading)
             {
                 SettingsService.Instance.Current.SidebarCollapsed = collapsed;

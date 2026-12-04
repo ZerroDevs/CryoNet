@@ -2044,7 +2044,20 @@
                                         </StackPanel>
                                     </Grid>
 
-                                    <CheckBox x:Name="ChkHotspotAdBlock" Style="{StaticResource CryoCheckBox}" Content="{DynamicResource Hs_AdBlock}" Checked="HotspotSetting_Changed" Unchecked="HotspotSetting_Changed" Margin="0,0,0,6"/>
+                                    <Grid Margin="0,0,0,6">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="8"/>
+                                            <ColumnDefinition Width="156"/>
+                                        </Grid.ColumnDefinitions>
+                                        <CheckBox x:Name="ChkHotspotAdBlock" Grid.Column="0" Style="{StaticResource CryoCheckBox}" Content="{DynamicResource Hs_AdBlock}" Checked="HotspotSetting_Changed" Unchecked="HotspotSetting_Changed" VerticalAlignment="Center"/>
+                                        <ComboBox x:Name="CmbHotspotDns" Grid.Column="2" Style="{StaticResource CryoComboBox}" SelectedValuePath="Tag" SelectedIndex="0" SelectionChanged="CmbHotspotDns_SelectionChanged" ToolTip="DNS server pushed to Hotspot clients">
+                                            <ComboBoxItem Tag="adguard" Content="DNS: AdGuard (Ad-Block)"/>
+                                            <ComboBoxItem Tag="cloudflare" Content="DNS: Cloudflare (1.1.1.1)"/>
+                                            <ComboBoxItem Tag="quad9" Content="DNS: Quad9 (9.9.9.9)"/>
+                                            <ComboBoxItem Tag="dhcp" Content="DNS: ISP Default"/>
+                                        </ComboBox>
+                                    </Grid>
                                     <CheckBox x:Name="ChkHotspotGuestGuard" Style="{StaticResource CryoCheckBox}" Content="Guest Guard: auto-block new unknown devices until approved" Checked="HotspotSetting_Changed" Unchecked="HotspotSetting_Changed" Margin="0,0,0,6"/>
                                     <CheckBox x:Name="ChkHotspotAutoStart" Style="{StaticResource CryoCheckBox}" Content="Auto-start Hotspot on boot &amp; after sleep/wake" Checked="HotspotSetting_Changed" Unchecked="HotspotSetting_Changed" Margin="0,0,0,8"/>
 
@@ -2133,7 +2146,8 @@
                                                             </Button.Style>
                                                         </Button>
                                                         <Button Content="{Binding GamingBtnText}" Style="{StaticResource SecondaryBtn}" Padding="7,2" FontSize="9.5" Tag="{Binding RuleKey}" Click="BtnToggleClientGaming_Click" Margin="0,0,4,0"/>
-                                                        <Button Content="{Binding TimerBtnText}" Style="{StaticResource SecondaryBtn}" Padding="6,2" FontSize="9.5" Tag="{Binding RuleKey}" Click="BtnClientTimer_Click" ToolTip="Cycle timed access (15m / 30m / 1h / Off)"/>
+                                                        <Button Content="{Binding TimerBtnText}" Style="{StaticResource SecondaryBtn}" Padding="6,2" FontSize="9.5" Tag="{Binding RuleKey}" Click="BtnClientTimer_Click" Margin="0,0,4,0" ToolTip="Cycle timed access (15m / 30m / 1h / Off)"/>
+                                                        <Button Content="{Binding QuotaBtnText}" Style="{StaticResource SecondaryBtn}" Padding="6,2" FontSize="9.5" Tag="{Binding RuleKey}" Click="BtnClientQuota_Click" ToolTip="Cycle session data quota (500 MB / 1 GB / 5 GB / Off)"/>
                                                     </StackPanel>
                                                 </DockPanel>
                                             </Border>
@@ -2141,6 +2155,24 @@
                                     </ItemsControl.ItemTemplate>
                                 </ItemsControl>
                             </StackPanel>
+                        </Border>
+
+                        <Border Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1" CornerRadius="4" Padding="10" Margin="0,8,0,0">
+                            <Expander x:Name="ExpHotspotActivity" Header="Recent Hotspot Activity" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="11.5" FontWeight="SemiBold" IsExpanded="False">
+                                <StackPanel Margin="0,6,0,0">
+                                    <DockPanel Margin="0,0,0,4">
+                                        <TextBlock x:Name="TxtNoHotspotActivity" Text="No recent hotspot events yet." Foreground="{DynamicResource TextMutedBrush}" FontSize="10" DockPanel.Dock="Left" VerticalAlignment="Center"/>
+                                        <Button Content="Clear" Style="{StaticResource SecondaryBtn}" Padding="6,2" FontSize="9" Click="BtnClearHotspotActivity_Click" DockPanel.Dock="Right" HorizontalAlignment="Right"/>
+                                    </DockPanel>
+                                    <ItemsControl x:Name="LstHotspotActivity">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <TextBlock Text="{Binding DisplayLine}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="10" FontFamily="Consolas" Margin="0,1,0,1"/>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+                            </Expander>
                         </Border>
                     </StackPanel>
                 </ScrollViewer>

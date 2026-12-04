@@ -19,6 +19,13 @@ using ZXing.QrCode;
 
 namespace CryoNet.Services
 {
+    public sealed class HotspotActivityEntry
+    {
+        public DateTime Timestamp { get; init; } = DateTime.Now;
+        public string Message { get; init; } = "";
+        public string DisplayLine => $"[{Timestamp:HH:mm:ss}] {Message}";
+    }
+
     /// <summary>
     /// Native Windows Hotspot, QR join code, connected client manager,
     /// per-device firewall/gaming control, and hotspot DNS/ad-blocker service.
@@ -27,6 +34,28 @@ namespace CryoNet.Services
     {
         public static bool IsSessionActive { get; private set; }
         public static HotspotRuntimeStatus LatestStatusSnapshot { get; private set; } = new();
+        private static readonly object _activityLock = new();
+        private static readonly List<HotspotActivityEntry> _activityLog = new();
+
+        public static void RecordActivity(string message)
+        {
+            if (string.IsNullOrWhiteSpace(message)) return;
+            lock (_activityLock)
+            {
+                _activityLog.Insert(0, new HotspotActivityEntry { Timestamp = DateTime.Now, Message = message });
+                if (_activityLog.Count > 20) _activityLog.RemoveRange(20, _activityLog.Count - 20);
+            }
+        }
+
+        public static List<HotspotActivityEntry> GetActivitySnapshot()
+        {
+            lock (_activityLock) return _activityLog.ToList();
+        }
+
+        public static void ClearActivityLog()
+        {
+            lock (_activityLock) _activityLog.Clear();
+        }
         private static readonly IReadOnlyDictionary<string, string> OuiVendors =
             new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
             {
@@ -321,18 +350,24 @@ try {{
                 {
                     IsSessionActive = true;
                     _startedUtc = DateTime.UtcNow;
-                    if (adBlockEnabled || !string.IsNullOrWhiteSpace(hotspotDnsId))
+                    string effectiveDnsId = adBlockEnabled ? "adguard" : (string.IsNullOrWhiteSpace(hotspotDnsId) ? "dhcp" : hotspotDnsId);
+                    if (effectiveDnsId.Equals("dhcp", StringComparison.OrdinalIgnoreCase))
                     {
-                        var dns = DnsService.Presets.FirstOrDefault(p =>
-                            string.Equals(p.Id, adBlockEnabled ? "adguard" : hotspotDnsId, StringComparison.OrdinalIgnoreCase));
+                        onProgress?.Invoke("Setting Wi-Fi Direct DNS to ISP Default (DHCP)...|Preparing: Refresh hotspot status & device list");
+                        FirewallAndQosService.RunElevatedPowerShell(
+                            "Get-NetAdapter | Where-Object { $_.InterfaceDescription -like '*Wi-Fi Direct*' } | ForEach-Object { netsh interface ipv4 set dns name=\"$($_.Name)\" dhcp } > $null 2>&1");
+                    }
+                    else
+                    {
+                        var dns = DnsService.Presets.FirstOrDefault(p => string.Equals(p.Id, effectiveDnsId, StringComparison.OrdinalIgnoreCase));
                         if (dns != null && !string.IsNullOrEmpty(dns.Primary))
                         {
                             onProgress?.Invoke($"Applying {dns.Name} DNS to Wi-Fi Direct adapter...|Preparing: Refresh hotspot status & device list");
-                            // Apply AdGuard/selected DNS to Microsoft Wi-Fi Direct Virtual Adapter if present
                             FirewallAndQosService.RunElevatedPowerShell(
                                 $"Get-NetAdapter | Where-Object {{ $_.InterfaceDescription -like '*Wi-Fi Direct*' }} | ForEach-Object {{ netsh interface ipv4 set dns name=\"$($_.Name)\" static {dns.Primary} primary; if ('{dns.Secondary}') {{ netsh interface ipv4 add dns name=\"$($_.Name)\" {dns.Secondary} index=2 }} }} > $null 2>&1");
                         }
                     }
+                    RecordActivity($"Hotspot started ({ssid}, {bandName})");
                     onProgress?.Invoke("Finalizing startup & loading device list...|Hotspot active");
                 }
                 return (ok, ok ? "Hotspot active" : (string.IsNullOrWhiteSpace(finalOut) ? "Failed to start hotspot" : finalOut.Trim()));
@@ -380,6 +415,7 @@ $res.Status.ToString()
                 _startedUtc = null;
                 IsSessionActive = false;
                 LatestStatusSnapshot = new HotspotRuntimeStatus { StateLabel = "Off" };
+                RecordActivity("Hotspot stopped");
                 onProgress?.Invoke("Clearing session & refreshing hotspot status...|Hotspot stopped");
                 string finalOut = string.IsNullOrWhiteSpace(lastResult) ? outStr : lastResult;
                 return finalOut.Contains("Success", StringComparison.OrdinalIgnoreCase);
@@ -818,6 +854,7 @@ $res.Status.ToString()
                     r.AccessExpiresUtc = null;
                     r.InternetAllowed = false;
                     expired.Add(r);
+                    RecordActivity($"Timer expired — blocked {(!string.IsNullOrWhiteSpace(r.CustomName) ? r.CustomName : r.IpAddress)}");
                 }
             }
             return expired;
@@ -872,14 +909,36 @@ $res.Status.ToString()
                     settings.HotspotClients[key] = rule;
                     c.InternetAllowed = false;
                     newlyBlocked.Add(rule);
+                    RecordActivity($"Auto-blocked {label} ({(shouldBlockForGuestGuard ? "Guest Guard" : $"Max {maxAllowed} limit")})");
+                    continue;
                 }
                 else if (existing?.InternetAllowed ?? true)
                 {
                     activeAllowed++;
                 }
+                RecordActivity($"Device joined: {label} ({c.IpAddress})");
             }
 
             return (newlyBlocked, newlyJoined);
+        }
+
+        public static List<HotspotClientRule> EnforceDeviceDataQuotas(
+            IDictionary<string, HotspotClientRule>? rules,
+            IReadOnlyDictionary<string, (long DlBps, long UlBps, long SessionTotalBytes)>? trafficMap)
+        {
+            var exceeded = new List<HotspotClientRule>();
+            if (rules == null || trafficMap == null || rules.Count == 0 || trafficMap.Count == 0) return exceeded;
+            foreach (var r in rules.Values)
+            {
+                if (!r.InternetAllowed || r.SessionQuotaMb <= 0 || string.IsNullOrWhiteSpace(r.IpAddress)) continue;
+                if (trafficMap.TryGetValue(r.IpAddress, out var tf) && tf.SessionTotalBytes >= r.SessionQuotaMb * 1024L * 1024L)
+                {
+                    r.InternetAllowed = false;
+                    exceeded.Add(r);
+                    RecordActivity($"Quota {r.SessionQuotaMb} MB reached — blocked {(!string.IsNullOrWhiteSpace(r.CustomName) ? r.CustomName : r.IpAddress)}");
+                }
+            }
+            return exceeded;
         }
 
         public static Task<(bool Ok, string Message)> RepairIcsServiceAsync(Action<string>? onProgress = null) => Task.Run(() =>
