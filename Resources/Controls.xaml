@@ -85,9 +85,9 @@
     </Style>
 
     <Style x:Key="DangerBtn" TargetType="Button" BasedOn="{StaticResource SecondaryBtn}">
-        <Setter Property="Background" Value="{DynamicResource DangerBannerBgBrush}"/>
-        <Setter Property="Foreground" Value="{DynamicResource DangerBannerTextBrush}"/>
-        <Setter Property="BorderBrush" Value="{DynamicResource DangerBannerBorderBrush}"/>
+        <Setter Property="Background" Value="#26EF4444"/>
+        <Setter Property="Foreground" Value="#FCA5A5"/>
+        <Setter Property="BorderBrush" Value="#66EF4444"/>
         <Setter Property="FontWeight" Value="SemiBold"/>
     </Style>
 
