@@ -372,6 +372,11 @@ namespace CryoNet.Views
             TxtMtuStatus.Text = $"Recommended MTU ({s.ConnectionMedium}): {CfosPlusEngineService.GetRecommendedMtu(s.ConnectionMedium)} bytes";
             ApplySimpleProUi(s.SimpleUiMode);
             BannerOnboarding.Visibility = s.HasCompletedOnboarding ? Visibility.Collapsed : Visibility.Visible;
+            if (!string.IsNullOrWhiteSpace(s.AutopilotLastGainSummary))
+            {
+                TxtAutopilotGain.Text = s.AutopilotLastGainSummary;
+                BannerAutopilotGain.Visibility = Visibility.Visible;
+            }
             SelectTag(CmbLedMode, s.KeyboardLedMode.ToString());
             SelectTag(CmbTheme, s.Theme);
             SelectTag(CmbAccent, s.AccentPreset);
@@ -621,6 +626,14 @@ namespace CryoNet.Views
                 {
                     BtnPacketEnginePill.Content = WinDivertShaperService.IsDriverAvailable ? "WinDivert Ready" : "Windows QoS";
                 }
+
+                var lj = appRef.CfosPlusEngine.GetLossAndJitterWindow();
+                TxtLossAlertBar.Text = lj.AlertActive
+                    ? $"⚠ 60s Link Alert: {lj.LossPct}% Packet Loss · Peak Jitter {lj.PeakJitterMs} ms"
+                    : $"60s Window: {lj.LossPct}% Packet Loss · Peak Jitter {lj.PeakJitterMs} ms";
+                BannerLossAlert.SetResourceReference(Border.BackgroundProperty, lj.AlertActive ? "WarnBannerBgBrush" : "InsetBackgroundBrush");
+                BannerLossAlert.SetResourceReference(Border.BorderBrushProperty, lj.AlertActive ? "WarnBannerBorderBrush" : "DividerBrush");
+                TxtLossAlertBar.SetResourceReference(TextBlock.ForegroundProperty, lj.AlertActive ? "WarnBannerTextBrush" : "SuccessBrush");
             }
         }
 
@@ -669,6 +682,9 @@ namespace CryoNet.Views
             try
             {
                 var s = SettingsService.Instance.Current;
+                int beforeLoaded = App.CurrentApp?.LatestSnapshot.PingMs ?? 0;
+                string beforeGrade = TxtHealthGradeBadge.Text.Split(' ')[0];
+
                 TxtFooterStatus.Text = "Autopilot: Discovering Path MTU...";
                 int mtu = await CfosPlusEngineService.DiscoverPathMtuAsync(s.PingTarget);
                 TxtMtuStatus.Text = $"Discovered optimal Path MTU: {mtu} bytes";
@@ -684,6 +700,18 @@ namespace CryoNet.Views
                 s.FavorPingMode = true;
                 s.ForegroundBoostEnabled = true;
                 if (WinDivertShaperService.IsDriverAvailable) s.WinDivertEnabled = true;
+
+                int loadedMax = Math.Max(cal.LoadedDownloadPingMs, cal.LoadedUploadPingMs);
+                int afterLoaded = loadedMax > 0 ? loadedMax : beforeLoaded;
+                string afterGrade = string.IsNullOrWhiteSpace(cal.BufferbloatGrade) ? beforeGrade : cal.BufferbloatGrade;
+                s.AutopilotBeforeLoadedPingMs = beforeLoaded;
+                s.AutopilotAfterLoadedPingMs = afterLoaded;
+                s.AutopilotBeforeGrade = beforeGrade;
+                s.AutopilotAfterGrade = afterGrade;
+                s.AutopilotLastGainSummary = CfosPlusEngineService.FormatAutopilotGainSummary(beforeLoaded, afterLoaded, beforeGrade, afterGrade);
+                TxtAutopilotGain.Text = s.AutopilotLastGainSummary;
+                BannerAutopilotGain.Visibility = Visibility.Visible;
+
                 SettingsService.Instance.Save();
                 await FirewallAndQosService.ApplyFavorPingCeilingAsync(s);
                 TxtFooterStatus.Text = $"Autopilot ready: MTU {mtu} · Line {cal.DownloadMbps:0.#}/{cal.UploadMbps:0.#} Mbps · Bufferbloat Guard ON";
@@ -1287,6 +1315,14 @@ namespace CryoNet.Views
             }
 
             var (downHist, upHist) = NetworkMonitorService.GetAppHistory(app.ExePath);
+            var appRing = App.CurrentApp?.CfosPlusEngine.GetAppHistory(app.ExePath) ?? (Array.Empty<double>(), Array.Empty<double>(), 0L);
+            if (downHist.Count < 2 && appRing.DownHistory.Length >= 2)
+            {
+                downHist = appRing.DownHistory;
+                upHist = appRing.UpHistory;
+            }
+            double sessionMb = appRing.SessionBytes / (1024.0 * 1024.0);
+            TxtInfoChartTitle.Text = sessionMb >= 0.05 ? $"60s Traffic · {sessionMb:0.0} MB" : LocalizationService.Get("Info_TrafficChart");
             double w = InfoChartCanvas.ActualWidth > 10 ? InfoChartCanvas.ActualWidth : 240;
             double h = InfoChartCanvas.ActualHeight > 10 ? InfoChartCanvas.ActualHeight : 88;
             double peak = Math.Max(1024, Math.Max(downHist.DefaultIfEmpty(0).Max(), upHist.DefaultIfEmpty(0).Max()));
@@ -4814,6 +4850,35 @@ namespace CryoNet.Views
             {
                 CollectUiStrings(System.Windows.Media.VisualTreeHelper.GetChild(root, i), sb);
             }
+        }
+
+        private async void BtnRepairFlush_Click(object sender, RoutedEventArgs e)
+        {
+            TxtRepairStatus.Text = "Flushing DNS & ARP cache...";
+            bool ok = await TcpTuningAndAdapterService.FlushDnsAndArpAsync();
+            TxtRepairStatus.Text = ok ? "DNS & ARP cache flushed cleanly" : "Flush requires Admin rights";
+        }
+
+        private async void BtnRepairDhcp_Click(object sender, RoutedEventArgs e)
+        {
+            TxtRepairStatus.Text = "Renewing DHCP IP lease...";
+            bool ok = await TcpTuningAndAdapterService.RenewDhcpAsync();
+            TxtRepairStatus.Text = ok ? "DHCP lease renewed cleanly" : "DHCP renew requires Admin rights";
+        }
+
+        private async void BtnRepairWinsock_Click(object sender, RoutedEventArgs e)
+        {
+            TxtRepairStatus.Text = "Resetting Winsock & TCP/IP stack...";
+            bool ok = await TcpTuningAndAdapterService.ResetWinsockAsync();
+            TxtRepairStatus.Text = ok ? "Winsock/TCP reset complete (reboot recommended)" : "Winsock reset requires Admin rights";
+        }
+
+        private async void BtnRepairRestartNic_Click(object sender, RoutedEventArgs e)
+        {
+            var ov = TcpTuningAndAdapterService.GetAdapterOverview(SettingsService.Instance.Current.SelectedAdapterId);
+            TxtRepairStatus.Text = $"Restarting {ov.Name}...";
+            bool ok = await TcpTuningAndAdapterService.RestartAdapterAsync(ov.Name);
+            TxtRepairStatus.Text = ok ? $"Adapter {ov.Name} restarted" : "Adapter restart requires Admin rights";
         }
 
         private async void BtnDiscoverMtu_Click(object sender, RoutedEventArgs e)

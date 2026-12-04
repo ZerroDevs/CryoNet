@@ -48,6 +48,10 @@ namespace CryoNet.Services
     public sealed class CfosPlusEngineService
     {
         private DateTime _lastBloatTriggerUtc = DateTime.MinValue;
+        private readonly Dictionary<string, (Queue<double> Down, Queue<double> Up, long SessionBytes)> _appHistory = new(StringComparer.OrdinalIgnoreCase);
+        private readonly Queue<(bool Reachable, int JitterMs)> _pingWindow = new();
+        private readonly object _telemetryLock = new();
+
         public bool IsBufferbloatCeilingActive { get; private set; }
         public int ActiveCeilingKbps { get; private set; }
 
@@ -355,6 +359,73 @@ namespace CryoNet.Services
                 };
             });
             return (await Task.WhenAll(tasks)).ToList();
+        }
+
+        public static string FormatAutopilotGainSummary(int beforeLoadedMs, int afterLoadedMs, string beforeGrade, string afterGrade)
+        {
+            if (beforeLoadedMs <= 0 && afterLoadedMs <= 0)
+                return $"Grade {afterGrade} · Autopilot tuned";
+            if (beforeLoadedMs > 0 && afterLoadedMs > 0 && afterLoadedMs < beforeLoadedMs)
+            {
+                int pct = (int)Math.Round((beforeLoadedMs - afterLoadedMs) * 100.0 / beforeLoadedMs);
+                return $"Loaded Ping: {beforeLoadedMs} ms -> {afterLoadedMs} ms (-{pct}%) · Grade {beforeGrade} -> {afterGrade}";
+            }
+            return $"Loaded Ping: {afterLoadedMs} ms · Grade {afterGrade}";
+        }
+
+        public void RecordAppBandwidthSamples(IReadOnlyList<AppNetworkEntry> apps)
+        {
+            lock (_telemetryLock)
+            {
+                foreach (var app in apps)
+                {
+                    if (string.IsNullOrWhiteSpace(app.ExePath)) continue;
+                    if (!_appHistory.TryGetValue(app.ExePath, out var entry))
+                    {
+                        entry = (new Queue<double>(), new Queue<double>(), 0L);
+                    }
+                    entry.Down.Enqueue(app.DownloadBytesPerSec);
+                    entry.Up.Enqueue(app.UploadBytesPerSec);
+                    while (entry.Down.Count > 60) entry.Down.Dequeue();
+                    while (entry.Up.Count > 60) entry.Up.Dequeue();
+                    entry.SessionBytes += (long)Math.Max(0, app.TotalBytesPerSec);
+                    _appHistory[app.ExePath] = entry;
+                }
+            }
+        }
+
+        public (double[] DownHistory, double[] UpHistory, long SessionBytes) GetAppHistory(string exePath)
+        {
+            if (string.IsNullOrWhiteSpace(exePath)) return (Array.Empty<double>(), Array.Empty<double>(), 0L);
+            lock (_telemetryLock)
+            {
+                if (_appHistory.TryGetValue(exePath, out var entry))
+                {
+                    return (entry.Down.ToArray(), entry.Up.ToArray(), entry.SessionBytes);
+                }
+            }
+            return (Array.Empty<double>(), Array.Empty<double>(), 0L);
+        }
+
+        public void RecordPingWindowSample(bool reachable, int jitterMs)
+        {
+            lock (_telemetryLock)
+            {
+                _pingWindow.Enqueue((reachable, Math.Max(0, jitterMs)));
+                while (_pingWindow.Count > 60) _pingWindow.Dequeue();
+            }
+        }
+
+        public (int LossPct, int PeakJitterMs, bool AlertActive) GetLossAndJitterWindow()
+        {
+            lock (_telemetryLock)
+            {
+                if (_pingWindow.Count == 0) return (0, 0, false);
+                int lost = _pingWindow.Count(x => !x.Reachable);
+                int lossPct = (int)Math.Round(lost * 100.0 / _pingWindow.Count);
+                int peakJitter = _pingWindow.Max(x => x.JitterMs);
+                return (lossPct, peakJitter, lossPct >= 2 || peakJitter >= 35);
+            }
         }
     }
 }

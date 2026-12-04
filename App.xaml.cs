@@ -519,11 +519,13 @@ namespace CryoNet
                     }
 
                     LatestSnapshot = _monitor.Sample(s.SelectedAdapterId, _pingMs, _jitterMs, _lossPct, _pingOk);
+                    CfosPlusEngine.RecordPingWindowSample(_pingOk, _jitterMs);
 
                     if (!needDetailedApps) return;
 
                     var apps = NetworkMonitorService.GetActiveApps(rulesSnapshot, s.Quotas, s.Schedules);
                     LatestApps = apps;
+                    CfosPlusEngine.RecordAppBandwidthSamples(apps);
                     LagMicroDvr.EvaluateAndRecord(s.MicroDvrEnabled, s.MicroDvrThresholdMs, _lastGatewayPingMs, _lastGatewayOk, _pingMs, _pingOk, LatestWifi.SignalPercent, apps);
                     LatestSlots = TrafficAnalysisSlotService.ComputeSnapshot(apps);
                     StatsService.IngestSample(apps, DateTime.UtcNow, 1.0);

@@ -238,6 +238,9 @@ namespace CryoNet.Services
                 $"netsh interface ipv4 set subinterface \"{safe}\" mtu={mtuBytes} store=persistent | Out-Null");
         });
 
+        public static Task<bool> FlushDnsAndArpAsync() => Task.Run(() =>
+            FirewallAndQosService.RunElevatedPowerShell("ipconfig /flushdns | Out-Null; arp -d * | Out-Null"));
+
         public static Task<bool> RenewDhcpAsync() => Task.Run(() =>
             FirewallAndQosService.RunElevatedPowerShell("ipconfig /release | Out-Null; ipconfig /renew | Out-Null"));
 

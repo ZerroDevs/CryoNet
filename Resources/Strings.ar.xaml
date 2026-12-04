@@ -199,4 +199,5 @@
     <sys:String x:Key="Onb_Title">مرحباً بك في CryoNet — إعداد سريع في 15 ثانية</sys:String>
     <sys:String x:Key="Onb_Desc">اختر الوضع البسيط أو الاحترافي، وحدد هدفك، ودع التحسين التلقائي يضبط MTU و DNS وحماية البنق.</sys:String>
     <sys:String x:Key="Game_RegionPingTitle">رادار بنق مناطق الألعاب والصوت المباشر</sys:String>
+    <sys:String x:Key="Dns_RepairKitTitle">أدوات إصلاح شبكة ويندوز بنقرة واحدة</sys:String>
 </ResourceDictionary>

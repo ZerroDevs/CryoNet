@@ -828,6 +828,25 @@ namespace CryoNet.Tests
                 AssertTrue(CfosPlusEngineService.ClassifyRegionSeverity(0, false) == "High");
             });
 
+            Test("Wave 14: Autopilot gain summary, 60s app history, and 60s loss/jitter alert window work", () =>
+            {
+                string gain = CfosPlusEngineService.FormatAutopilotGainSummary(94, 26, "D", "A");
+                AssertTrue(gain.Contains("-72%") && gain.Contains("D -> A"));
+
+                var eng = new CfosPlusEngineService();
+                eng.RecordAppBandwidthSamples(new List<AppNetworkEntry>
+                {
+                    new() { AppName = "steam", ExePath = @"C:\steam.exe", DownloadBytesPerSec = 500_000, UploadBytesPerSec = 50_000 }
+                });
+                var hist = eng.GetAppHistory(@"C:\steam.exe");
+                AssertTrue(hist.DownHistory.Length == 1 && hist.SessionBytes == 550_000);
+
+                for (int i = 0; i < 9; i++) eng.RecordPingWindowSample(true, 4);
+                eng.RecordPingWindowSample(false, 42);
+                var lj = eng.GetLossAndJitterWindow();
+                AssertTrue(lj.LossPct == 10 && lj.PeakJitterMs == 42 && lj.AlertActive);
+            });
+
             Console.WriteLine($"CHECKS={_checks} FAILURES={_failures}");
             return _failures == 0 ? 0 : 1;
         }
