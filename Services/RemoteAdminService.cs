@@ -149,6 +149,24 @@ namespace CryoNet.Services
                     return;
                 }
 
+                if (ctx.Request.HttpMethod == "POST" && path == "/api/profile/set")
+                {
+                    using var reader = new StreamReader(ctx.Request.InputStream, Encoding.UTF8);
+                    string body = await reader.ReadToEndAsync();
+                    using var doc = JsonDocument.Parse(body);
+                    string profStr = doc.RootElement.TryGetProperty("profile", out var pEl) ? (pEl.GetString() ?? "") : "";
+                    var s = _settingsProvider?.Invoke();
+                    if (s != null && Enum.TryParse<ShapingProfile>(profStr, ignoreCase: true, out var prof))
+                    {
+                        await ShapingProfileService.ApplyProfileAndSyncAsync(s, prof);
+                        await WriteJsonAsync(ctx.Response, new { ok = true, profile = prof.ToString() });
+                        return;
+                    }
+                    ctx.Response.StatusCode = 400;
+                    await WriteJsonAsync(ctx.Response, new { error = "Invalid profile" });
+                    return;
+                }
+
                 if (ctx.Request.HttpMethod == "POST" && path == "/api/rules/set")
                 {
                     using var reader = new StreamReader(ctx.Request.InputStream, Encoding.UTF8);
@@ -193,36 +211,54 @@ namespace CryoNet.Services
             string tokPrompt = string.IsNullOrEmpty(hasToken) ? "" : "const t=localStorage.getItem('cryonet_tok')||prompt('Enter CryoNet Token:')||'';if(t)localStorage.setItem('cryonet_tok',t);";
             string html = """
             <!DOCTYPE html>
-            <html><head><meta name="viewport" content="width=device-width,initial-scale=1"/>
+            <html lang="en"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/>
             <title>CryoNet Mobile Monitor</title>
             <style>
-            body{margin:0;padding:16px;background:#141414;color:#eee;font-family:Segoe UI,sans-serif}
-            .card{background:#1c1c1c;border:1px solid #2b88d8;border-radius:8px;padding:14px;margin-bottom:12px}
+            :root{--bg:#141414;--card:#1c1c1c;--border:#2b88d8;--muted:#9ca3af;--text:#f3f4f6}
+            body{margin:0;padding:16px;background:var(--bg);color:var(--text);font-family:Segoe UI,sans-serif}
+            .card{background:var(--card);border:1px solid var(--border);border-radius:6px;padding:14px;margin-bottom:12px}
             .grid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;text-align:center}
-            .val{font-size:18px;font-weight:700;margin-top:4px}.dl{color:#8dd0fa}.ul{color:#c6d85d}.pg{color:#4ade80}
-            .row{display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid #292929;font-size:13px}
-            button{background:#2b88d8;color:#fff;border:none;border-radius:4px;padding:4px 8px;margin-left:4px;cursor:pointer}
+            .val{font-size:18px;font-weight:700;margin-top:4px}.dl{color:#4fc3f7}.ul{color:#c6d85d}.pg{color:#4ade80}
+            .sub{font-size:11px;color:var(--muted);margin-top:8px;text-align:center}
+            .profiles{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:8px}
+            .row{display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid #292929;font-size:13px;gap:8px}
+            button{background:#242424;color:var(--text);border:1px solid #3f3f46;border-radius:4px;padding:6px 10px;cursor:pointer;font-size:12px}
+            button.active{background:#2b88d8;border-color:#2b88d8;color:#fff;font-weight:600}
+            button.danger{border-color:#7f1d1d;color:#fca5a5}
             </style></head><body>
-            <div class="card"><h3 style="margin:0 0 10px">CryoNet Live Mobile Skin</h3>
+            <div class="card">
+            <h3 style="margin:0 0 10px">CryoNet Live Mobile Skin</h3>
             <div class="grid">
             <div><div>Download</div><div id="dl" class="val dl">0 B/s</div></div>
             <div><div>Upload</div><div id="ul" class="val ul">0 B/s</div></div>
             <div><div>Ping</div><div id="pg" class="val pg">-- ms</div></div>
-            </div></div>
+            </div>
+            <div id="meta" class="sub">Jitter 0 ms · Loss 0% · Profile: Balanced</div>
+            <div class="profiles">
+            <button id="p_Balanced" onclick="setProfile('Balanced')">Balanced</button>
+            <button id="p_Gaming" onclick="setProfile('Gaming')">Gaming</button>
+            <button id="p_Streaming" onclick="setProfile('Streaming')">Streaming</button>
+            <button id="p_MaxDownload" onclick="setProfile('MaxDownload')">Max Download</button>
+            </div>
+            </div>
             <div class="card"><h4 style="margin:0 0 8px">Active Connections</h4><div id="apps">Loading...</div></div>
             <script>
             __TOKPROMPT__
-            function hdr(){const k=localStorage.getItem('cryonet_tok');return k?{'X-CryoNet-Token':k}:{}}
+            function hdr(){const k=localStorage.getItem('cryonet_tok');return k?{'X-CryoNet-Token':k,'Content-Type':'application/json'}:{'Content-Type':'application/json'}}
             function fmt(b){return b<1024?b.toFixed(0)+' B/s':b<1048576?(b/1024).toFixed(1)+' KB/s':(b/1048576).toFixed(2)+' MB/s'}
-            async function setPrio(exe,p){await fetch('/api/rules/set',{method:'POST',headers:hdr(),body:JSON.stringify({exePath:exe,priority:p})})}
+            async function setPrio(exe,p){await fetch('/api/rules/set',{method:'POST',headers:hdr(),body:JSON.stringify({exePath:exe,priority:p,action:0})});tick()}
+            async function setBlock(exe,blk){await fetch('/api/rules/set',{method:'POST',headers:hdr(),body:JSON.stringify({exePath:exe,action:blk?1:0})});tick()}
+            async function setProfile(name){await fetch('/api/profile/set',{method:'POST',headers:hdr(),body:JSON.stringify({profile:name})});tick()}
             async function tick(){
               try{
                 const s=await (await fetch('/api/status',{headers:hdr()})).json();
                 document.getElementById('dl').textContent=fmt(s.downloadBps||0);
                 document.getElementById('ul').textContent=fmt(s.uploadBps||0);
                 document.getElementById('pg').textContent=(s.pingMs||0)+' ms';
+                document.getElementById('meta').textContent=`Jitter ${s.jitterMs||0} ms · Loss ${s.lossPercent||0}% · Reply ${s.replyPercent??100}% · Profile: ${s.shapingProfile||'Balanced'}`;
+                ['Balanced','Gaming','Streaming','MaxDownload'].forEach(p=>{const el=document.getElementById('p_'+p);if(el)el.className=(s.shapingProfile===p)?'active':''});
                 const apps=await (await fetch('/api/apps',{headers:hdr()})).json();
-                document.getElementById('apps').innerHTML=apps.slice(0,15).map(a=>`<div class="row"><div><b>${a.appName}</b><br/><small>↓${fmt(a.downloadBytesPerSec)} · ↑${fmt(a.uploadBytesPerSec)} · ${a.priority}</small></div><div><button onclick="setPrio('${a.exePath.replaceAll('\\','\\\\')}',1)">High</button><button onclick="setPrio('${a.exePath.replaceAll('\\','\\\\')}',2)">Low</button></div></div>`).join('');
+                document.getElementById('apps').innerHTML=apps.length?apps.slice(0,15).map(a=>`<div class="row"><div><b>${a.appName}</b><br/><small>↓${fmt(a.downloadBytesPerSec)} · ↑${fmt(a.uploadBytesPerSec)} · ${a.priority} · ${a.action}</small></div><div><button onclick="setPrio('${a.exePath.replaceAll('\\','\\\\')}',1)">High</button><button onclick="setPrio('${a.exePath.replaceAll('\\','\\\\')}',2)">Low</button><button class="danger" onclick="setBlock('${a.exePath.replaceAll('\\','\\\\')}',${a.action!=='Block'})">${a.action==='Block'?'Allow':'Block'}</button></div></div>`).join(''):'<div class="sub">No active apps right now.</div>';
               }catch(e){}
             }
             tick();setInterval(tick,1500);

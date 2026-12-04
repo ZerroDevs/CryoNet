@@ -6,7 +6,9 @@
 [CmdletBinding()]
 param(
     [ValidateSet('All', 'Full', 'Lite')]
-    [string]$Variant = 'All'
+    [string]$Variant = 'All',
+    [string]$SignCertThumbprint = $env:CRYONET_SIGN_THUMBPRINT,
+    [string]$TimestampServer = 'http://timestamp.digicert.com'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -43,13 +45,47 @@ function Find-Iscc {
     return $null
 }
 
+function Invoke-CodeSign([string]$TargetFile) {
+    if ([string]::IsNullOrWhiteSpace($SignCertThumbprint) -or -not (Test-Path -LiteralPath $TargetFile -PathType Leaf)) { return }
+    $signtool = Get-Command 'signtool.exe' -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source -First 1
+    if (-not $signtool) {
+        $kits = Join-Path ${env:ProgramFiles(x86)} 'Windows Kits\10\bin'
+        if (Test-Path $kits) {
+            $signtool = Get-ChildItem -Path $kits -Filter 'signtool.exe' -Recurse -ErrorAction SilentlyContinue |
+                Where-Object { $_.FullName -match 'x64' } | Sort-Object FullName -Descending |
+                Select-Object -ExpandProperty FullName -First 1
+        }
+    }
+    if (-not $signtool) { Write-Warning "signtool.exe not found; skipping code signing for $TargetFile"; return }
+    Write-Host "Signing $TargetFile..." -ForegroundColor Cyan
+    & $signtool sign /sha1 $SignCertThumbprint /fd SHA256 /tr $TimestampServer /td SHA256 $TargetFile
+    if ($LASTEXITCODE -ne 0) { throw "signtool failed for $TargetFile" }
+}
+
 $iscc = Find-Iscc
 if (-not $iscc) {
     Write-Host 'Inno Setup 6 not found. Installing via winget...' -ForegroundColor Yellow
     $winget = Get-Command 'winget.exe' -ErrorAction SilentlyContinue
     if (-not $winget) { throw 'Inno Setup 6 missing and winget unavailable.' }
     & $winget.Source install -e --id JRSoftware.InnoSetup --accept-package-agreements --accept-source-agreements
-    $iscc = Find-Iscc
+    function Invoke-CodeSign([string]$TargetFile) {
+    if ([string]::IsNullOrWhiteSpace($SignCertThumbprint) -or -not (Test-Path -LiteralPath $TargetFile -PathType Leaf)) { return }
+    $signtool = Get-Command 'signtool.exe' -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source -First 1
+    if (-not $signtool) {
+        $kits = Join-Path ${env:ProgramFiles(x86)} 'Windows Kits\10\bin'
+        if (Test-Path $kits) {
+            $signtool = Get-ChildItem -Path $kits -Filter 'signtool.exe' -Recurse -ErrorAction SilentlyContinue |
+                Where-Object { $_.FullName -match 'x64' } | Sort-Object FullName -Descending |
+                Select-Object -ExpandProperty FullName -First 1
+        }
+    }
+    if (-not $signtool) { Write-Warning "signtool.exe not found; skipping code signing for $TargetFile"; return }
+    Write-Host "Signing $TargetFile..." -ForegroundColor Cyan
+    & $signtool sign /sha1 $SignCertThumbprint /fd SHA256 /tr $TimestampServer /td SHA256 $TargetFile
+    if ($LASTEXITCODE -ne 0) { throw "signtool failed for $TargetFile" }
+}
+
+$iscc = Find-Iscc
     if (-not $iscc) { throw 'Inno Setup 6 installed but ISCC.exe not located.' }
 }
 
@@ -76,13 +112,16 @@ foreach ($currentVariant in $variantsToBuild) {
     Write-Host "Publishing $currentVariant win-x64 (self-contained=$selfContainedArg)..." -ForegroundColor Cyan
     & dotnet publish $projectFile -c Release -r win-x64 --self-contained $selfContainedArg -p:PublishSingleFile=false -p:DebugType=None -p:DebugSymbols=false "-p:Version=$Version" -o $publishDir
     if ($LASTEXITCODE -ne 0) { throw "dotnet publish ($currentVariant) failed." }
+    Invoke-CodeSign (Join-Path $publishDir 'CryoNet.exe')
 
     Write-Host "Compiling $currentVariant Inno Setup installer..."
     & $iscc "/DAppVersion=$Version" "/DVariant=$currentVariant" $issPath
     if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $outputExe)) { throw "ISCC failed for $currentVariant." }
 
     Copy-Item $outputExe $releaseDir -Force
-    $setupHash = (Get-FileHash -LiteralPath (Join-Path $releaseDir $setupName) -Algorithm SHA256).Hash.ToLowerInvariant()
+    $releasedSetup = Join-Path $releaseDir $setupName
+    Invoke-CodeSign $releasedSetup
+    $setupHash = (Get-FileHash -LiteralPath $releasedSetup -Algorithm SHA256).Hash.ToLowerInvariant()
     "$setupHash  $setupName" | Set-Content -LiteralPath (Join-Path $releaseDir "$setupName.sha256") -Encoding ascii
 
     Compress-Archive -Path (Join-Path $publishDir '*') -DestinationPath $portableZip -Force

@@ -100,6 +100,44 @@ namespace CryoNet.Services
             "Update",
             "Downloads");
 
+        public static long GetDownloadCacheBytes()
+        {
+            try
+            {
+                if (!Directory.Exists(DownloadCacheFolder)) return 0;
+                return Directory.EnumerateFiles(DownloadCacheFolder, "*", SearchOption.TopDirectoryOnly)
+                    .Sum(f => new FileInfo(f).Length);
+            }
+            catch { return 0; }
+        }
+
+        public static int ClearDownloadCache()
+        {
+            int removed = 0;
+            try
+            {
+                if (!Directory.Exists(DownloadCacheFolder)) return 0;
+                foreach (string f in Directory.EnumerateFiles(DownloadCacheFolder, "*", SearchOption.TopDirectoryOnly))
+                {
+                    try { File.Delete(f); removed++; } catch { }
+                }
+            }
+            catch { }
+            return removed;
+        }
+
+        public static void DeleteBackup()
+        {
+            try
+            {
+                if (File.Exists(BackupExePath)) File.Delete(BackupExePath);
+                if (File.Exists(BackupVersionPath)) File.Delete(BackupVersionPath);
+                string manifest = UpdateBackupService.ManifestPath();
+                if (File.Exists(manifest)) File.Delete(manifest);
+            }
+            catch { }
+        }
+
         public static string NormalizeChannel(string? channel) =>
             string.Equals(channel?.Trim(), "Beta", StringComparison.OrdinalIgnoreCase) ||
             string.Equals(channel?.Trim(), "Preview", StringComparison.OrdinalIgnoreCase)
@@ -339,7 +377,10 @@ namespace CryoNet.Services
 
         public static void ApplyUpdate(string installerPath, string? targetVersion = null)
         {
-            try { CreateBackup(); } catch { }
+            if (SettingsService.Instance.Current.SaveRollbackOnUpdate)
+            {
+                try { CreateBackup(); } catch { }
+            }
 
             string? updateId = !string.IsNullOrWhiteSpace(targetVersion)
                 ? UpdateCompletionService.RecordPending(CurrentVersion, targetVersion)

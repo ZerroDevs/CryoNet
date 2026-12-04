@@ -26,6 +26,9 @@ namespace CryoNet.Services
         private const uint NIF_MESSAGE = 0x00000001;
         private const uint NIF_ICON = 0x00000002;
         private const uint NIF_TIP = 0x00000004;
+        private const uint NIF_INFO = 0x00000010;
+        private const uint NIIF_INFO = 0x00000001;
+        private const uint NIIF_WARNING = 0x00000002;
 
         private static readonly Color DownBg = Color.FromRgb(0x8D, 0xD0, 0xFA);   // CryoTray Ice Blue
         private static readonly Color UpBg = Color.FromRgb(0xC6, 0xD8, 0x5D);     // CryoTray Lime Green
@@ -50,9 +53,10 @@ namespace CryoNet.Services
         public event Action? ToggleFgBoostRequested;
         public event Action? ToggleBlockerRequested;
         public event Action? ToggleLimiterRequested;
+        public event Action<ShapingProfile>? ShapingProfileRequested;
+        public event Action<HudSkin>? HudSkinRequested;
         public event Action? ToggleHotspotRequested;
         public event Action? FlushDnsRequested;
-        public event Action? TrimRamRequested;
         public event Action? CheckUpdatesRequested;
         public event Action? ExitRequested;
 
@@ -225,6 +229,23 @@ namespace CryoNet.Services
                 if (_dynamicIcon != IntPtr.Zero) DestroyIcon(_dynamicIcon);
                 _dynamicIcon = nextDynamic;
             }
+        }
+
+        public void ShowNotification(string title, string message, bool isWarning = false)
+        {
+            if (!_added || string.IsNullOrWhiteSpace(message)) return;
+            var data = new NOTIFYICONDATAW
+            {
+                cbSize = (uint)Marshal.SizeOf<NOTIFYICONDATAW>(),
+                hWnd = _source.Handle,
+                uID = 1,
+                uFlags = NIF_INFO,
+                szTip = "",
+                szInfoTitle = (title ?? "CryoNet").Length > 63 ? title![..63] : (title ?? "CryoNet"),
+                szInfo = message.Length > 255 ? message[..255] : message,
+                dwInfoFlags = isWarning ? NIIF_WARNING : NIIF_INFO
+            };
+            Shell_NotifyIconW(NIM_MODIFY, ref data);
         }
 
         private static unsafe IntPtr RenderMergedBadge(double downBps, double upBps)
@@ -429,10 +450,16 @@ namespace CryoNet.Services
             }
 
             int ping = App.CurrentApp?.LatestSnapshot.PingMs ?? 0;
+            var ov = TcpTuningAndAdapterService.GetAdapterOverview(s.SelectedAdapterId);
             var mHeader = new MenuItem
             {
                 Header = $"CryoNet · ↓{NetworkMonitorService.FormatSpeed(_lastDownBps, s.RateUnitMode)} ↑{NetworkMonitorService.FormatSpeed(_lastUpBps, s.RateUnitMode)} · {ping}ms",
                 IsEnabled = false
+            };
+            var mCopyIp = new MenuItem { Header = $"IP: {ov.Ipv4Address} (Copy)" };
+            mCopyIp.Click += (_, _) =>
+            {
+                try { if (!string.IsNullOrEmpty(ov.Ipv4Address) && ov.Ipv4Address != "-") Clipboard.SetText(ov.Ipv4Address); } catch { }
             };
 
             var mOpen = new MenuItem { Header = LocalizationService.Get("Tray_Open"), FontWeight = FontWeights.SemiBold };
@@ -442,6 +469,14 @@ namespace CryoNet.Services
             mGame.Click += (_, _) => OpenGameAnalyzerRequested?.Invoke();
 
             var mShaping = new MenuItem { Header = "Traffic Shaping" };
+            var mProfiles = new MenuItem { Header = "Shaping Profile" };
+            foreach (var desc in ShapingProfileService.Profiles)
+            {
+                var pItem = new MenuItem { Header = desc.Title, IsCheckable = true, IsChecked = s.ActiveShapingProfile == desc.Profile };
+                ShapingProfile chosen = desc.Profile;
+                pItem.Click += (_, _) => ShapingProfileRequested?.Invoke(chosen);
+                mProfiles.Items.Add(pItem);
+            }
             var mBlocker = new MenuItem { Header = "Blocker On", IsCheckable = true, IsChecked = s.GlobalBlockerEnabled };
             mBlocker.Click += (_, _) => ToggleBlockerRequested?.Invoke();
             var mLimiter = new MenuItem { Header = "Limiter On", IsCheckable = true, IsChecked = s.GlobalLimiterEnabled };
@@ -450,6 +485,8 @@ namespace CryoNet.Services
             mFavorPing.Click += (_, _) => ToggleFavorPingRequested?.Invoke();
             var mFgBoost = new MenuItem { Header = "Foreground Window Boost", IsCheckable = true, IsChecked = s.ForegroundBoostEnabled };
             mFgBoost.Click += (_, _) => ToggleFgBoostRequested?.Invoke();
+            mShaping.Items.Add(mProfiles);
+            mShaping.Items.Add(new Separator());
             mShaping.Items.Add(mBlocker);
             mShaping.Items.Add(mLimiter);
             mShaping.Items.Add(new Separator());
@@ -461,17 +498,23 @@ namespace CryoNet.Services
             mHudShow.Click += (_, _) => ToggleOverlayRequested?.Invoke();
             var mHudClick = new MenuItem { Header = "Click-Through Lock", IsCheckable = true, IsChecked = s.OverlayClickThrough };
             mHudClick.Click += (_, _) => ToggleClickThroughRequested?.Invoke();
+            var mHudSkin = new MenuItem { Header = "HUD Skin" };
+            foreach (HudSkin sk in Enum.GetValues<HudSkin>())
+            {
+                var skItem = new MenuItem { Header = sk.ToString(), IsCheckable = true, IsChecked = s.HudSkin == sk };
+                HudSkin chosen = sk;
+                skItem.Click += (_, _) => HudSkinRequested?.Invoke(chosen);
+                mHudSkin.Items.Add(skItem);
+            }
             mHud.Items.Add(mHudShow);
             mHud.Items.Add(mHudClick);
+            mHud.Items.Add(mHudSkin);
 
             var mHotspot = new MenuItem { Header = "Toggle PC Wi-Fi Hotspot" };
             mHotspot.Click += (_, _) => ToggleHotspotRequested?.Invoke();
 
             var mFlush = new MenuItem { Header = LocalizationService.Get("Tray_FlushDns") };
             mFlush.Click += (_, _) => FlushDnsRequested?.Invoke();
-
-            var mTrim = new MenuItem { Header = LocalizationService.Get("Tray_TrimRam") };
-            mTrim.Click += (_, _) => TrimRamRequested?.Invoke();
 
             var mUpdates = new MenuItem { Header = LocalizationService.Get("Tray_CheckUpdates") };
             mUpdates.Click += (_, _) => CheckUpdatesRequested?.Invoke();
@@ -480,6 +523,7 @@ namespace CryoNet.Services
             mExit.Click += (_, _) => ExitRequested?.Invoke();
 
             menu.Items.Add(mHeader);
+            menu.Items.Add(mCopyIp);
             menu.Items.Add(new Separator());
             menu.Items.Add(mOpen);
             menu.Items.Add(mGame);
@@ -488,7 +532,6 @@ namespace CryoNet.Services
             menu.Items.Add(mHotspot);
             menu.Items.Add(new Separator());
             menu.Items.Add(mFlush);
-            menu.Items.Add(mTrim);
             menu.Items.Add(mUpdates);
             menu.Items.Add(new Separator());
             menu.Items.Add(mExit);

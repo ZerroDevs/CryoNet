@@ -76,6 +76,29 @@ namespace CryoNet.Models
         FiveGhz
     }
 
+    public enum ShapingProfile
+    {
+        Balanced,
+        Gaming,
+        Streaming,
+        MaxDownload
+    }
+
+    public enum HudSkin
+    {
+        Compact,
+        Detailed,
+        Gamer
+    }
+
+    public enum TcpTuningProfile
+    {
+        Balanced,
+        Gaming,
+        Throughput,
+        Default
+    }
+
     public sealed class AppNetworkRule
     {
         public string ExePath { get; set; } = "";
@@ -171,6 +194,18 @@ namespace CryoNet.Models
         public bool GamingMode { get; set; } = false;
     }
 
+    public sealed class NetworkLocationProfile
+    {
+        public string Id { get; set; } = Guid.NewGuid().ToString("N")[..8];
+        public string Name { get; set; } = "";
+        public string MatchKey { get; set; } = ""; // Wi-Fi SSID or Gateway MAC/IP
+        public ShapingProfile ShapingProfile { get; set; } = ShapingProfile.Balanced;
+        public bool EnableAskMode { get; set; } = false;
+        public bool BlockLocalNetworkShares { get; set; } = false;
+        public string DnsPresetId { get; set; } = "";
+        public bool Enabled { get; set; } = true;
+    }
+
     public sealed class NetSettings
     {
         public string Theme { get; set; } = "Dark"; // Dark, Light, System
@@ -205,6 +240,9 @@ namespace CryoNet.Models
         public string RemoteAdminToken { get; set; } = "";
 
         // Traffic Shaping & Diagnostics toggles
+        public ShapingProfile ActiveShapingProfile { get; set; } = ShapingProfile.Balanced;
+        public HudSkin HudSkin { get; set; } = HudSkin.Compact;
+        public TcpTuningProfile TcpProfile { get; set; } = TcpTuningProfile.Balanced;
         public bool FavorPingMode { get; set; } = false;
         public bool ForegroundBoostEnabled { get; set; } = false;
         public bool AutoDnsRefreshEnabled { get; set; } = false;
@@ -225,10 +263,27 @@ namespace CryoNet.Models
         public bool AutoTrimRam { get; set; } = true;
         public string UpdateChannel { get; set; } = "Stable"; // Stable or Beta
         public bool AutoCheckUpdates { get; set; } = true;
+        public bool AutoInstallUpdates { get; set; } = false;
+        public bool SaveRollbackOnUpdate { get; set; } = true;
         public DateTime? LastUpdateCheckUtc { get; set; }
         public string LastUpdateOutcome { get; set; } = "";
         public string LastUpdateVersion { get; set; } = "";
         public string LastUpdateDetail { get; set; } = "";
+
+        public string OverlaySnapCorner { get; set; } = "Free"; // Free, TopLeft, TopRight, BottomRight
+        public bool OverlayShowSparkline { get; set; } = true;
+        public List<NetworkLocationProfile> NetworkProfiles { get; set; } = new();
+
+        // Startup, Automation & Alert Notifications
+        public bool StartWithWindows { get; set; } = false;
+        public bool StartMinimized { get; set; } = true;
+        public bool AutoGamingProfileEnabled { get; set; } = false;
+        public bool AlertsEnabled { get; set; } = true;
+        public bool AlertOnQuota { get; set; } = true;
+        public bool AlertOnOutage { get; set; } = true;
+        public bool AlertOnHotspotJoin { get; set; } = true;
+        public bool AlertOnUpdate { get; set; } = true;
+        public List<string> CustomPingTargets { get; set; } = new();
 
         // Hotspot settings
         public bool HotspotAutoStartOnBoot { get; set; } = false;

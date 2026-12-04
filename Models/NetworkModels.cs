@@ -333,8 +333,89 @@ namespace CryoNet.Models
         public double VoipBps { get; init; }
         public double StreamingBps { get; init; }
         public double BrowserBps { get; init; }
+        public double CloudUpdatesBps { get; init; }
+        public double MailRemoteBps { get; init; }
         public double P2pDownloadBps { get; init; }
         public double SystemOtherBps { get; init; }
-        public double TotalBps => GamingBps + VoipBps + StreamingBps + BrowserBps + P2pDownloadBps + SystemOtherBps;
+        public double TotalBps => GamingBps + VoipBps + StreamingBps + BrowserBps + CloudUpdatesBps + MailRemoteBps + P2pDownloadBps + SystemOtherBps;
+        public string TopGamingApp { get; init; } = "";
+        public string TopVoipApp { get; init; } = "";
+        public string TopStreamingApp { get; init; } = "";
+        public string TopBrowserApp { get; init; } = "";
+        public string TopCloudApp { get; init; } = "";
+        public string TopP2pApp { get; init; } = "";
+    }
+
+    public sealed class PingStatsSnapshot
+    {
+        public int Sent { get; init; }
+        public int Received { get; init; }
+        public int Lost => Math.Max(0, Sent - Received);
+        public int ReplyPercent => Sent > 0 ? (int)Math.Round(Received * 100.0 / Sent) : 100;
+        public int LastMs { get; init; }
+        public int MinMs { get; init; }
+        public int AvgMs { get; init; }
+        public int P95Ms { get; init; }
+        public int MaxMs { get; init; }
+        public int JitterMs { get; init; }
+        public int VarianceMs { get; init; }
+        public int Outages1 { get; init; }
+        public int Outages2To4 { get; init; }
+        public int Outages5Plus { get; init; }
+        public int CurrentOutageStreak { get; init; }
+        public int LongestOutageStreak { get; init; }
+    }
+
+    public sealed class AdapterConnectionOverview
+    {
+        public string AdapterId { get; init; } = "";
+        public string Name { get; init; } = "";
+        public string Description { get; init; } = "";
+        public string KindLabel { get; init; } = "";
+        public string StatusText { get; init; } = "Disconnected";
+        public string Ipv4Address { get; init; } = "-";
+        public string Ipv6Address { get; init; } = "-";
+        public string GatewayAddress { get; init; } = "-";
+        public string DnsServers { get; init; } = "-";
+        public string LinkSpeedLabel { get; init; } = "-";
+        public string MacAddress { get; init; } = "-";
+        public int MtuBytes { get; init; } = 1500;
+        public bool DhcpEnabled { get; init; }
+    }
+
+    public sealed class TraceHopEntry
+    {
+        public int HopNumber { get; init; }
+        public string IpAddress { get; init; } = "*";
+        public int LatencyMs { get; init; }
+        public bool Responded { get; init; }
+    }
+
+    public sealed class GameServerPingEntry
+    {
+        public string Region { get; init; } = "";
+        public string Name { get; init; } = "";
+        public string Host { get; init; } = "";
+        public int LatencyMs { get; init; }
+        public bool Reachable { get; init; }
+    }
+
+    public sealed class DnsLeakCheckResult
+    {
+        public string ActiveAdapterDns { get; init; } = "-";
+        public string ObservedResolverIp { get; init; } = "-";
+        public string ResolverOrgHint { get; init; } = "";
+        public bool IsLeakingToIsp { get; init; }
+        public string Summary { get; init; } = "";
+    }
+
+    public sealed class LanDeviceEntry
+    {
+        public string IpAddress { get; init; } = "";
+        public string MacAddress { get; init; } = "";
+        public string Vendor { get; init; } = "";
+        public string HostName { get; init; } = "";
+        public int LatencyMs { get; init; }
+        public bool IsGateway { get; init; }
     }
 }

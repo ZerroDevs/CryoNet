@@ -8,6 +8,8 @@
     <SolidColorBrush x:Key="CardAltBackgroundBrush" Color="#262626"/>
     <SolidColorBrush x:Key="InsetBackgroundBrush" Color="#121212"/>
     <SolidColorBrush x:Key="ChartBackgroundBrush" Color="#0D0D0D"/>
+    <SolidColorBrush x:Key="ChartGridBrush" Color="#242424"/>
+    <SolidColorBrush x:Key="TrackBackgroundBrush" Color="#2A2A2A"/>
     <SolidColorBrush x:Key="InputBackgroundBrush" Color="#1E1E1E"/>
     <SolidColorBrush x:Key="InputBorderBrush" Color="#4A4A4A"/>
     <SolidColorBrush x:Key="HoverBackgroundBrush" Color="#2A2A2A"/>
@@ -16,12 +18,21 @@
     <SolidColorBrush x:Key="TextTitleBrush" Color="#D5D5D5"/>
     <SolidColorBrush x:Key="TextPrimaryBrush" Color="#FFFFFF"/>
     <SolidColorBrush x:Key="TextSecondaryBrush" Color="#B8B8B8"/>
-    <SolidColorBrush x:Key="TextMutedBrush" Color="#888888"/>
+    <SolidColorBrush x:Key="TextMutedBrush" Color="#9D9D9D"/>
     <SolidColorBrush x:Key="AccentBrush" Color="#2B88D8"/>
-    <SolidColorBrush x:Key="AccentTextBrush" Color="#2B88D8"/>
+    <SolidColorBrush x:Key="AccentTextBrush" Color="#5BB2FF"/>
     <SolidColorBrush x:Key="AccentButtonTextBrush" Color="#FFFFFF"/>
     <SolidColorBrush x:Key="DownloadBrush" Color="#4FC3F7"/>
     <SolidColorBrush x:Key="UploadBrush" Color="#8B5CF6"/>
     <SolidColorBrush x:Key="SuccessBrush" Color="#ABD068"/>
     <SolidColorBrush x:Key="DangerBrush" Color="#FAAA9A"/>
+    <SolidColorBrush x:Key="SuccessBannerBgBrush" Color="#162920"/>
+    <SolidColorBrush x:Key="SuccessBannerBorderBrush" Color="#2E6B47"/>
+    <SolidColorBrush x:Key="SuccessBannerTextBrush" Color="#86EFAC"/>
+    <SolidColorBrush x:Key="WarnBannerBgBrush" Color="#332510"/>
+    <SolidColorBrush x:Key="WarnBannerBorderBrush" Color="#B45309"/>
+    <SolidColorBrush x:Key="WarnBannerTextBrush" Color="#FCD34D"/>
+    <SolidColorBrush x:Key="DangerBannerBgBrush" Color="#241616"/>
+    <SolidColorBrush x:Key="DangerBannerBorderBrush" Color="#7F1D1D"/>
+    <SolidColorBrush x:Key="DangerBannerTextBrush" Color="#FCA5A5"/>
 </ResourceDictionary>

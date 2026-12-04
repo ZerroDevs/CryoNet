@@ -750,12 +750,57 @@ namespace CryoNet.Services
 
         internal static List<AppNetworkEntry> SortAppsByUsage(IEnumerable<AppNetworkEntry> entries) =>
             entries
-                .OrderByDescending(e => e.TotalBytesPerSec)
+                .OrderByDescending(e => e.TotalBytesPerSec >= 512 ? Math.Round(e.TotalBytesPerSec / 512.0) : 0)
                 .ThenByDescending(e => e.SessionBytes)
                 .ThenByDescending(e => e.TotalSockets)
                 .ThenByDescending(e => e.RuleAction == NetRuleAction.Block)
                 .ThenBy(e => e.AppName, StringComparer.OrdinalIgnoreCase)
                 .ToList();
+
+        public static void PruneTransientCaches()
+        {
+            if (ReverseDnsCache.Count > 384)
+            {
+                int drop = ReverseDnsCache.Count - 256;
+                foreach (string key in ReverseDnsCache.Keys)
+                {
+                    if (drop-- <= 0) break;
+                    ReverseDnsCache.TryRemove(key, out _);
+                }
+            }
+
+            if (MetadataCache.Count > 256)
+            {
+                int drop = MetadataCache.Count - 160;
+                foreach (string key in MetadataCache.Keys)
+                {
+                    if (drop-- <= 0) break;
+                    MetadataCache.TryRemove(key, out _);
+                }
+            }
+
+            DateTime cutoff = DateTime.UtcNow.AddMinutes(-30);
+            foreach (var kv in ConnectionOpenedUtc)
+            {
+                if (kv.Value < cutoff) ConnectionOpenedUtc.TryRemove(kv.Key, out _);
+            }
+
+            if (PidIoSamples.Count > 128)
+            {
+                foreach (int pid in PidIoSamples.Keys)
+                {
+                    try
+                    {
+                        using var p = Process.GetProcessById(pid);
+                        if (p.HasExited) PidIoSamples.TryRemove(pid, out _);
+                    }
+                    catch
+                    {
+                        PidIoSamples.TryRemove(pid, out _);
+                    }
+                }
+            }
+        }
 
         [StructLayout(LayoutKind.Sequential)]
         private struct MIB_TCPROW

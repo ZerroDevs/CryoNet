@@ -1,7 +1,10 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.ObjectModel;
+using System.ComponentModel;
 using System.Linq;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
@@ -21,24 +24,82 @@ namespace CryoNet.Views
         public string ProtoZoneLabel { get; init; } = "";
         public string RemoteLabel { get; init; } = "";
         public string SpeedLabel { get; init; } = "";
+        public Visibility ListenBadgeVisibility { get; init; } = Visibility.Collapsed;
     }
 
-    public sealed class AppNetRowVm
+    public sealed class NetProfileRowVm
     {
+        public string Id { get; init; } = "";
+        public string Title { get; init; } = "";
+        public string Subtitle { get; init; } = "";
+    }
+
+    public sealed class AppNetRowVm : INotifyPropertyChanged
+    {
+        private string _downBadge = "";
+        private string _upBadge = "";
+        private string _metaText = "";
+        private string _ruleBadges = "";
+        private string _blockBtnText = "";
+        private Style? _blockBtnStyle;
+        private Brush _rowBorderBrush = Brushes.Transparent;
+        private double _expandAngle;
+        private Brush _expandStrokeBrush = Brushes.Gray;
+        private Visibility _connectionsVisibility = Visibility.Collapsed;
+        private ObservableCollection<ConnRowVm> _connections = new();
+        private ImageSource? _appIcon;
+        private int _priorityIndex;
+        private int _throttleIndex;
+
         public string AppName { get; init; } = "";
         public string ExePath { get; init; } = "";
-        public string DownBadge { get; init; } = "";
-        public string UpBadge { get; init; } = "";
-        public string MetaText { get; init; } = "";
-        public string RuleBadges { get; init; } = "";
-        public string BlockBtnText { get; init; } = "";
-        public Style? BlockBtnStyle { get; init; }
-        public Brush RowBorderBrush { get; init; } = Brushes.Transparent;
-        public string ExpandGlyph { get; init; } = "▶";
-        public Visibility ConnectionsVisibility { get; init; } = Visibility.Collapsed;
-        public List<ConnRowVm> Connections { get; init; } = new();
-        public int PriorityIndex { get; set; }
-        public int ThrottleIndex { get; set; }
+        public ImageSource? AppIcon { get => _appIcon; set => SetField(ref _appIcon, value); }
+        public string DownBadge { get => _downBadge; set => SetField(ref _downBadge, value); }
+        public string UpBadge { get => _upBadge; set => SetField(ref _upBadge, value); }
+        public string MetaText { get => _metaText; set => SetField(ref _metaText, value); }
+        public string RuleBadges { get => _ruleBadges; set => SetField(ref _ruleBadges, value); }
+        public string BlockBtnText { get => _blockBtnText; set => SetField(ref _blockBtnText, value); }
+        public Style? BlockBtnStyle { get => _blockBtnStyle; set => SetField(ref _blockBtnStyle, value); }
+        public Brush RowBorderBrush { get => _rowBorderBrush; set => SetField(ref _rowBorderBrush, value); }
+        public double ExpandAngle { get => _expandAngle; set => SetField(ref _expandAngle, value); }
+        public Brush ExpandStrokeBrush { get => _expandStrokeBrush; set => SetField(ref _expandStrokeBrush, value); }
+        public Visibility ConnectionsVisibility { get => _connectionsVisibility; set => SetField(ref _connectionsVisibility, value); }
+        public ObservableCollection<ConnRowVm> Connections => _connections;
+        public int PriorityIndex { get => _priorityIndex; set => SetField(ref _priorityIndex, value); }
+        public int ThrottleIndex { get => _throttleIndex; set => SetField(ref _throttleIndex, value); }
+
+        public event PropertyChangedEventHandler? PropertyChanged;
+
+        public void SyncConnections(IReadOnlyList<ConnRowVm> desired)
+        {
+            while (_connections.Count > desired.Count)
+                _connections.RemoveAt(_connections.Count - 1);
+            for (int i = 0; i < desired.Count; i++)
+            {
+                if (i < _connections.Count)
+                {
+                    var cur = _connections[i];
+                    var nxt = desired[i];
+                    if (cur.ConnectionKey != nxt.ConnectionKey || cur.ProtoZoneLabel != nxt.ProtoZoneLabel ||
+                        cur.RemoteLabel != nxt.RemoteLabel || cur.SpeedLabel != nxt.SpeedLabel ||
+                        cur.ListenBadgeVisibility != nxt.ListenBadgeVisibility)
+                    {
+                        _connections[i] = nxt;
+                    }
+                }
+                else
+                {
+                    _connections.Add(desired[i]);
+                }
+            }
+        }
+
+        private void SetField<T>(ref T field, T value, [CallerMemberName] string? name = null)
+        {
+            if (EqualityComparer<T>.Default.Equals(field, value)) return;
+            field = value;
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
+        }
     }
 
     public sealed class RuleListRowVm
@@ -101,35 +162,57 @@ namespace CryoNet.Views
         public string GamingBtnText { get; init; } = "";
     }
 
+    public sealed class LanDeviceRowVm
+    {
+        public string Title { get; init; } = "";
+        public string Subtitle { get; init; } = "";
+        public string LatencyText { get; init; } = "";
+    }
+
     public partial class MainWindow : Window
     {
         private static readonly int[] ThrottlePresetsKbps = { 0, 250, 500, 1000, 2000, 5000 };
         private readonly Dictionary<string, DnsBenchmarkResult> _dnsBenchmarks = new(StringComparer.OrdinalIgnoreCase);
         private readonly HashSet<string> _expandedExes = new(StringComparer.OrdinalIgnoreCase);
 
+        private readonly ObservableCollection<AppNetRowVm> _activeAppsObs = new();
+        private readonly ObservableCollection<AppNetRowVm> _blockedAppsObs = new();
         private List<AppNetworkEntry> _cachedApps = new();
         private string _selectedAppExe = "";
         private string _selectedConnKey = "";
         private bool _pinUnlocked = true;
         private bool _loading = true;
+        private bool _syncingRows;
+        private DateTime _lastAppsScrollUtc;
+        private string? _editingFilterId;
+        private string? _editingQuotaId;
+        private string? _editingScheduleId;
+        private readonly List<string> _spdHistory = new();
+        private int _spdHistoryIdx = -1;
+        private int _lastProbedMtu;
         private bool _hotspotRunning;
         private bool _applyingRule;
         private bool _isAppDropdownOpen;
         private UpdateInfo? _pendingUpdate;
         private System.Threading.CancellationTokenSource? _updateCts;
+        private double[] _lastDownHist = Array.Empty<double>();
+        private double[] _lastUpHist = Array.Empty<double>();
+        private IReadOnlyList<GameAnalyzerSample> _lastGaSamples = Array.Empty<GameAnalyzerSample>();
 
         public MainWindow()
         {
             InitializeComponent();
             FlowDirection = LocalizationService.Instance.FlowDirection;
+            LstActiveApps.ItemsSource = _activeAppsObs;
+            LstBlockedApps.ItemsSource = _blockedAppsObs;
             string ver = Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "0.0.100";
             TxtVersion.Text = $"v{ver}";
             TxtAboutVersion.Text = $"CryoNet v{ver}";
 
-            LoadAdapters();
             RenderDnsList();
             LoadSettingsUi();
             RefreshHotspotQr();
+            _ = LoadAdaptersAsync();
 
             if (App.CurrentApp != null)
             {
@@ -149,13 +232,11 @@ namespace CryoNet.Views
 
             UpdateStatusService.Instance.Changed += () => Dispatcher.BeginInvoke(new Action(SyncUpdateStatusUi));
             SyncUpdateStatusUi();
-            if (SettingsService.Instance.Current.AutoTrimRam)
-            {
-                MemoryTrimService.ScheduleTrim(MemoryTrimService.LoadedDelayMs, skipIfRecentlyTrimmed: true);
-            }
+            MemoryTrimService.ScheduleTrim(MemoryTrimService.LoadedDelayMs, skipIfRecentlyTrimmed: true);
 
             RefreshAppsList();
             RefreshRulesLists();
+            RefreshNetProfilesList();
             _ = RefreshHotspotStateAsync();
             _loading = false;
         }
@@ -176,21 +257,34 @@ namespace CryoNet.Views
             RevealTransform.BeginAnimation(TranslateTransform.YProperty, slide);
         }
 
-        private void LoadAdapters()
+        private async Task LoadAdaptersAsync()
         {
-            var adapters = NetworkMonitorService.GetAdapters();
-            CmbAdapters.Items.Clear();
-            CmbAdapters.Items.Add(new ComboBoxItem { Tag = "", Content = "Auto (Active Internet Connection)" });
-            foreach (var a in adapters)
-            {
-                CmbAdapters.Items.Add(new ComboBoxItem
-                {
-                    Tag = a.Id,
-                    Content = $"{a.Name} · {a.KindLabel} ({(a.IsUp ? "Up" : "Down")})"
-                });
-            }
+            var cached = App.CurrentApp?.LatestAdapters;
+            var adapters = (cached != null && cached.Count > 0)
+                ? cached
+                : await Task.Run(NetworkMonitorService.GetAdapters);
 
-            SelectTag(CmbAdapters, SettingsService.Instance.Current.SelectedAdapterId);
+            bool prevLoading = _loading;
+            _loading = true;
+            try
+            {
+                CmbAdapters.Items.Clear();
+                CmbAdapters.Items.Add(new ComboBoxItem { Tag = "", Content = "Auto (Active Internet Connection)" });
+                foreach (var a in adapters)
+                {
+                    CmbAdapters.Items.Add(new ComboBoxItem
+                    {
+                        Tag = a.Id,
+                        Content = $"{a.Name} · {a.KindLabel} ({(a.IsUp ? "Up" : "Down")})"
+                    });
+                }
+
+                SelectTag(CmbAdapters, SettingsService.Instance.Current.SelectedAdapterId);
+            }
+            finally
+            {
+                _loading = prevLoading;
+            }
         }
 
         private void LoadSettingsUi()
@@ -199,6 +293,12 @@ namespace CryoNet.Views
             _pinUnlocked = string.IsNullOrEmpty(s.PermissionsPinHash);
             UpdatePinBadgeUi();
 
+            bool elevated = FirewallAndQosService.IsElevated();
+            BannerElevation.Visibility = elevated ? Visibility.Collapsed : Visibility.Visible;
+            TxtAdminBadge.Text = elevated ? "Admin · QoS Active" : "Standard Mode";
+            TxtAdminBadge.Foreground = TryFindResource(elevated ? "SuccessBrush" : "DangerBrush") as Brush ?? Brushes.Gray;
+
+            SelectTag(CmbShapingProfile, s.ActiveShapingProfile.ToString());
             SelectTag(CmbUnits, s.RateUnitMode.ToString());
             ChkBlockerOn.IsChecked = s.GlobalBlockerEnabled;
             ChkLimiterOn.IsChecked = s.GlobalLimiterEnabled;
@@ -207,16 +307,33 @@ namespace CryoNet.Views
             ChkFgBoost.IsChecked = s.ForegroundBoostEnabled;
             ChkAskMode.IsChecked = s.BlockerAskMode;
             SelectTag(CmbGlobalLimit, s.GlobalDownloadLimitKbps.ToString());
+            SelectTag(CmbTcpProfile, s.TcpProfile.ToString());
 
             ChkOverlayEnabled.IsChecked = s.OverlayEnabled;
             ChkOverlayClickThrough.IsChecked = s.OverlayClickThrough;
             ChkOverlayAutoClick.IsChecked = s.OverlayAutoClickThrough;
             ChkOverlayHideFs.IsChecked = s.OverlayHideOnFullscreen;
             ChkOverlayPing.IsChecked = s.OverlayShowPing;
+            SelectTag(CmbHudSkin, s.HudSkin.ToString());
+            SelectTag(CmbHudSnapCorner, s.OverlaySnapCorner);
+            ChkOverlaySparkline.IsChecked = s.OverlayShowSparkline;
+            SldHudOpacity.Value = Math.Clamp(s.OverlayOpacity, 0.35, 1.0);
+            TxtHudOpacityPct.Text = $"{Math.Round(SldHudOpacity.Value * 100)}%";
             ChkDynamicTray.IsChecked = s.DynamicTrayIcon;
             ChkNetTalk.IsChecked = s.NetTalkEnabled;
             ChkAutoDnsRefresh.IsChecked = s.AutoDnsRefreshEnabled;
-            SelectTag(CmbPingTarget, s.PingTarget);
+            TxtCustomPingTarget.Text = s.PingTarget;
+            SelectTag(CmbPingTarget, s.PingTarget is "1.1.1.1" or "8.8.8.8" or "9.9.9.9" ? s.PingTarget : "custom");
+            TxtCustomDnsPrimary.Text = s.CustomDnsPrimary;
+            TxtCustomDnsSecondary.Text = s.CustomDnsSecondary;
+            ChkStartWithWindows.IsChecked = s.StartWithWindows || StartupAndAlertService.IsStartupEnabled();
+            ChkAutoGaming.IsChecked = s.AutoGamingProfileEnabled;
+            ChkAlertsEnabled.IsChecked = s.AlertsEnabled;
+            PanelAlertTypes.IsEnabled = s.AlertsEnabled;
+            ChkAlertQuota.IsChecked = s.AlertOnQuota;
+            ChkAlertOutage.IsChecked = s.AlertOnOutage;
+            ChkAlertHotspot.IsChecked = s.AlertOnHotspotJoin;
+            ChkAlertUpdate.IsChecked = s.AlertOnUpdate;
             SelectTag(CmbLedMode, s.KeyboardLedMode.ToString());
             SelectTag(CmbTheme, s.Theme);
             SelectTag(CmbAccent, s.AccentPreset);
@@ -229,9 +346,13 @@ namespace CryoNet.Views
             ChkHotspotAdBlock.IsChecked = s.HotspotAdBlockEnabled;
             ChkHotspotAutoStart.IsChecked = s.HotspotAutoStartOnBoot;
 
-            ChkAutoTrimRam.IsChecked = s.AutoTrimRam;
+            ChkAutoCheckUpdates.IsChecked = s.AutoCheckUpdates;
+            ChkAutoInstallUpdates.IsChecked = s.AutoInstallUpdates;
+            ChkSaveRollback.IsChecked = s.SaveRollbackOnUpdate;
             SelectTag(CmbUpdateChannel, UpdaterService.NormalizeChannel(s.UpdateChannel));
-            BtnRestoreRollback.Visibility = UpdaterService.IsBackupReady ? Visibility.Visible : Visibility.Collapsed;
+            RefreshUpdateCacheAndRollbackUi();
+            RefreshSettingsHealthPills();
+            RefreshNetProfilesList();
 
             if (s.CalibratedDownloadKbps > 0)
             {
@@ -242,6 +363,7 @@ namespace CryoNet.Views
             TxtRemotePort.Text = s.RemoteAdminPort.ToString();
             TxtRemoteToken.Text = s.RemoteAdminToken;
             UpdatePhoneSkinUrlLabel();
+            _ = RefreshAdapterOverviewAsync();
             _ = RefreshTcpStackAsync();
         }
 
@@ -296,40 +418,112 @@ namespace CryoNet.Views
 
         private void UpdateTelemetryUi(NetworkSnapshot snap, WifiStatusInfo wifi)
         {
-            var unit = SettingsService.Instance.Current.RateUnitMode;
-            TxtDownSpeed.Text = NetworkMonitorService.FormatSpeed(snap.DownloadBytesPerSec, unit);
-            TxtUpSpeed.Text = NetworkMonitorService.FormatSpeed(snap.UploadBytesPerSec, unit);
-            TxtDownTotal.Text = $"Session: {NetworkMonitorService.FormatBytes(snap.SessionDownloadedBytes)}";
-            TxtUpTotal.Text = $"Session: {NetworkMonitorService.FormatBytes(snap.SessionUploadedBytes)}";
-            TxtPingStat.Text = snap.PingReachable ? $"{snap.PingMs} ms" : "Timeout";
-            TxtHeroPingBadge.Text = snap.PingReachable ? $"{snap.PingMs} ms" : "--";
-            TxtJitterLoss.Text = $"Jitter {snap.JitterMs} ms · {snap.LossPercent}% loss";
+            if (PanelMonitor.Visibility == Visibility.Visible)
+            {
+                var unit = SettingsService.Instance.Current.RateUnitMode;
+                TxtDownSpeed.Text = NetworkMonitorService.FormatSpeed(snap.DownloadBytesPerSec, unit);
+                TxtUpSpeed.Text = NetworkMonitorService.FormatSpeed(snap.UploadBytesPerSec, unit);
+                TxtDownTotal.Text = $"Session: {NetworkMonitorService.FormatBytes(snap.SessionDownloadedBytes)}";
+                TxtUpTotal.Text = $"Session: {NetworkMonitorService.FormatBytes(snap.SessionUploadedBytes)}";
+                TxtPingStat.Text = snap.PingReachable ? $"{snap.PingMs} ms" : "Timeout";
+                TxtHeroPingBadge.Text = snap.PingReachable ? $"{snap.PingMs} ms" : "--";
+                TxtJitterLoss.Text = $"Jitter {snap.JitterMs} ms · {snap.LossPercent}% loss";
 
-            var adapters = NetworkMonitorService.GetAdapters();
-            var active = adapters.FirstOrDefault(a => a.IsUp);
-            TxtHeroConnection.Text = wifi.IsConnected
-                ? $"{wifi.Ssid} · Wi-Fi ({wifi.SignalPercent}%)"
-                : active != null ? $"{active.Name} · {active.KindLabel}" : "No active network";
-            TxtHeroSub.Text = active?.Description ?? "Monitoring active interface";
+                var adapters = App.CurrentApp?.LatestAdapters;
+                var active = adapters?.FirstOrDefault(a => a.IsUp);
+                TxtHeroConnection.Text = wifi.IsConnected
+                    ? $"{wifi.Ssid} · Wi-Fi ({wifi.SignalPercent}%)"
+                    : active != null ? $"{active.Name} · {active.KindLabel}" : "Monitoring network";
+                TxtHeroSub.Text = active?.Description ?? "Monitoring active interface";
 
-            RenderGraph(snap.DownloadHistory, snap.UploadHistory);
-            RenderTrafficSlotsBar();
-            TxtRamFootprint.Text = $"RAM: {MemoryTrimService.CurrentWorkingSetMb:0.0} MB";
+                RenderGraph(snap.DownloadHistory, snap.UploadHistory);
+                RenderTrafficSlotsBar();
+                UpdatePingHealthAndSpeedGuideUi();
+            }
 
-            TxtWifiDetails.Text = wifi.IsConnected
-                ? $"SSID: {wifi.Ssid}  ·  Signal: {wifi.SignalPercent}%\nRadio: {wifi.RadioType}  ·  Channel: {wifi.Channel}\nSpeed: ↓ {wifi.ReceiveRateMbps} / ↑ {wifi.TransmitRateMbps}"
-                : LocalizationService.Get("Wifi_NotConnected");
+            if (PanelDns.Visibility == Visibility.Visible)
+            {
+                TxtWifiDetails.Text = wifi.IsConnected
+                    ? $"SSID: {wifi.Ssid}  ·  Signal: {wifi.SignalPercent}%\nRadio: {wifi.RadioType}  ·  Channel: {wifi.Channel}\nSpeed: ↓ {wifi.ReceiveRateMbps} / ↑ {wifi.TransmitRateMbps}"
+                    : LocalizationService.Get("Wifi_NotConnected");
+            }
+        }
+
+        private async Task RefreshAdapterOverviewAsync()
+        {
+            string selId = SettingsService.Instance.Current.SelectedAdapterId;
+            var ov = await Task.Run(() => TcpTuningAndAdapterService.GetAdapterOverview(selId));
+            TxtAdapterOverview.Text = $"IPv4: {ov.Ipv4Address} · Gateway: {ov.GatewayAddress} · DNS: {ov.DnsServers} · Link: {ov.LinkSpeedLabel} · MTU: {ov.MtuBytes}";
+        }
+
+        private void UpdatePingHealthAndSpeedGuideUi()
+        {
+            var ps = App.CurrentApp?.LatestPingStats;
+            if (ps != null && ps.Sent > 0)
+            {
+                TxtPingHealthStats.Text =
+                    $"Reply {ps.ReplyPercent}% ({ps.Received}/{ps.Sent}) · Min/Avg/P95/Max: {ps.MinMs}/{ps.AvgMs}/{ps.P95Ms}/{ps.MaxMs} ms · Variance: {ps.VarianceMs} ms · Outages: 1x={ps.Outages1}, 2-4x={ps.Outages2To4}, 5+={ps.Outages5Plus}";
+            }
+
+            var s = SettingsService.Instance.Current;
+            bool step1 = FirewallAndQosService.IsElevated();
+            bool step2 = ps == null || ps.Sent == 0 || ps.ReplyPercent >= 50;
+            bool step3 = s.CalibratedDownloadKbps > 0;
+            bool step4 = _lastProbedMtu > 0 || s.TcpProfile != TcpTuningProfile.Balanced;
+            TxtSpeedGuideSummary.Text =
+                $"Speed Guide: {(step1 ? "[OK]" : "[!]")} Admin QoS  ·  {(step2 ? "[OK]" : "[!]")} Ping Health (>=50%)  ·  {(step3 ? "[OK]" : "[ ]")} Line Calibrated  ·  {(step4 ? "[OK]" : "[ ]")} MTU/TCP Checked";
         }
 
         private void RenderGraph(IReadOnlyList<double> down, IReadOnlyList<double> up)
         {
-            double w = GraphCanvas.ActualWidth > 10 ? GraphCanvas.ActualWidth : 680;
-            double h = GraphCanvas.ActualHeight > 10 ? GraphCanvas.ActualHeight : 140;
+            _lastDownHist = down.ToArray();
+            _lastUpHist = up.ToArray();
+            double w = GraphCanvas.ActualWidth > 10 ? GraphCanvas.ActualWidth : 580;
+            double h = GraphCanvas.ActualHeight > 10 ? GraphCanvas.ActualHeight : 120;
             double maxVal = Math.Max(64 * 1024, Math.Max(down.DefaultIfEmpty(0).Max(), up.DefaultIfEmpty(0).Max()));
             TxtGraphPeak.Text = $"Peak: {NetworkMonitorService.FormatSpeed(maxVal, SettingsService.Instance.Current.RateUnitMode)}";
 
-            LineDownload.Points = BuildPoints(down, w, h, maxVal);
-            LineUpload.Points = BuildPoints(up, w, h, maxVal);
+            var dlPts = BuildPoints(down, w, h, maxVal);
+            var ulPts = BuildPoints(up, w, h, maxVal);
+            LineDownload.Points = dlPts;
+            LineUpload.Points = ulPts;
+            AreaDownload.Points = BuildAreaPoints(dlPts, h);
+            AreaUpload.Points = BuildAreaPoints(ulPts, h);
+        }
+
+        private void GraphGrid_MouseMove(object sender, MouseEventArgs e)
+        {
+            if (_lastDownHist.Length < 2) return;
+            double w = GraphCanvas.ActualWidth > 10 ? GraphCanvas.ActualWidth : 580;
+            double h = GraphCanvas.ActualHeight > 10 ? GraphCanvas.ActualHeight : 120;
+            double x = Math.Clamp(e.GetPosition(GraphCanvas).X, 0, w);
+            int idx = Math.Clamp((int)Math.Round((x / Math.Max(1, w)) * (_lastDownHist.Length - 1)), 0, _lastDownHist.Length - 1);
+            int secAgo = (_lastDownHist.Length - 1) - idx;
+            var unit = SettingsService.Instance.Current.RateUnitMode;
+            MonitorCrosshair.X1 = x;
+            MonitorCrosshair.X2 = x;
+            MonitorCrosshair.Y2 = h;
+            MonitorCrosshair.Visibility = Visibility.Visible;
+            double dl = _lastDownHist[idx];
+            double ul = idx < _lastUpHist.Length ? _lastUpHist[idx] : 0;
+            TxtMonitorTooltip.Text = $"{(secAgo == 0 ? "Now" : $"-{secAgo}s")}  ·  ↓ {NetworkMonitorService.FormatSpeed(dl, unit)}  ·  ↑ {NetworkMonitorService.FormatSpeed(ul, unit)}";
+            MonitorTooltipBox.Visibility = Visibility.Visible;
+        }
+
+        private void GraphGrid_MouseLeave(object sender, MouseEventArgs e)
+        {
+            MonitorCrosshair.Visibility = Visibility.Collapsed;
+            MonitorTooltipBox.Visibility = Visibility.Collapsed;
+        }
+
+        private static PointCollection BuildAreaPoints(PointCollection linePts, double h)
+        {
+            var poly = new PointCollection();
+            if (linePts.Count < 2) return poly;
+            foreach (var p in linePts) poly.Add(p);
+            poly.Add(new Point(linePts[^1].X, h - 2));
+            poly.Add(new Point(linePts[0].X, h - 2));
+            return poly;
         }
 
         private static PointCollection BuildPoints(IReadOnlyList<double> values, double w, double h, double maxVal)
@@ -355,7 +549,7 @@ namespace CryoNet.Views
             if (latest != null && latest.Count > 0)
             {
                 _cachedApps = latest.ToList();
-                BindFilteredApps();
+                BindFilteredApps(forceReorder: false);
                 UpdateInfoViewDrawer();
                 return;
             }
@@ -368,11 +562,16 @@ namespace CryoNet.Views
             var rulesSnapshot = new Dictionary<string, AppNetworkRule>(s.AppRules, StringComparer.OrdinalIgnoreCase);
             var scanned = await Task.Run(() => NetworkMonitorService.GetActiveApps(rulesSnapshot, s.Quotas, s.Schedules));
             _cachedApps = scanned;
-            BindFilteredApps();
+            BindFilteredApps(forceReorder: true);
             UpdateInfoViewDrawer();
         }
 
-        private void BindFilteredApps()
+        private void AppsTreeScroll_ScrollChanged(object sender, ScrollChangedEventArgs e)
+        {
+            if (Math.Abs(e.VerticalChange) > 0.1) _lastAppsScrollUtc = DateTime.UtcNow;
+        }
+
+        private void BindFilteredApps(bool forceReorder = false)
         {
             string q = TxtAppFilter.Text?.Trim() ?? "";
             TxtAppPlaceholder.Visibility = string.IsNullOrEmpty(q) ? Visibility.Visible : Visibility.Collapsed;
@@ -382,18 +581,30 @@ namespace CryoNet.Views
             var allowStyle = TryFindResource("SecondaryBtn") as Style;
             var selectedBorder = TryFindResource("AccentBrush") as Brush ?? Brushes.DeepSkyBlue;
             var normalBorder = TryFindResource("DividerBrush") as Brush ?? Brushes.Transparent;
+            var secondaryStroke = TryFindResource("TextSecondaryBrush") as Brush ?? Brushes.Gray;
             string txtBlock = LocalizationService.Get("Apps_Block");
             string txtAllow = LocalizationService.Get("Apps_Allow");
 
             bool onlyOnline = FltrAppsOnline.IsChecked == true;
+            bool onlyListening = FltrAppsListening.IsChecked == true;
             bool onlyBlocked = FltrAppsBlocked.IsChecked == true;
+            string sortMode = (CmbAppSort?.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "Rate";
 
-            var blockedList = new List<AppNetRowVm>();
-            var activeList = new List<AppNetRowVm>();
+            IEnumerable<AppNetworkEntry> orderedApps = sortMode switch
+            {
+                "Session" => _cachedApps.OrderByDescending(a => a.SessionBytes).ThenBy(a => a.AppName, StringComparer.OrdinalIgnoreCase),
+                "Name" => _cachedApps.OrderBy(a => a.AppName, StringComparer.OrdinalIgnoreCase),
+                "Listen" => _cachedApps.OrderByDescending(a => a.Connections.Any(c => c.RawTcpState == 2)).ThenByDescending(a => a.TotalBytesPerSec),
+                _ => _cachedApps
+            };
 
-            foreach (var app in _cachedApps)
+            var blockedList = new List<(AppNetRowVm Row, List<ConnRowVm> Conns)>();
+            var activeList = new List<(AppNetRowVm Row, List<ConnRowVm> Conns)>();
+
+            foreach (var app in orderedApps)
             {
                 if (onlyOnline && app.ProcessId == 0) continue;
+                if (onlyListening && !app.Connections.Any(c => c.RawTcpState == 2)) continue;
                 if (onlyBlocked && app.RuleAction != NetRuleAction.Block) continue;
 
                 if (!string.IsNullOrEmpty(q) &&
@@ -427,7 +638,8 @@ namespace CryoNet.Views
                             : $"Local :{c.LocalPort} ({c.TcpState})",
                         SpeedLabel = c.DownloadBytesPerSec + c.UploadBytesPerSec > 0
                             ? $"↓{NetworkMonitorService.FormatSpeed(c.DownloadBytesPerSec, unit)}"
-                            : c.TcpState
+                            : c.TcpState,
+                        ListenBadgeVisibility = c.RawTcpState == 2 ? Visibility.Visible : Visibility.Collapsed
                     }).ToList()
                     : new List<ConnRowVm>();
 
@@ -435,6 +647,7 @@ namespace CryoNet.Views
                 {
                     AppName = app.AppName,
                     ExePath = app.ExePath,
+                    AppIcon = AppIconCacheService.GetSmallIcon(app.ExePath),
                     DownBadge = $"↓ {NetworkMonitorService.FormatSpeed(app.DownloadBytesPerSec, unit)}",
                     UpBadge = $"↑ {NetworkMonitorService.FormatSpeed(app.UploadBytesPerSec, unit)}",
                     MetaText = string.IsNullOrEmpty(app.RemoteSample) ? $"{app.TcpConnections}T/{app.UdpSockets}U" : app.RemoteSample,
@@ -442,21 +655,123 @@ namespace CryoNet.Views
                     BlockBtnText = blocked ? txtAllow : txtBlock,
                     BlockBtnStyle = blocked ? allowStyle : blockStyle,
                     RowBorderBrush = string.Equals(app.ExePath, _selectedAppExe, StringComparison.OrdinalIgnoreCase) ? selectedBorder : normalBorder,
-                    ExpandGlyph = expanded ? "▼" : "▶",
+                    ExpandAngle = expanded ? 90.0 : 0.0,
+                    ExpandStrokeBrush = expanded ? selectedBorder : secondaryStroke,
                     ConnectionsVisibility = expanded && connRows.Count > 0 ? Visibility.Visible : Visibility.Collapsed,
-                    Connections = connRows,
                     PriorityIndex = (int)app.Priority,
                     ThrottleIndex = tIdx
                 };
 
-                if (blocked) blockedList.Add(vm);
-                else activeList.Add(vm);
+                if (blocked) blockedList.Add((vm, connRows));
+                else activeList.Add((vm, connRows));
             }
 
-            LstBlockedApps.ItemsSource = blockedList;
-            PnlBlockedApps.Visibility = blockedList.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-            TxtBlockedHeader.Text = $"{LocalizationService.Get("Apps_BlockedSection")} ({blockedList.Count})";
-            LstActiveApps.ItemsSource = activeList;
+            bool pauseReorder = !forceReorder &&
+                                (AppsTreeScroll.IsMouseOver ||
+                                 _isAppDropdownOpen ||
+                                 (DateTime.UtcNow - _lastAppsScrollUtc).TotalSeconds < 2.2);
+
+            _syncingRows = true;
+            try
+            {
+                SyncAppsCollection(_blockedAppsObs, blockedList, pauseReorder: forceReorder ? false : pauseReorder);
+                SyncAppsCollection(_activeAppsObs, activeList, pauseReorder);
+            }
+            finally
+            {
+                _syncingRows = false;
+            }
+
+            PnlBlockedApps.Visibility = _blockedAppsObs.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+            TxtBlockedHeader.Text = $"{LocalizationService.Get("Apps_BlockedSection")} ({_blockedAppsObs.Count})";
+            TxtEmptyApps.Visibility = _activeAppsObs.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        private static void SyncAppsCollection(
+            ObservableCollection<AppNetRowVm> target,
+            List<(AppNetRowVm Row, List<ConnRowVm> Conns)> desired,
+            bool pauseReorder)
+        {
+            var desiredMap = new Dictionary<string, (AppNetRowVm Row, List<ConnRowVm> Conns)>(StringComparer.OrdinalIgnoreCase);
+            foreach (var item in desired) desiredMap[item.Row.ExePath] = item;
+
+            if (pauseReorder)
+            {
+                var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                foreach (var existing in target)
+                {
+                    if (desiredMap.TryGetValue(existing.ExePath, out var match))
+                    {
+                        ApplyRowValues(existing, match.Row, match.Conns);
+                    }
+                    seen.Add(existing.ExePath);
+                }
+
+                foreach (var item in desired)
+                {
+                    if (seen.Add(item.Row.ExePath))
+                    {
+                        item.Row.SyncConnections(item.Conns);
+                        target.Add(item.Row);
+                    }
+                }
+                return;
+            }
+
+            for (int i = target.Count - 1; i >= 0; i--)
+            {
+                if (!desiredMap.ContainsKey(target[i].ExePath))
+                {
+                    target.RemoveAt(i);
+                }
+            }
+
+            for (int i = 0; i < desired.Count; i++)
+            {
+                var (src, conns) = desired[i];
+                int curIdx = -1;
+                for (int j = 0; j < target.Count; j++)
+                {
+                    if (string.Equals(target[j].ExePath, src.ExePath, StringComparison.OrdinalIgnoreCase))
+                    {
+                        curIdx = j;
+                        break;
+                    }
+                }
+
+                if (curIdx >= 0)
+                {
+                    var existing = target[curIdx];
+                    ApplyRowValues(existing, src, conns);
+                    if (curIdx != i) target.Move(curIdx, i);
+                }
+                else
+                {
+                    src.SyncConnections(conns);
+                    target.Insert(i, src);
+                }
+            }
+        }
+
+        private static void ApplyRowValues(AppNetRowVm dst, AppNetRowVm src, List<ConnRowVm> conns)
+        {
+            dst.AppIcon ??= src.AppIcon;
+            dst.DownBadge = src.DownBadge;
+            dst.UpBadge = src.UpBadge;
+            dst.MetaText = src.MetaText;
+            dst.RuleBadges = src.RuleBadges;
+            dst.BlockBtnText = src.BlockBtnText;
+            dst.BlockBtnStyle = src.BlockBtnStyle;
+            dst.RowBorderBrush = src.RowBorderBrush;
+            dst.ExpandAngle = src.ExpandAngle;
+            dst.ExpandStrokeBrush = src.ExpandStrokeBrush;
+            dst.ConnectionsVisibility = src.ConnectionsVisibility;
+            dst.PriorityIndex = src.PriorityIndex;
+            dst.ThrottleIndex = src.ThrottleIndex;
+            if (src.ConnectionsVisibility == Visibility.Visible)
+                dst.SyncConnections(conns);
+            else if (dst.Connections.Count > 0)
+                dst.Connections.Clear();
         }
 
         private void UpdateInfoViewDrawer()
@@ -472,24 +787,45 @@ namespace CryoNet.Views
             {
                 TxtInfoAppTitle.Text = "Select an app";
                 TxtInfoProps.Text = "No active entity selected.";
+                PnlInfoSigner.Visibility = Visibility.Collapsed;
                 PnlInfoConnProps.Visibility = Visibility.Collapsed;
                 return;
             }
 
             var meta = NetworkMonitorService.GetAppMetadata(app.ExePath);
-            TxtInfoAppTitle.Text = string.IsNullOrWhiteSpace(meta.ProductName) ? app.AppName : meta.ProductName;
-            TxtInfoAppSub.Text = app.ExePath;
-            TxtInfoZoneTag.Text = $"Zone: {app.Zone}";
-            TxtInfoProps.Text =
+            string title = string.IsNullOrWhiteSpace(meta.ProductName) ? app.AppName : meta.ProductName;
+            if (TxtInfoAppTitle.Text != title) TxtInfoAppTitle.Text = title;
+            if (TxtInfoAppSub.Text != app.ExePath) TxtInfoAppSub.Text = app.ExePath;
+            string zTag = $"Zone: {app.Zone}";
+            if (TxtInfoZoneTag.Text != zTag) TxtInfoZoneTag.Text = zTag;
+
+            var sig = SecurityAndDiagnosticsService.GetExecutableSignature(app.ExePath);
+            PnlInfoSigner.Visibility = Visibility.Visible;
+            TxtInfoSigner.Text = sig.BadgeText;
+            TxtInfoSigner.SetResourceReference(TextBlock.ForegroundProperty, sig.IsTrusted ? "SuccessBrush" : "WarnBannerTextBrush");
+
+            string propsText =
                 $"Process: {app.AppName} (PID {app.ProcessId})\n" +
                 $"Company: {(string.IsNullOrEmpty(meta.CompanyName) ? "Unknown" : meta.CompanyName)}\n" +
                 $"Version: {(string.IsNullOrEmpty(meta.ProductVersion) ? "-" : meta.ProductVersion)}\n" +
                 $"Sockets: {app.TcpConnections} TCP · {app.UdpSockets} UDP\n" +
                 $"Session In/Out: ↓ {NetworkMonitorService.FormatBytes(app.SessionInBytes)} · ↑ {NetworkMonitorService.FormatBytes(app.SessionOutBytes)}";
+            if (TxtInfoProps.Text != propsText) TxtInfoProps.Text = propsText;
 
-            _loading = true;
-            SelectTag(CmbInfoZone, app.Zone.ToString());
-            _loading = false;
+            string curZoneTag = (CmbInfoZone.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "";
+            string curDlTag = (CmbInfoDownloadLimit.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "";
+            string curUlTag = (CmbInfoUploadLimit.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "";
+            string targetDl = app.ThrottleKbps.ToString();
+            string targetUl = app.UploadThrottleKbps.ToString();
+            if (!string.Equals(curZoneTag, app.Zone.ToString(), StringComparison.OrdinalIgnoreCase) ||
+                curDlTag != targetDl || curUlTag != targetUl)
+            {
+                _loading = true;
+                SelectTag(CmbInfoZone, app.Zone.ToString());
+                SelectTag(CmbInfoDownloadLimit, targetDl);
+                SelectTag(CmbInfoUploadLimit, targetUl);
+                _loading = false;
+            }
 
             var conn = !string.IsNullOrEmpty(_selectedConnKey)
                 ? app.Connections.FirstOrDefault(c => c.ConnectionKey == _selectedConnKey)
@@ -526,7 +862,7 @@ namespace CryoNet.Views
             {
                 _selectedAppExe = exe;
                 _selectedConnKey = "";
-                BindFilteredApps();
+                BindFilteredApps(forceReorder: false);
                 UpdateInfoViewDrawer();
             }
         }
@@ -537,8 +873,143 @@ namespace CryoNet.Views
             if (sender is FrameworkElement fe && fe.Tag is string key)
             {
                 _selectedConnKey = key;
+                TxtInfoRdap.Visibility = Visibility.Collapsed;
                 UpdateInfoViewDrawer();
             }
+        }
+
+        private void CtxAppInspect_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is MenuItem mi && mi.Tag is string exe)
+            {
+                _selectedAppExe = exe;
+                _selectedConnKey = "";
+                TxtInfoRdap.Visibility = Visibility.Collapsed;
+                BindFilteredApps(forceReorder: false);
+                UpdateInfoViewDrawer();
+            }
+        }
+
+        private void CtxAppCopyPath_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is MenuItem mi && mi.Tag is string exe && !string.IsNullOrWhiteSpace(exe))
+            {
+                try { Clipboard.SetText(exe); TxtFooterStatus.Text = "Executable path copied"; } catch { }
+            }
+        }
+
+        private void CtxAppOpenFolder_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is MenuItem mi && mi.Tag is string exe && !string.IsNullOrWhiteSpace(exe))
+            {
+                try
+                {
+                    if (System.IO.File.Exists(exe))
+                        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", $"/select,\"{exe}\"") { UseShellExecute = true });
+                }
+                catch { }
+            }
+        }
+
+        private async void CtxAppKillTcp_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is MenuItem mi && mi.Tag is string exe)
+            {
+                var app = _cachedApps.FirstOrDefault(a => string.Equals(a.ExePath, exe, StringComparison.OrdinalIgnoreCase));
+                if (app != null)
+                {
+                    int killed = await Task.Run(() => NetworkMonitorService.KillAppTcpConnections(app));
+                    TxtFooterStatus.Text = $"Closed {killed} TCP socket(s) for {app.AppName}";
+                    await RefreshAppsListAsync();
+                }
+            }
+        }
+
+        private ConnectionDetailItem? FindConnByKey(string key) =>
+            _cachedApps.SelectMany(a => a.Connections).FirstOrDefault(c => c.ConnectionKey == key);
+
+        private void CtxConnCopyRemote_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is MenuItem mi && mi.Tag is string key)
+            {
+                var conn = FindConnByKey(key);
+                if (conn != null)
+                {
+                    try { Clipboard.SetText($"{conn.RemoteAddr}:{conn.RemotePort}"); TxtFooterStatus.Text = "Remote endpoint copied"; } catch { }
+                }
+            }
+        }
+
+        private void CtxConnLookupRdap_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is MenuItem mi && mi.Tag is string key)
+            {
+                _selectedConnKey = key;
+                UpdateInfoViewDrawer();
+                BtnInfoLookupRdap_Click(sender, e);
+            }
+        }
+
+        private void CtxConnBlockIp_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is MenuItem mi && mi.Tag is string key)
+            {
+                _selectedConnKey = key;
+                UpdateInfoViewDrawer();
+                BtnInfoBlockRemoteIp_Click(sender, e);
+            }
+        }
+
+        private async void BtnInfoLookupRdap_Click(object sender, RoutedEventArgs e)
+        {
+            var app = _cachedApps.FirstOrDefault(a => string.Equals(a.ExePath, _selectedAppExe, StringComparison.OrdinalIgnoreCase));
+            var conn = (!string.IsNullOrEmpty(_selectedConnKey)
+                ? app?.Connections.FirstOrDefault(c => c.ConnectionKey == _selectedConnKey)
+                : app?.Connections.FirstOrDefault(c => c.RemotePort > 0));
+            if (conn == null || string.IsNullOrEmpty(conn.RemoteAddr)) return;
+
+            BtnInfoLookupRdap.IsEnabled = false;
+            TxtInfoRdap.Visibility = Visibility.Visible;
+            TxtInfoRdap.Text = $"Looking up {conn.RemoteAddr} via RDAP...";
+            try
+            {
+                var info = await SecurityAndDiagnosticsService.LookupIpRdapAsync(conn.RemoteAddr);
+                TxtInfoRdap.Text = $"Owner: {info.Summary}";
+            }
+            finally
+            {
+                BtnInfoLookupRdap.IsEnabled = true;
+            }
+        }
+
+        private async void BtnInfoBlockRemoteIp_Click(object sender, RoutedEventArgs e)
+        {
+            if (!RequireUnlockedPin()) return;
+            var app = _cachedApps.FirstOrDefault(a => string.Equals(a.ExePath, _selectedAppExe, StringComparison.OrdinalIgnoreCase));
+            var conn = (!string.IsNullOrEmpty(_selectedConnKey)
+                ? app?.Connections.FirstOrDefault(c => c.ConnectionKey == _selectedConnKey)
+                : app?.Connections.FirstOrDefault(c => c.RemotePort > 0));
+            if (conn == null || string.IsNullOrWhiteSpace(conn.RemoteAddr) || conn.RemoteAddr is "0.0.0.0" or "::" or "*")
+            {
+                TxtFooterStatus.Text = "Select an outbound remote IP first";
+                return;
+            }
+
+            var s = SettingsService.Instance.Current;
+            var rule = new CustomFilterRule
+            {
+                Name = $"Block IP {conn.RemoteAddr}",
+                ExePattern = "*",
+                IpRanges = conn.RemoteAddr,
+                Action = NetRuleAction.Block,
+                Direction = NetRuleDirection.Both,
+                Enabled = true
+            };
+            s.CustomFilters.Insert(0, rule);
+            SettingsService.Instance.Save(notify: false);
+            bool ok = await FirewallAndQosService.ApplyFilterRuleAsync(rule, s);
+            RefreshRulesLists();
+            TxtFooterStatus.Text = ok ? $"Blocked IP {conn.RemoteAddr}" : "Block IP saved (Admin needed for FW rule)";
         }
 
         private void BtnExpandApp_Click(object sender, RoutedEventArgs e)
@@ -547,7 +1018,7 @@ namespace CryoNet.Views
             if (sender is Button btn && btn.Tag is string exe)
             {
                 if (!_expandedExes.Add(exe)) _expandedExes.Remove(exe);
-                BindFilteredApps();
+                BindFilteredApps(forceReorder: false);
             }
         }
 
@@ -588,6 +1059,24 @@ namespace CryoNet.Views
             UpdateInfoViewDrawer();
         }
 
+        private async void CmbInfoSplitLimit_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (_loading || string.IsNullOrEmpty(_selectedAppExe) || !RequireUnlockedPin()) return;
+            int.TryParse((CmbInfoDownloadLimit.SelectedItem as ComboBoxItem)?.Tag?.ToString(), out int dlKbps);
+            int.TryParse((CmbInfoUploadLimit.SelectedItem as ComboBoxItem)?.Tag?.ToString(), out int ulKbps);
+
+            var s = SettingsService.Instance.Current;
+            s.AppRules.TryGetValue(_selectedAppExe, out var rule);
+            rule ??= new AppNetworkRule { ExePath = _selectedAppExe, AppName = System.IO.Path.GetFileNameWithoutExtension(_selectedAppExe) };
+            rule.ThrottleKbps = Math.Max(0, dlKbps);
+            rule.UploadThrottleKbps = Math.Max(0, ulKbps);
+            s.AppRules[_selectedAppExe] = rule;
+            SettingsService.Instance.Save(notify: false);
+            await FirewallAndQosService.ApplyRuleAsync(rule, s, includeQos: true);
+            TxtFooterStatus.Text = $"{rule.AppName}: DL {(dlKbps > 0 ? dlKbps + "K" : "∞")} · UL {(ulKbps > 0 ? ulKbps + "K" : "∞")}";
+            _ = RefreshAppsListAsync();
+        }
+
         private void BtnInfoToStats_Click(object sender, RoutedEventArgs e)
         {
             TabStats.IsChecked = true;
@@ -623,10 +1112,11 @@ namespace CryoNet.Views
             LstCustomFilters.ItemsSource = s.CustomFilters.Select(f => new RuleListRowVm
             {
                 Id = f.Id,
-                Title = $"{f.Name} · [{f.Action} · {f.Zone}]",
-                Summary = $"Exe: {f.ExePattern} | Hosts/IP: {(string.IsNullOrEmpty(f.Domains) ? f.IpRanges : f.Domains + " " + f.IpRanges)} | Ports: {(string.IsNullOrEmpty(f.Ports) ? "Any" : f.Ports)} ({f.Protocol})",
+                Title = $"{f.Name} · [{f.Action} · {f.Priority} · {f.Zone}]",
+                Summary = $"Exe: {f.ExePattern} | Hosts/IP: {(string.IsNullOrEmpty(f.Domains) ? f.IpRanges : f.Domains + " " + f.IpRanges)} | Ports: {(string.IsNullOrEmpty(f.Ports) ? "Any" : f.Ports)} ({f.Protocol}){(f.DownloadLimitKbps > 0 ? $" · Cap {f.DownloadLimitKbps} KB/s" : "")}",
                 ToggleText = f.Enabled ? "Disable" : "Enable"
             }).ToList();
+            TxtEmptyFilters.Visibility = s.CustomFilters.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
 
             LstQuotas.ItemsSource = s.Quotas.Select(q =>
             {
@@ -642,6 +1132,7 @@ namespace CryoNet.Views
                     PercentUsed = Math.Max(pctBytes, pctTime)
                 };
             }).ToList();
+            TxtEmptyQuotas.Visibility = s.Quotas.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
 
             LstPortPriorities.ItemsSource = s.PortPriorityRules.Select(p => new RuleListRowVm
             {
@@ -649,6 +1140,7 @@ namespace CryoNet.Views
                 Title = $"{p.Name} · [{p.Priority} · {p.Protocol}]",
                 Summary = $"Ports: {p.PortSpec}"
             }).ToList();
+            TxtEmptyPorts.Visibility = s.PortPriorityRules.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
 
             LstIpBlocklists.ItemsSource = s.IpBlocklists.Select(b => new RuleListRowVm
             {
@@ -657,6 +1149,7 @@ namespace CryoNet.Views
                 Summary = b.FilePath,
                 ToggleText = b.Enabled ? "Disable" : "Enable"
             }).ToList();
+            TxtEmptyBlocklists.Visibility = s.IpBlocklists.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
 
             LstSchedules.ItemsSource = s.Schedules.Select(sc => new RuleListRowVm
             {
@@ -665,6 +1158,7 @@ namespace CryoNet.Views
                 Summary = $"Action: {sc.ActiveAction} {(sc.ActiveDownloadKbps > 0 ? sc.ActiveDownloadKbps + " KB/s" : "")} · Days: {sc.DaysCsv}",
                 ToggleText = sc.Enabled ? "Pause" : "Resume"
             }).ToList();
+            TxtEmptySchedules.Visibility = s.Schedules.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
 
             SyncRuleTargetCombos();
         }
@@ -710,26 +1204,190 @@ namespace CryoNet.Views
 
             Enum.TryParse<NetRuleAction>((CmbFilterAction.SelectedItem as ComboBoxItem)?.Tag?.ToString(), out var act);
             Enum.TryParse<NetZone>((CmbFilterZone.SelectedItem as ComboBoxItem)?.Tag?.ToString(), out var zone);
+            Enum.TryParse<NetPriorityLevel>((CmbFilterPrio.SelectedItem as ComboBoxItem)?.Tag?.ToString(), out var prio);
+            int.TryParse(TxtFilterLimitKbps.Text?.Trim(), out int limitKbps);
+            if (limitKbps < 0) limitKbps = 0;
             string proto = (CmbFilterProto.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "Any";
 
-            var filter = new CustomFilterRule
-            {
-                Name = string.IsNullOrWhiteSpace(TxtFilterName.Text) ? "Custom Filter" : TxtFilterName.Text.Trim(),
-                ExePattern = string.IsNullOrWhiteSpace(TxtFilterExe.Text) ? "*" : TxtFilterExe.Text.Trim(),
-                Domains = string.Join(",", domains),
-                IpRanges = string.Join(",", ips),
-                Ports = TxtFilterPorts.Text?.Trim() ?? "",
-                Protocol = proto,
-                Zone = zone,
-                Action = act
-            };
-
             var s = SettingsService.Instance.Current;
-            s.CustomFilters.Add(filter);
+            CustomFilterRule filter;
+            if (!string.IsNullOrEmpty(_editingFilterId))
+            {
+                filter = s.CustomFilters.FirstOrDefault(x => x.Id == _editingFilterId) ?? new CustomFilterRule();
+                filter.Name = string.IsNullOrWhiteSpace(TxtFilterName.Text) ? "Custom Filter" : TxtFilterName.Text.Trim();
+                filter.ExePattern = string.IsNullOrWhiteSpace(TxtFilterExe.Text) ? "*" : TxtFilterExe.Text.Trim();
+                filter.Domains = string.Join(",", domains);
+                filter.IpRanges = string.Join(",", ips);
+                filter.Ports = TxtFilterPorts.Text?.Trim() ?? "";
+                filter.Protocol = proto;
+                filter.Zone = zone;
+                filter.Action = act;
+                filter.Priority = prio;
+                filter.DownloadLimitKbps = limitKbps;
+                if (!s.CustomFilters.Contains(filter)) s.CustomFilters.Add(filter);
+                CancelFilterEditUi();
+            }
+            else
+            {
+                filter = new CustomFilterRule
+                {
+                    Name = string.IsNullOrWhiteSpace(TxtFilterName.Text) ? "Custom Filter" : TxtFilterName.Text.Trim(),
+                    ExePattern = string.IsNullOrWhiteSpace(TxtFilterExe.Text) ? "*" : TxtFilterExe.Text.Trim(),
+                    Domains = string.Join(",", domains),
+                    IpRanges = string.Join(",", ips),
+                    Ports = TxtFilterPorts.Text?.Trim() ?? "",
+                    Protocol = proto,
+                    Zone = zone,
+                    Action = act,
+                    Priority = prio,
+                    DownloadLimitKbps = limitKbps
+                };
+                s.CustomFilters.Add(filter);
+            }
             SettingsService.Instance.Save(notify: false);
             RefreshRulesLists();
             await FirewallAndQosService.ApplyFilterRuleAsync(filter, s);
             TxtFooterStatus.Text = $"Filter applied: {filter.Name}";
+        }
+
+        private void BtnEditFilter_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is not Button btn || btn.Tag is not string id) return;
+            var f = SettingsService.Instance.Current.CustomFilters.FirstOrDefault(x => x.Id == id);
+            if (f == null) return;
+            _editingFilterId = f.Id;
+            TxtFilterName.Text = f.Name;
+            TxtFilterExe.Text = f.ExePattern;
+            TxtFilterDomainsIps.Text = string.Join(",", new[] { f.Domains, f.IpRanges }.Where(x => !string.IsNullOrWhiteSpace(x)));
+            TxtFilterPorts.Text = f.Ports;
+            SelectTag(CmbFilterAction, f.Action.ToString());
+            SelectTag(CmbFilterZone, f.Zone.ToString());
+            SelectTag(CmbFilterProto, f.Protocol);
+            SelectTag(CmbFilterPrio, f.Priority.ToString());
+            TxtFilterLimitKbps.Text = f.DownloadLimitKbps.ToString();
+            BtnAddFilter.Content = "Save Filter";
+            BtnCancelEditFilter.Visibility = Visibility.Visible;
+        }
+
+        private void BtnCancelEditFilter_Click(object sender, RoutedEventArgs e) => CancelFilterEditUi();
+
+        private void CancelFilterEditUi()
+        {
+            _editingFilterId = null;
+            BtnAddFilter.Content = "+ Add Filter Rule";
+            BtnCancelEditFilter.Visibility = Visibility.Collapsed;
+        }
+
+        private void BtnMoveFilterUp_Click(object sender, RoutedEventArgs e) => MoveCustomFilter(sender, -1);
+        private void BtnMoveFilterDown_Click(object sender, RoutedEventArgs e) => MoveCustomFilter(sender, +1);
+
+        private void MoveCustomFilter(object sender, int delta)
+        {
+            if (!RequireUnlockedPin() || sender is not Button btn || btn.Tag is not string id) return;
+            var list = SettingsService.Instance.Current.CustomFilters;
+            int idx = list.FindIndex(x => x.Id == id);
+            int next = idx + delta;
+            if (idx < 0 || next < 0 || next >= list.Count) return;
+            (list[idx], list[next]) = (list[next], list[idx]);
+            SettingsService.Instance.Save(notify: false);
+            RefreshRulesLists();
+            TxtFooterStatus.Text = $"Moved filter '{list[next].Name}' {(delta < 0 ? "up" : "down")}";
+        }
+
+        private async void BtnPresetRule_Click(object sender, RoutedEventArgs e)
+        {
+            if (!RequireUnlockedPin() || sender is not Button btn || btn.Tag is not string preset) return;
+            var s = SettingsService.Instance.Current;
+            switch (preset)
+            {
+                case "Gaming":
+                    s.PortPriorityRules.Add(new NetPortPresetRule { Name = "Gaming UDP Ports", Protocol = "UDP", PortSpec = "3074,25565,27000:27050", Priority = NetPriorityLevel.Highest });
+                    SettingsService.Instance.Save(notify: false);
+                    RefreshRulesLists();
+                    await FirewallAndQosService.ApplyPortPriorityRulesAsync(s);
+                    TxtFooterStatus.Text = "Added Gaming UDP priority rule";
+                    break;
+                case "Voip":
+                    s.PortPriorityRules.Add(new NetPortPresetRule { Name = "Voice & Video Calls", Protocol = "UDP", PortSpec = "3478:3497,5060,50000:50050", Priority = NetPriorityLevel.High });
+                    SettingsService.Instance.Save(notify: false);
+                    RefreshRulesLists();
+                    await FirewallAndQosService.ApplyPortPriorityRulesAsync(s);
+                    TxtFooterStatus.Text = "Added Voice & Video Calls priority rule";
+                    break;
+                case "CapUpdates":
+                {
+                    var f = new CustomFilterRule
+                    {
+                        Name = "Cap Windows Update",
+                        ExePattern = "UsoClient.exe",
+                        Action = NetRuleAction.Allow,
+                        Priority = NetPriorityLevel.Lowest,
+                        DownloadLimitKbps = 1024
+                    };
+                    s.CustomFilters.Add(f);
+                    SettingsService.Instance.Save(notify: false);
+                    RefreshRulesLists();
+                    await FirewallAndQosService.ApplyFilterRuleAsync(f, s);
+                    TxtFooterStatus.Text = "Capped Windows Update at 1 MB/s";
+                    break;
+                }
+                case "Telemetry":
+                {
+                    var f = new CustomFilterRule
+                    {
+                        Name = "Block Telemetry Hosts",
+                        ExePattern = "*",
+                        Domains = "vortex.data.microsoft.com,telemetry.microsoft.com",
+                        Protocol = "TCP",
+                        Ports = "443",
+                        Zone = NetZone.Internet,
+                        Action = NetRuleAction.Block
+                    };
+                    s.CustomFilters.Add(f);
+                    SettingsService.Instance.Save(notify: false);
+                    RefreshRulesLists();
+                    await FirewallAndQosService.ApplyFilterRuleAsync(f, s);
+                    TxtFooterStatus.Text = "Added telemetry block filter";
+                    break;
+                }
+            }
+        }
+
+        private void BtnExportRules_Click(object sender, RoutedEventArgs e)
+        {
+            var dlg = new SaveFileDialog { FileName = $"CryoNet_Rules_{DateTime.Now:yyyyMMdd}.json", Filter = "JSON (*.json)|*.json" };
+            if (dlg.ShowDialog() != true) return;
+            var s = SettingsService.Instance.Current;
+            var bundle = new { s.AppRules, s.CustomFilters, s.PortPriorityRules, s.Quotas, s.Schedules };
+            System.IO.File.WriteAllText(dlg.FileName, System.Text.Json.JsonSerializer.Serialize(bundle, new System.Text.Json.JsonSerializerOptions { WriteIndented = true }));
+            TxtFooterStatus.Text = "Exported firewall & QoS rules";
+        }
+
+        private async void BtnImportRules_Click(object sender, RoutedEventArgs e)
+        {
+            if (!RequireUnlockedPin()) return;
+            var dlg = new OpenFileDialog { Filter = "JSON (*.json)|*.json" };
+            if (dlg.ShowDialog() != true) return;
+            try
+            {
+                var loaded = System.Text.Json.JsonSerializer.Deserialize<NetSettings>(System.IO.File.ReadAllText(dlg.FileName));
+                if (loaded == null) return;
+                var s = SettingsService.Instance.Current;
+                foreach (var kv in loaded.AppRules) s.AppRules[kv.Key] = kv.Value;
+                if (loaded.CustomFilters.Count > 0) s.CustomFilters.AddRange(loaded.CustomFilters);
+                if (loaded.PortPriorityRules.Count > 0) s.PortPriorityRules.AddRange(loaded.PortPriorityRules);
+                if (loaded.Quotas.Count > 0) s.Quotas.AddRange(loaded.Quotas);
+                if (loaded.Schedules.Count > 0) s.Schedules.AddRange(loaded.Schedules);
+                SettingsService.Instance.Save(notify: false);
+                RefreshRulesLists();
+                await FirewallAndQosService.SyncAllRulesAsync(s);
+                await FirewallAndQosService.ApplyPortPriorityRulesAsync(s);
+                TxtFooterStatus.Text = "Imported & applied rules";
+            }
+            catch (Exception ex)
+            {
+                TxtFooterStatus.Text = $"Import error: {ex.Message}";
+            }
         }
 
         private async void BtnToggleFilter_Click(object sender, RoutedEventArgs e)
@@ -765,17 +1423,59 @@ namespace CryoNet.Views
             Enum.TryParse<QuotaPeriod>((CmbQuotaPeriod.SelectedItem as ComboBoxItem)?.Tag?.ToString(), out var period);
             Enum.TryParse<QuotaAction>((CmbQuotaAction.SelectedItem as ComboBoxItem)?.Tag?.ToString(), out var action);
 
-            SettingsService.Instance.Current.Quotas.Add(new QuotaRule
+            var s = SettingsService.Instance.Current;
+            if (!string.IsNullOrEmpty(_editingQuotaId))
             {
-                TargetExePath = appItem.Tag?.ToString() ?? "",
-                TargetAppName = appItem.Content?.ToString() ?? "",
-                LimitMb = mb,
-                LimitMinutes = mins,
-                Period = period,
-                ActionOnReach = action
-            });
+                var q = s.Quotas.FirstOrDefault(x => x.Id == _editingQuotaId);
+                if (q != null)
+                {
+                    q.TargetExePath = appItem.Tag?.ToString() ?? "";
+                    q.TargetAppName = appItem.Content?.ToString() ?? "";
+                    q.LimitMb = mb;
+                    q.LimitMinutes = mins;
+                    q.Period = period;
+                    q.ActionOnReach = action;
+                }
+                CancelQuotaEditUi();
+            }
+            else
+            {
+                s.Quotas.Add(new QuotaRule
+                {
+                    TargetExePath = appItem.Tag?.ToString() ?? "",
+                    TargetAppName = appItem.Content?.ToString() ?? "",
+                    LimitMb = mb,
+                    LimitMinutes = mins,
+                    Period = period,
+                    ActionOnReach = action
+                });
+            }
             SettingsService.Instance.Save(notify: false);
             RefreshRulesLists();
+        }
+
+        private void BtnEditQuota_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is not Button btn || btn.Tag is not string id) return;
+            var q = SettingsService.Instance.Current.Quotas.FirstOrDefault(x => x.Id == id);
+            if (q == null) return;
+            _editingQuotaId = q.Id;
+            SelectTag(CmbQuotaApp, q.TargetExePath);
+            TxtQuotaMb.Text = q.LimitMb.ToString("0.##");
+            TxtQuotaMins.Text = q.LimitMinutes.ToString();
+            SelectTag(CmbQuotaPeriod, q.Period.ToString());
+            SelectTag(CmbQuotaAction, q.ActionOnReach.ToString());
+            BtnAddQuota.Content = "Save Budget";
+            BtnCancelEditQuota.Visibility = Visibility.Visible;
+        }
+
+        private void BtnCancelEditQuota_Click(object sender, RoutedEventArgs e) => CancelQuotaEditUi();
+
+        private void CancelQuotaEditUi()
+        {
+            _editingQuotaId = null;
+            BtnAddQuota.Content = "+ Add Budget";
+            BtnCancelEditQuota.Visibility = Visibility.Collapsed;
         }
 
         private async void BtnAddPortPriority_Click(object sender, RoutedEventArgs e)
@@ -899,17 +1599,59 @@ namespace CryoNet.Views
         {
             if (!RequireUnlockedPin() || CmbSchedApp.SelectedItem is not ComboBoxItem appItem) return;
             string tag = (CmbSchedAction.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "Block";
-            SettingsService.Instance.Current.Schedules.Add(new RuleScheduleEntry
+            var s = SettingsService.Instance.Current;
+            if (!string.IsNullOrEmpty(_editingScheduleId))
             {
-                TargetExePath = appItem.Tag?.ToString() ?? "",
-                TargetAppName = appItem.Content?.ToString() ?? "",
-                StartTime = TxtSchedStart.Text?.Trim() ?? "22:00",
-                StopTime = TxtSchedStop.Text?.Trim() ?? "06:00",
-                ActiveAction = tag == "Block" ? NetRuleAction.Block : NetRuleAction.Allow,
-                ActiveDownloadKbps = tag == "Limit250" ? 250 : tag == "Limit500" ? 500 : 0
-            });
+                var sc = s.Schedules.FirstOrDefault(x => x.Id == _editingScheduleId);
+                if (sc != null)
+                {
+                    sc.TargetExePath = appItem.Tag?.ToString() ?? "";
+                    sc.TargetAppName = appItem.Content?.ToString() ?? "";
+                    sc.StartTime = TxtSchedStart.Text?.Trim() ?? "22:00";
+                    sc.StopTime = TxtSchedStop.Text?.Trim() ?? "06:00";
+                    sc.ActiveAction = tag == "Block" ? NetRuleAction.Block : NetRuleAction.Allow;
+                    sc.ActiveDownloadKbps = tag == "Limit250" ? 250 : tag == "Limit500" ? 500 : 0;
+                }
+                CancelScheduleEditUi();
+            }
+            else
+            {
+                s.Schedules.Add(new RuleScheduleEntry
+                {
+                    TargetExePath = appItem.Tag?.ToString() ?? "",
+                    TargetAppName = appItem.Content?.ToString() ?? "",
+                    StartTime = TxtSchedStart.Text?.Trim() ?? "22:00",
+                    StopTime = TxtSchedStop.Text?.Trim() ?? "06:00",
+                    ActiveAction = tag == "Block" ? NetRuleAction.Block : NetRuleAction.Allow,
+                    ActiveDownloadKbps = tag == "Limit250" ? 250 : tag == "Limit500" ? 500 : 0
+                });
+            }
             SettingsService.Instance.Save(notify: false);
             RefreshRulesLists();
+        }
+
+        private void BtnEditSchedule_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is not Button btn || btn.Tag is not string id) return;
+            var sc = SettingsService.Instance.Current.Schedules.FirstOrDefault(x => x.Id == id);
+            if (sc == null) return;
+            _editingScheduleId = sc.Id;
+            SelectTag(CmbSchedApp, sc.TargetExePath);
+            TxtSchedStart.Text = sc.StartTime;
+            TxtSchedStop.Text = sc.StopTime;
+            string actTag = sc.ActiveAction == NetRuleAction.Block ? "Block" : sc.ActiveDownloadKbps >= 500 ? "Limit500" : "Limit250";
+            SelectTag(CmbSchedAction, actTag);
+            BtnAddSchedule.Content = "Save Schedule";
+            BtnCancelEditSchedule.Visibility = Visibility.Visible;
+        }
+
+        private void BtnCancelEditSchedule_Click(object sender, RoutedEventArgs e) => CancelScheduleEditUi();
+
+        private void CancelScheduleEditUi()
+        {
+            _editingScheduleId = null;
+            BtnAddSchedule.Content = "+ Add Schedule";
+            BtnCancelEditSchedule.Visibility = Visibility.Collapsed;
         }
 
         private void BtnToggleSchedule_Click(object sender, RoutedEventArgs e)
@@ -989,13 +1731,15 @@ namespace CryoNet.Views
             }
 
             var entityList = EntIps.IsChecked == true ? report.Ips : EntPorts.IsChecked == true ? report.Ports : report.Apps;
-            LstStatsEntities.ItemsSource = entityList.Select(x => new StatsEntityRowVm
+            var mappedEntities = entityList.Select(x => new StatsEntityRowVm
             {
                 Name = x.DisplayName,
                 SubLabel = x.SubLabel,
                 InText = $"↓ {NetworkMonitorService.FormatBytes(x.DataInBytes)}",
                 OutText = $"↑ {NetworkMonitorService.FormatBytes(x.DataOutBytes)}"
             }).ToList();
+            LstStatsEntities.ItemsSource = mappedEntities;
+            TxtEmptyStats.Visibility = mappedEntities.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
 
             RenderConnHistory();
             RenderConnLog();
@@ -1005,22 +1749,26 @@ namespace CryoNet.Views
         {
             var statsSvc = App.CurrentApp?.StatsService;
             if (statsSvc == null) return;
+            TxtHistoryPlaceholder.Visibility = string.IsNullOrEmpty(TxtHistorySearch.Text) ? Visibility.Visible : Visibility.Collapsed;
             var rows = statsSvc.GetHistorySnapshot(CurrentStatsRange(), TxtHistorySearch.Text);
-            LstConnHistory.ItemsSource = rows.Select(h => new ConnHistoryRowVm
+            var mapped = rows.Select(h => new ConnHistoryRowVm
             {
                 Title = $"{h.AppName} → {h.RemoteAddr}:{h.RemotePort}",
                 Subtitle = $"{h.Protocol} · {h.PortDescription} · {h.Zone}",
                 DataText = $"↓ {NetworkMonitorService.FormatBytes(h.DataInBytes)} · ↑ {NetworkMonitorService.FormatBytes(h.DataOutBytes)}",
                 TimeText = h.LastSeenUtc.ToLocalTime().ToString("MM-dd HH:mm:ss")
             }).ToList();
+            LstConnHistory.ItemsSource = mapped;
+            TxtEmptyHistory.Visibility = mapped.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         }
 
         private void RenderConnLog()
         {
             var statsSvc = App.CurrentApp?.StatsService;
             if (statsSvc == null) return;
+            TxtLogPlaceholder.Visibility = string.IsNullOrEmpty(TxtLogSearch.Text) ? Visibility.Visible : Visibility.Collapsed;
             var logs = statsSvc.GetLogsSnapshot(TxtLogSearch.Text);
-            LstConnLog.ItemsSource = logs.Select(l => new ConnLogRowVm
+            var mapped = logs.Select(l => new ConnLogRowVm
             {
                 TimeDisplay = l.TimeDisplay,
                 EventLabel = l.EventType.ToString().ToUpperInvariant(),
@@ -1031,6 +1779,8 @@ namespace CryoNet.Views
                 AppName = l.AppName,
                 Summary = $"{l.Protocol} {l.RemoteEndpoint} {(string.IsNullOrEmpty(l.RemoteHost) ? "" : "(" + l.RemoteHost + ")")} · {l.Details}"
             }).ToList();
+            LstConnLog.ItemsSource = mapped;
+            TxtEmptyLog.Visibility = mapped.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         }
 
         private void StatsSub_Changed(object sender, RoutedEventArgs e)
@@ -1046,6 +1796,27 @@ namespace CryoNet.Views
         private void StatsEntity_Changed(object sender, RoutedEventArgs e) { if (!_loading) RenderStatsAndHistory(); }
         private void CmbStatsScope_SelectionChanged(object sender, SelectionChangedEventArgs e) { if (!_loading) RenderStatsAndHistory(); }
         private void BtnRefreshStats_Click(object sender, RoutedEventArgs e) => RenderStatsAndHistory();
+
+        private void BtnExportStatsCsv_Click(object sender, RoutedEventArgs e)
+        {
+            var stats = App.CurrentApp?.StatsService;
+            if (stats == null) return;
+            var dlg = new SaveFileDialog
+            {
+                Filter = "CSV Report (*.csv)|*.csv",
+                FileName = $"CryoNet-Traffic-{DateTime.Now:yyyyMMdd}.csv"
+            };
+            if (dlg.ShowDialog() != true) return;
+            try
+            {
+                stats.ExportHourlyCsvReport(dlg.FileName, days: 7);
+                TxtFooterStatus.Text = "Exported hourly traffic CSV report";
+            }
+            catch (Exception ex)
+            {
+                TxtFooterStatus.Text = $"CSV export error: {ex.Message}";
+            }
+        }
         private void BtnRefreshHistory_Click(object sender, RoutedEventArgs e) => RenderConnHistory();
         private void TxtHistorySearch_TextChanged(object sender, TextChangedEventArgs e) => RenderConnHistory();
         private void TxtLogSearch_TextChanged(object sender, TextChangedEventArgs e) => RenderConnLog();
@@ -1189,6 +1960,7 @@ namespace CryoNet.Views
 
         private async void BtnQueryRemoteHost_Click(object sender, RoutedEventArgs e)
         {
+            TxtRemoteOutput.Visibility = Visibility.Visible;
             try
             {
                 string json = await RemoteAdminService.FetchRemoteJsonAsync(TxtRemoteConnectUrl.Text, "/api/status", TxtRemoteToken.Text);
@@ -1400,15 +2172,15 @@ namespace CryoNet.Views
 
         private void BtnToggleCompact_Click(object sender, RoutedEventArgs e)
         {
-            if (Width > 620)
+            if (Width > 580)
             {
-                Width = 520;
+                Width = 505;
                 ColInfoView.Width = new GridLength(0);
             }
             else
             {
-                Width = 800;
-                ColInfoView.Width = new GridLength(280);
+                Width = 640;
+                ColInfoView.Width = new GridLength(225);
             }
             PositionAboveTray();
         }
@@ -1416,10 +2188,7 @@ namespace CryoNet.Views
         private void BtnMinimizeTray_Click(object sender, RoutedEventArgs e)
         {
             Hide();
-            if (SettingsService.Instance.Current.AutoTrimRam)
-            {
-                MemoryTrimService.ScheduleTrim(MemoryTrimService.DefaultDelayMs, skipIfRecentlyTrimmed: true);
-            }
+            MemoryTrimService.ScheduleTrim(MemoryTrimService.DefaultDelayMs, skipIfRecentlyTrimmed: true);
         }
 
         public void SelectGameAnalyzerTab()
@@ -1447,12 +2216,23 @@ namespace CryoNet.Views
             PanelHotspot.Visibility = TabHotspot.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
             PanelSettings.Visibility = TabSettings.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
 
-            if (TabMonitor.IsChecked == true) _ = RefreshTcpStackAsync();
-            if (TabGame.IsChecked == true) RenderGameAnalyzer();
-            if (TabApps.IsChecked == true) RefreshAppsList();
-            if (TabRules.IsChecked == true) RefreshRulesLists();
-            if (TabStats.IsChecked == true) RenderStatsAndHistory();
+            if (TabMonitor.IsChecked == true)
+            {
+                if (App.CurrentApp != null) UpdateTelemetryUi(App.CurrentApp.LatestSnapshot, App.CurrentApp.LatestWifi);
+                _ = RefreshTcpStackAsync();
+            }
+            if (TabGame.IsChecked == true) Dispatcher.BeginInvoke(new Action(RenderGameAnalyzer));
+            if (TabApps.IsChecked == true) Dispatcher.BeginInvoke(new Action(RefreshAppsList));
+            if (TabRules.IsChecked == true) Dispatcher.BeginInvoke(new Action(RefreshRulesLists));
+            if (TabStats.IsChecked == true) Dispatcher.BeginInvoke(new Action(RenderStatsAndHistory));
+            if (TabDns.IsChecked == true && App.CurrentApp != null) UpdateTelemetryUi(App.CurrentApp.LatestSnapshot, App.CurrentApp.LatestWifi);
             if (TabHotspot.IsChecked == true) _ = RefreshHotspotStateAsync();
+            if (TabSettings.IsChecked == true)
+            {
+                RefreshSettingsHealthPills();
+                RefreshUpdateCacheAndRollbackUi();
+                if (App.CurrentApp != null) UpdateTelemetryUi(App.CurrentApp.LatestSnapshot, App.CurrentApp.LatestWifi);
+            }
         }
 
         // ==================== GAME ANALYZER, WIFI SPECTRUM, TCP & BACKUP ====================
@@ -1464,14 +2244,13 @@ namespace CryoNet.Views
 
             var rep = ga.BuildReport();
             TxtGameDiag.Text = rep.Diagnosis;
-            BannerGameDiag.Background = rep.Severity == "Critical" ? new SolidColorBrush(Color.FromRgb(0x3A, 0x16, 0x16))
-                : rep.Severity == "Warn" ? new SolidColorBrush(Color.FromRgb(0x38, 0x29, 0x12))
-                : new SolidColorBrush(Color.FromRgb(0x16, 0x29, 0x20));
-            BannerGameDiag.BorderBrush = rep.Severity == "Critical" ? new SolidColorBrush(Color.FromRgb(0xEF, 0x44, 0x44))
-                : rep.Severity == "Warn" ? new SolidColorBrush(Color.FromRgb(0xF5, 0x9E, 0x0B))
-                : new SolidColorBrush(Color.FromRgb(0x2E, 0x6B, 0x47));
+            string bgKey = rep.Severity == "Critical" ? "DangerBannerBgBrush" : rep.Severity == "Warn" ? "WarnBannerBgBrush" : "SuccessBannerBgBrush";
+            string bdKey = rep.Severity == "Critical" ? "DangerBannerBorderBrush" : rep.Severity == "Warn" ? "WarnBannerBorderBrush" : "SuccessBannerBorderBrush";
+            BannerGameDiag.Background = TryFindResource(bgKey) as Brush ?? Brushes.Transparent;
+            BannerGameDiag.BorderBrush = TryFindResource(bdKey) as Brush ?? Brushes.Transparent;
 
             var samples = rep.Samples;
+            _lastGaSamples = samples;
             if (samples.Count > 0)
             {
                 var last = samples[^1];
@@ -1502,6 +2281,7 @@ namespace CryoNet.Views
                 PeerLabel = $"{p.MachineName} ({p.IpAddress}) · Ping {p.PingMs} ms {(p.FavorPing ? "· FavorPing" : "")}",
                 SpeedSummary = $"↓ {NetworkMonitorService.FormatSpeed(p.DownBps)} · ↑ {NetworkMonitorService.FormatSpeed(p.UpBps)}"
             }).ToList();
+            TxtEmptyNetTalk.Visibility = peers.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         }
 
         private async Task RefreshTcpStackAsync()
@@ -1512,17 +2292,38 @@ namespace CryoNet.Views
 
         private async void BtnOptimizeTcp_Click(object sender, RoutedEventArgs e)
         {
-            TxtFooterStatus.Text = "Applying optimal Windows TCP / RWIN settings...";
-            bool ok = await TcpTuningAndAdapterService.ApplyOptimalTcpStackAsync(enableEcn: true, experimentalRwin: false);
+            if (!Enum.TryParse<TcpTuningProfile>((CmbTcpProfile.SelectedItem as ComboBoxItem)?.Tag?.ToString(), out var profile))
+                profile = TcpTuningProfile.Balanced;
+            var s = SettingsService.Instance.Current;
+            s.TcpProfile = profile;
+            SettingsService.Instance.Save(notify: false);
+            TxtFooterStatus.Text = $"Applying TCP profile ({profile})...";
+            bool ok = await TcpTuningAndAdapterService.ApplyTcpProfileAsync(profile);
             await RefreshTcpStackAsync();
-            TxtFooterStatus.Text = ok ? "Windows TCP Stack & RWIN optimized" : "Elevation cancelled or failed";
+            UpdatePingHealthAndSpeedGuideUi();
+            TxtFooterStatus.Text = ok ? $"TCP Profile applied: {profile}" : "Elevation cancelled or failed";
         }
 
         private async void BtnProbeMtu_Click(object sender, RoutedEventArgs e)
         {
             TxtFooterStatus.Text = "Probing optimal Path MTU...";
             int mtu = await TcpTuningAndAdapterService.ProbePathMtuAsync(SettingsService.Instance.Current.PingTarget);
+            _lastProbedMtu = mtu;
+            BtnApplyMtu.IsEnabled = mtu >= 576 && mtu <= 1500;
+            BtnApplyMtu.Content = $"Apply MTU ({mtu})";
+            UpdatePingHealthAndSpeedGuideUi();
             TxtFooterStatus.Text = $"Optimal Path MTU: {mtu} bytes";
+        }
+
+        private async void BtnApplyMtu_Click(object sender, RoutedEventArgs e)
+        {
+            if (_lastProbedMtu < 576 || _lastProbedMtu > 1500) return;
+            var ov = TcpTuningAndAdapterService.GetAdapterOverview(SettingsService.Instance.Current.SelectedAdapterId);
+            if (string.IsNullOrWhiteSpace(ov.Name)) return;
+            bool ok = await TcpTuningAndAdapterService.SetAdapterMtuAsync(ov.Name, _lastProbedMtu);
+            await RefreshTcpStackAsync();
+            await RefreshAdapterOverviewAsync();
+            TxtFooterStatus.Text = ok ? $"Applied MTU {_lastProbedMtu} to {ov.Name}" : "MTU apply requires Admin or was cancelled";
         }
 
         private async void BtnScanWifiSpectrum_Click(object sender, RoutedEventArgs e)
@@ -1568,6 +2369,62 @@ namespace CryoNet.Views
             if (!_loading && PanelDns.Visibility == Visibility.Visible) BtnScanWifiSpectrum_Click(sender, e);
         }
 
+        private async void CmbShapingProfile_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (_loading || !RequireUnlockedPin()) return;
+            if (!Enum.TryParse<ShapingProfile>((CmbShapingProfile.SelectedItem as ComboBoxItem)?.Tag?.ToString(), out var prof)) return;
+            var s = SettingsService.Instance.Current;
+            await ShapingProfileService.ApplyProfileAndSyncAsync(s, prof);
+            _loading = true;
+            ChkFavorPing.IsChecked = s.FavorPingMode;
+            ChkFgBoost.IsChecked = s.ForegroundBoostEnabled;
+            ChkPriorityOn.IsChecked = s.GlobalPriorityEnabled;
+            _loading = false;
+            RefreshRulesLists();
+            TxtFooterStatus.Text = $"Profile active: {ShapingProfileService.DescribeProfile(prof)}";
+        }
+
+        private void BtnBoostGamingSlots_Click(object sender, RoutedEventArgs e)
+        {
+            SelectTag(CmbShapingProfile, ShapingProfile.Gaming.ToString());
+        }
+
+        private void BtnCopyAdapterIp_Click(object sender, RoutedEventArgs e)
+        {
+            var ov = TcpTuningAndAdapterService.GetAdapterOverview(SettingsService.Instance.Current.SelectedAdapterId);
+            if (!string.IsNullOrEmpty(ov.Ipv4Address) && ov.Ipv4Address != "-")
+            {
+                Clipboard.SetText(ov.Ipv4Address);
+                TxtFooterStatus.Text = $"Copied IPv4: {ov.Ipv4Address}";
+            }
+        }
+
+        private void BtnResetPingStats_Click(object sender, RoutedEventArgs e)
+        {
+            App.CurrentApp?.ResetPingStats();
+            TxtPingHealthStats.Text = "Reply 100% · Min/Avg/P95/Max: -- · Variance: 0 ms · Outages: 1x=0 · 2-4x=0 · 5+=0";
+            TxtFooterStatus.Text = "Ping health counters cleared";
+        }
+
+        private void BtnRestartAsAdmin_Click(object sender, RoutedEventArgs e)
+        {
+            string? exe = Environment.ProcessPath;
+            if (string.IsNullOrEmpty(exe)) return;
+            try
+            {
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(exe)
+                {
+                    UseShellExecute = true,
+                    Verb = "runas"
+                });
+                App.CurrentApp?.ExitApp();
+            }
+            catch
+            {
+                TxtFooterStatus.Text = "Admin elevation cancelled";
+            }
+        }
+
         private void CfpsShapingToggle_Changed(object sender, RoutedEventArgs e)
         {
             if (_loading || !RequireUnlockedPin()) return;
@@ -1575,7 +2432,26 @@ namespace CryoNet.Views
             s.FavorPingMode = ChkFavorPing.IsChecked == true;
             s.ForegroundBoostEnabled = ChkFgBoost.IsChecked == true;
             SettingsService.Instance.Save(notify: false);
+            _ = FirewallAndQosService.ApplyFavorPingCeilingAsync(s);
             TxtFooterStatus.Text = s.FavorPingMode ? "Low-Latency (Favor Ping) active" : "Favor Bandwidth active";
+        }
+
+        private void GaCharts_MouseMove(object sender, MouseEventArgs e)
+        {
+            if (_lastGaSamples.Count < 2) return;
+            var grid = sender as FrameworkElement;
+            double w = grid?.ActualWidth ?? 580;
+            double x = Math.Clamp(e.GetPosition(grid).X, 0, w);
+            int idx = Math.Clamp((int)Math.Round((x / Math.Max(1, w)) * (_lastGaSamples.Count - 1)), 0, _lastGaSamples.Count - 1);
+            var pt = _lastGaSamples[idx];
+            int secAgo = (_lastGaSamples.Count - 1) - idx;
+            TxtGaTooltip.Text = $"{(secAgo == 0 ? "Now" : $"-{secAgo}s")}  ·  Ping {pt.PingMs} ms  ·  CPU {pt.CpuPercent:0}% (Core {pt.MaxCorePercent:0}%)  ·  GPU {pt.GpuPercent:0}%  ·  DL {NetworkMonitorService.FormatSpeed(pt.InternetDownBps)}";
+            BannerGaHover.Visibility = Visibility.Visible;
+        }
+
+        private void GaCharts_MouseLeave(object sender, MouseEventArgs e)
+        {
+            BannerGaHover.Visibility = Visibility.Collapsed;
         }
 
         private void CfpsBehavior_Changed(object sender, RoutedEventArgs e)
@@ -1586,8 +2462,114 @@ namespace CryoNet.Views
             s.OverlayHideOnFullscreen = ChkOverlayHideFs.IsChecked == true;
             s.NetTalkEnabled = ChkNetTalk.IsChecked == true;
             s.AutoDnsRefreshEnabled = ChkAutoDnsRefresh.IsChecked == true;
-            s.AutoTrimRam = ChkAutoTrimRam.IsChecked == true;
+            s.AutoGamingProfileEnabled = ChkAutoGaming.IsChecked == true;
+            s.AlertsEnabled = ChkAlertsEnabled.IsChecked == true;
+            PanelAlertTypes.IsEnabled = s.AlertsEnabled;
+            s.AlertOnQuota = ChkAlertQuota.IsChecked == true;
+            s.AlertOnOutage = ChkAlertOutage.IsChecked == true;
+            s.AlertOnHotspotJoin = ChkAlertHotspot.IsChecked == true;
+            s.AlertOnUpdate = ChkAlertUpdate.IsChecked == true;
             SettingsService.Instance.Save();
+            RefreshSettingsHealthPills();
+        }
+
+        private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
+        {
+            if (Keyboard.Modifiers == ModifierKeys.Control)
+            {
+                RadioButton? targetTab = e.Key switch
+                {
+                    Key.D1 or Key.NumPad1 => TabMonitor,
+                    Key.D2 or Key.NumPad2 => TabGame,
+                    Key.D3 or Key.NumPad3 => TabApps,
+                    Key.D4 or Key.NumPad4 => TabRules,
+                    Key.D5 or Key.NumPad5 => TabStats,
+                    Key.D6 or Key.NumPad6 => TabDns,
+                    Key.D7 or Key.NumPad7 => TabHotspot,
+                    Key.D8 or Key.NumPad8 => TabSettings,
+                    _ => null
+                };
+                if (targetTab != null)
+                {
+                    targetTab.IsChecked = true;
+                    e.Handled = true;
+                    return;
+                }
+                if (e.Key == Key.F)
+                {
+                    if (PanelApps.Visibility == Visibility.Visible)
+                    {
+                        TxtAppFilter.Focus();
+                        TxtAppFilter.SelectAll();
+                        e.Handled = true;
+                    }
+                    else if (PanelStats.Visibility == Visibility.Visible && SubPanelConnHistory.Visibility == Visibility.Visible)
+                    {
+                        TxtHistorySearch.Focus();
+                        TxtHistorySearch.SelectAll();
+                        e.Handled = true;
+                    }
+                    else if (PanelStats.Visibility == Visibility.Visible && SubPanelConnLog.Visibility == Visibility.Visible)
+                    {
+                        TxtLogSearch.Focus();
+                        TxtLogSearch.SelectAll();
+                        e.Handled = true;
+                    }
+                }
+            }
+            else if (e.Key == Key.Escape && Keyboard.Modifiers == ModifierKeys.None && !_isAppDropdownOpen)
+            {
+                Hide();
+                e.Handled = true;
+            }
+        }
+
+        private async void BtnGamePingMatrix_Click(object sender, RoutedEventArgs e)
+        {
+            BtnGamePingMatrix.IsEnabled = false;
+            TxtGameMatrixResult.Visibility = Visibility.Visible;
+            TxtGameMatrixResult.Text = "Pinging game server regions...";
+            try
+            {
+                var results = await PingAndWifiService.ProbeGameMatrixAsync();
+                TxtGameMatrixResult.Text = string.Join(Environment.NewLine,
+                    results.Select(r => $"{r.Region,-3} · {r.Name,-17} {(r.Reachable ? $"{r.LatencyMs} ms" : "Timeout")} ({r.Host})"));
+            }
+            finally
+            {
+                BtnGamePingMatrix.IsEnabled = true;
+            }
+        }
+
+        private async void BtnRenewDhcp_Click(object sender, RoutedEventArgs e)
+        {
+            if (!RequireUnlockedPin()) return;
+            TxtFooterStatus.Text = "Renewing DHCP IP lease...";
+            bool ok = await TcpTuningAndAdapterService.RenewDhcpAsync();
+            await RefreshAdapterOverviewAsync();
+            TxtFooterStatus.Text = ok ? "DHCP lease renewed" : "DHCP renew failed or timed out";
+        }
+
+        private async void BtnRestartAdapter_Click(object sender, RoutedEventArgs e)
+        {
+            if (!RequireUnlockedPin()) return;
+            var ov = TcpTuningAndAdapterService.GetAdapterOverview(SettingsService.Instance.Current.SelectedAdapterId);
+            if (string.IsNullOrWhiteSpace(ov.Name)) return;
+            TxtFooterStatus.Text = $"Restarting adapter {ov.Name}...";
+            bool ok = await TcpTuningAndAdapterService.RestartAdapterAsync(ov.Name);
+            await RefreshAdapterOverviewAsync();
+            TxtFooterStatus.Text = ok ? $"Adapter restarted: {ov.Name}" : "Adapter restart requires Admin or failed";
+        }
+
+        private async void BtnResetWinsock_Click(object sender, RoutedEventArgs e)
+        {
+            if (!RequireUnlockedPin()) return;
+            if (MessageBox.Show("Reset Windows Winsock catalog? A PC restart may be needed afterward.",
+                "CryoNet Network Repair", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
+                return;
+            TxtFooterStatus.Text = "Resetting Winsock catalog...";
+            bool ok = await TcpTuningAndAdapterService.ResetWinsockAsync();
+            TxtFooterStatus.Text = ok ? "Winsock reset complete (reboot recommended)" : "Winsock reset requires Admin or failed";
         }
 
         private void RenderTrafficSlotsBar()
@@ -1599,8 +2581,11 @@ namespace CryoNet.Views
                 ColSlotVoip.Width = new GridLength(1, GridUnitType.Star);
                 ColSlotStream.Width = new GridLength(1, GridUnitType.Star);
                 ColSlotBrowser.Width = new GridLength(1, GridUnitType.Star);
+                ColSlotCloud.Width = new GridLength(1, GridUnitType.Star);
+                ColSlotMail.Width = new GridLength(1, GridUnitType.Star);
                 ColSlotP2p.Width = new GridLength(1, GridUnitType.Star);
                 ColSlotSys.Width = new GridLength(1, GridUnitType.Star);
+                TxtSlotsDetail.Text = "Waiting for active app traffic...";
                 return;
             }
             double t = sl.TotalBps;
@@ -1608,9 +2593,22 @@ namespace CryoNet.Views
             ColSlotVoip.Width = new GridLength(Math.Max(0.02, sl.VoipBps / t), GridUnitType.Star);
             ColSlotStream.Width = new GridLength(Math.Max(0.02, sl.StreamingBps / t), GridUnitType.Star);
             ColSlotBrowser.Width = new GridLength(Math.Max(0.02, sl.BrowserBps / t), GridUnitType.Star);
+            ColSlotCloud.Width = new GridLength(Math.Max(0.02, sl.CloudUpdatesBps / t), GridUnitType.Star);
+            ColSlotMail.Width = new GridLength(Math.Max(0.02, sl.MailRemoteBps / t), GridUnitType.Star);
             ColSlotP2p.Width = new GridLength(Math.Max(0.02, sl.P2pDownloadBps / t), GridUnitType.Star);
             ColSlotSys.Width = new GridLength(Math.Max(0.02, sl.SystemOtherBps / t), GridUnitType.Star);
+
+            var unit = SettingsService.Instance.Current.RateUnitMode;
             TxtSlotsLegend.Text = $"Game {sl.GamingBps * 100 / t:0}% · VoIP {sl.VoipBps * 100 / t:0}% · Web {sl.BrowserBps * 100 / t:0}% · DL {sl.P2pDownloadBps * 100 / t:0}%";
+            var parts = new List<string>();
+            if (sl.GamingBps > 0) parts.Add($"Gaming {NetworkMonitorService.FormatSpeed(sl.GamingBps, unit)} ({sl.TopGamingApp})");
+            if (sl.VoipBps > 0) parts.Add($"VoIP {NetworkMonitorService.FormatSpeed(sl.VoipBps, unit)} ({sl.TopVoipApp})");
+            if (sl.StreamingBps > 0) parts.Add($"Stream {NetworkMonitorService.FormatSpeed(sl.StreamingBps, unit)} ({sl.TopStreamingApp})");
+            if (sl.BrowserBps > 0) parts.Add($"Web {NetworkMonitorService.FormatSpeed(sl.BrowserBps, unit)} ({sl.TopBrowserApp})");
+            if (sl.CloudUpdatesBps > 0) parts.Add($"Cloud/Updates {NetworkMonitorService.FormatSpeed(sl.CloudUpdatesBps, unit)}");
+            if (sl.P2pDownloadBps > 0) parts.Add($"P2P/DL {NetworkMonitorService.FormatSpeed(sl.P2pDownloadBps, unit)} ({sl.TopP2pApp})");
+            if (sl.SystemOtherBps > 0 && parts.Count < 4) parts.Add($"System {NetworkMonitorService.FormatSpeed(sl.SystemOtherBps, unit)}");
+            TxtSlotsDetail.Text = parts.Count > 0 ? string.Join(" · ", parts) : "Idle";
         }
 
         private async void BtnCalibrateLine_Click(object sender, RoutedEventArgs e)
@@ -1661,29 +2659,74 @@ namespace CryoNet.Views
         }
         private async void TxtSpdInput_KeyDown(object sender, KeyEventArgs e)
         {
-            if (e.Key == Key.Enter) await ExecuteSpdCommandAsync(TxtSpdInput.Text);
+            if (e.Key == Key.Enter)
+            {
+                e.Handled = true;
+                await ExecuteSpdCommandAsync(TxtSpdInput.Text);
+            }
+            else if (e.Key == Key.Up && _spdHistory.Count > 0)
+            {
+                e.Handled = true;
+                if (_spdHistoryIdx < 0) _spdHistoryIdx = _spdHistory.Count - 1;
+                else _spdHistoryIdx = Math.Max(0, _spdHistoryIdx - 1);
+                TxtSpdInput.Text = _spdHistory[_spdHistoryIdx];
+                TxtSpdInput.CaretIndex = TxtSpdInput.Text.Length;
+            }
+            else if (e.Key == Key.Down && _spdHistory.Count > 0 && _spdHistoryIdx >= 0)
+            {
+                e.Handled = true;
+                _spdHistoryIdx++;
+                if (_spdHistoryIdx >= _spdHistory.Count)
+                {
+                    _spdHistoryIdx = -1;
+                    TxtSpdInput.Text = "";
+                }
+                else
+                {
+                    TxtSpdInput.Text = _spdHistory[_spdHistoryIdx];
+                    TxtSpdInput.CaretIndex = TxtSpdInput.Text.Length;
+                }
+            }
         }
 
         private async Task ExecuteSpdCommandAsync(string cmd)
         {
             if (App.CurrentApp == null) return;
+            string trimmed = (cmd ?? "").Trim();
+            if (!string.IsNullOrEmpty(trimmed) && (_spdHistory.Count == 0 || _spdHistory[^1] != trimmed))
+            {
+                _spdHistory.Add(trimmed);
+                if (_spdHistory.Count > 40) _spdHistory.RemoveAt(0);
+            }
+            _spdHistoryIdx = -1;
+
             TxtSpdOutput.Text = await SpdConsoleService.ExecuteAsync(
-                cmd,
+                trimmed,
                 SettingsService.Instance.Current,
                 App.CurrentApp.LatestApps,
-                App.CurrentApp.LatestSnapshot);
-        }
-
-        private void BtnTrimRamNow_Click(object sender, RoutedEventArgs e)
-        {
-            double before = MemoryTrimService.CurrentWorkingSetMb;
-            MemoryTrimService.TrimNow();
-            double after = MemoryTrimService.CurrentWorkingSetMb;
-            TxtRamFootprint.Text = $"RAM: {after:0.0} MB";
-            TxtFooterStatus.Text = $"RAM trimmed ({before:0.0} MB -> {after:0.0} MB)";
+                App.CurrentApp.LatestSnapshot,
+                calibrateAction: null,
+                pingStats: App.CurrentApp.LatestPingStats,
+                slots: App.CurrentApp.LatestSlots,
+                resetPingStatsAction: App.CurrentApp.ResetPingStats,
+                rulesChangedAction: () => Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    LoadSettingsUi();
+                    RefreshRulesLists();
+                })));
         }
 
         private void BtnDismissUpdateBanner_Click(object sender, RoutedEventArgs e) => BannerUpdateSuccess.Visibility = Visibility.Collapsed;
+
+        private void UpdatePrefs_Changed(object sender, RoutedEventArgs e)
+        {
+            if (_loading) return;
+            var s = SettingsService.Instance.Current;
+            s.AutoCheckUpdates = ChkAutoCheckUpdates.IsChecked == true;
+            s.AutoInstallUpdates = ChkAutoInstallUpdates.IsChecked == true;
+            s.SaveRollbackOnUpdate = ChkSaveRollback.IsChecked == true;
+            SettingsService.Instance.Save(notify: false);
+        }
 
         private void CmbUpdateChannel_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
@@ -1704,6 +2747,141 @@ namespace CryoNet.Views
                 UpdateCheckOutcome.Failed => $"Check note: {st.Detail}",
                 _ => $"Current v{UpdaterService.CurrentVersion} · ZerroDevs/CryoNet"
             };
+            TxtLastChecked.Text = st.LastCheckedUtc.HasValue
+                ? $"Last checked: {st.LastCheckedUtc.Value.ToLocalTime():yyyy-MM-dd HH:mm}"
+                : "Last checked: Never";
+            RefreshUpdateCacheAndRollbackUi();
+        }
+
+        private void RefreshUpdateCacheAndRollbackUi()
+        {
+            long cached = UpdaterService.GetDownloadCacheBytes();
+            BtnClearUpdateCache.Visibility = cached > 0 ? Visibility.Visible : Visibility.Collapsed;
+            BtnClearUpdateCache.ToolTip = $"Delete {cached / (1024.0 * 1024.0):0.1} MB of cached update installers";
+
+            bool ready = UpdaterService.IsBackupReady;
+            string? bVer = UpdaterService.BackupVersion;
+            TxtRollbackStatus.Text = ready
+                ? $"Rollback ready: v{bVer ?? "previous"}"
+                : "No rollback backup saved";
+            BtnRestoreRollback.IsEnabled = ready;
+            BtnDeleteBackup.IsEnabled = ready;
+        }
+
+        private void RefreshSettingsHealthPills()
+        {
+            var s = SettingsService.Instance.Current;
+            bool startOn = s.StartWithWindows || StartupAndAlertService.IsStartupEnabled();
+            bool elevated = FirewallAndQosService.IsElevated();
+
+            TxtPillStartup.Text = startOn
+                ? (StartupAndAlertService.IsElevated() ? "Startup: Admin Task" : "Startup: Registry")
+                : "Startup: Off";
+            TxtPillAdmin.Text = elevated ? "QoS: Admin Active" : "QoS: Standard Mode";
+            TxtPillFirewall.Text = s.BlockerAskMode ? "Firewall: Ask Mode" : "Firewall: Silent";
+            TxtPillAutoGame.Text = s.AutoGamingProfileEnabled ? "Auto-Game: On" : "Auto-Game: Off";
+        }
+
+        private void BtnClearUpdateCache_Click(object sender, RoutedEventArgs e)
+        {
+            int n = UpdaterService.ClearDownloadCache();
+            RefreshUpdateCacheAndRollbackUi();
+            TxtFooterStatus.Text = $"Cleared {n} cached installer file(s)";
+        }
+
+        private void BtnDeleteBackup_Click(object sender, RoutedEventArgs e)
+        {
+            UpdaterService.DeleteBackup();
+            RefreshUpdateCacheAndRollbackUi();
+            TxtFooterStatus.Text = "Rollback backup removed";
+        }
+
+        private void BtnExportDiagnostics_Click(object sender, RoutedEventArgs e)
+        {
+            var dlg = new SaveFileDialog
+            {
+                Filter = "Diagnostics Bundle (*.zip)|*.zip",
+                FileName = $"CryoNet-Diagnostics-{DateTime.Now:yyyyMMdd-HHmm}.zip"
+            };
+            if (dlg.ShowDialog() != true) return;
+            try
+            {
+                SecurityAndDiagnosticsService.CreateDiagnosticsBundle(
+                    dlg.FileName,
+                    SettingsService.Instance.Current,
+                    App.CurrentApp?.StatsService,
+                    SettingsService.Instance.Current.SelectedAdapterId);
+                TxtFooterStatus.Text = "Exported redacted diagnostics ZIP";
+            }
+            catch (Exception ex)
+            {
+                TxtFooterStatus.Text = $"Diagnostics export error: {ex.Message}";
+            }
+        }
+
+        private void RefreshNetProfilesList()
+        {
+            var list = SettingsService.Instance.Current.NetworkProfiles;
+            LstNetProfiles.ItemsSource = list.Select(p => new NetProfileRowVm
+            {
+                Id = p.Id,
+                Title = $"{p.Name} ({p.MatchKey})",
+                Subtitle = $"Profile: {p.ShapingProfile}{(p.EnableAskMode ? " · Ask Mode" : "")}{(p.BlockLocalNetworkShares ? " · Share Shield" : "")}"
+            }).ToList();
+        }
+
+        private void BtnUseCurrentNetKey_Click(object sender, RoutedEventArgs e)
+        {
+            var wifi = App.CurrentApp?.LatestWifi;
+            if (wifi != null && wifi.IsConnected && !string.IsNullOrWhiteSpace(wifi.Ssid))
+            {
+                TxtNetProfileKey.Text = wifi.Ssid;
+                if (string.IsNullOrWhiteSpace(TxtNetProfileName.Text)) TxtNetProfileName.Text = wifi.Ssid;
+                return;
+            }
+            var ov = TcpTuningAndAdapterService.GetAdapterOverview(SettingsService.Instance.Current.SelectedAdapterId);
+            if (!string.IsNullOrWhiteSpace(ov.GatewayAddress) && ov.GatewayAddress != "-")
+            {
+                TxtNetProfileKey.Text = ov.GatewayAddress;
+                if (string.IsNullOrWhiteSpace(TxtNetProfileName.Text)) TxtNetProfileName.Text = ov.Name;
+            }
+        }
+
+        private void BtnAddNetProfile_Click(object sender, RoutedEventArgs e)
+        {
+            string name = TxtNetProfileName.Text.Trim();
+            string key = TxtNetProfileKey.Text.Trim();
+            if (string.IsNullOrWhiteSpace(key))
+            {
+                TxtFooterStatus.Text = "Enter Wi-Fi SSID or Gateway IP first";
+                return;
+            }
+            if (!Enum.TryParse<ShapingProfile>((CmbNetProfileShaping.SelectedItem as ComboBoxItem)?.Tag?.ToString(), out var sp))
+                sp = ShapingProfile.Balanced;
+
+            var s = SettingsService.Instance.Current;
+            s.NetworkProfiles.Add(new NetworkLocationProfile
+            {
+                Name = string.IsNullOrWhiteSpace(name) ? key : name,
+                MatchKey = key,
+                ShapingProfile = sp,
+                EnableAskMode = ChkNetProfileAsk.IsChecked == true,
+                BlockLocalNetworkShares = ChkNetProfileBlockLan.IsChecked == true
+            });
+            SettingsService.Instance.Save(notify: false);
+            TxtNetProfileName.Text = "";
+            TxtNetProfileKey.Text = "";
+            RefreshNetProfilesList();
+            TxtFooterStatus.Text = $"Saved network profile for '{key}'";
+        }
+
+        private void BtnDeleteNetProfile_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is not Button btn || btn.Tag is not string id) return;
+            var s = SettingsService.Instance.Current;
+            s.NetworkProfiles.RemoveAll(p => p.Id == id);
+            SettingsService.Instance.Save(notify: false);
+            RefreshNetProfilesList();
         }
 
         private async void BtnCheckUpdates_Click(object sender, RoutedEventArgs e)
@@ -1860,8 +3038,8 @@ namespace CryoNet.Views
             }
         }
 
-        private void AppViewFilter_Changed(object sender, RoutedEventArgs e) { if (!_loading) BindFilteredApps(); }
-        private void TxtAppFilter_TextChanged(object sender, TextChangedEventArgs e) => BindFilteredApps();
+        private void AppViewFilter_Changed(object sender, RoutedEventArgs e) { if (!_loading) BindFilteredApps(forceReorder: true); }
+        private void TxtAppFilter_TextChanged(object sender, TextChangedEventArgs e) => BindFilteredApps(forceReorder: true);
         private void BtnRefreshApps_Click(object sender, RoutedEventArgs e) => _ = RefreshAppsListAsync();
         private void CmbApp_DropDownOpened(object? sender, EventArgs e) => _isAppDropdownOpen = true;
         private void CmbApp_DropDownClosed(object? sender, EventArgs e) => _isAppDropdownOpen = false;
@@ -1910,7 +3088,7 @@ namespace CryoNet.Views
 
         private async void CmbAppPriority_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
-            if (_loading || _applyingRule || !RequireUnlockedPin() || sender is not ComboBox cb || cb.Tag is not string exe || cb.SelectedIndex < 0) return;
+            if (_loading || _syncingRows || _applyingRule || !RequireUnlockedPin() || sender is not ComboBox cb || cb.Tag is not string exe || cb.SelectedIndex < 0) return;
             var s = SettingsService.Instance.Current;
             s.AppRules.TryGetValue(exe, out var rule);
             rule ??= new AppNetworkRule { ExePath = exe, AppName = System.IO.Path.GetFileNameWithoutExtension(exe) };
@@ -1938,7 +3116,7 @@ namespace CryoNet.Views
 
         private async void CmbAppThrottle_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
-            if (_loading || _applyingRule || !RequireUnlockedPin() || sender is not ComboBox cb || cb.Tag is not string exe || cb.SelectedIndex < 0) return;
+            if (_loading || _syncingRows || _applyingRule || !RequireUnlockedPin() || sender is not ComboBox cb || cb.Tag is not string exe || cb.SelectedIndex < 0) return;
             int kbps = ThrottlePresetsKbps[Math.Clamp(cb.SelectedIndex, 0, ThrottlePresetsKbps.Length - 1)];
             var s = SettingsService.Instance.Current;
             s.AppRules.TryGetValue(exe, out var rule);
@@ -1990,6 +3168,81 @@ namespace CryoNet.Views
             }
         }
 
+        private async void BtnApplyCustomDns_Click(object sender, RoutedEventArgs e)
+        {
+            string primary = TxtCustomDnsPrimary.Text.Trim();
+            string secondary = TxtCustomDnsSecondary.Text.Trim();
+            if (!System.Net.IPAddress.TryParse(primary, out var pIp) || pIp.AddressFamily != System.Net.Sockets.AddressFamily.InterNetwork)
+            {
+                TxtFooterStatus.Text = "Enter a valid primary IPv4 DNS address";
+                return;
+            }
+            if (!string.IsNullOrEmpty(secondary) &&
+                (!System.Net.IPAddress.TryParse(secondary, out var sIp) || sIp.AddressFamily != System.Net.Sockets.AddressFamily.InterNetwork))
+            {
+                TxtFooterStatus.Text = "Secondary DNS must be a valid IPv4 address";
+                return;
+            }
+
+            var adapters = NetworkMonitorService.GetAdapters();
+            string selId = SettingsService.Instance.Current.SelectedAdapterId;
+            var adapter = (!string.IsNullOrEmpty(selId) ? adapters.FirstOrDefault(a => a.Id == selId) : null)
+                          ?? adapters.FirstOrDefault(a => a.IsUp);
+            if (adapter == null) return;
+
+            bool enableDoh = ChkEnableDoh.IsChecked == true;
+            var st = SettingsService.Instance.Current;
+            st.CustomDnsPrimary = primary;
+            st.CustomDnsSecondary = secondary;
+            SettingsService.Instance.Save(notify: false);
+
+            TxtFooterStatus.Text = $"Applying custom DNS {primary}...";
+            bool ok = await Task.Run(() => DnsService.ApplyCustomDns(adapter.Name, primary, secondary, enableDoh));
+            await RefreshAdapterOverviewAsync();
+            TxtFooterStatus.Text = ok ? $"Custom DNS applied: {primary}" : "DNS change cancelled or failed";
+        }
+
+        private async void BtnCheckDnsLeak_Click(object sender, RoutedEventArgs e)
+        {
+            BtnCheckDnsLeak.IsEnabled = false;
+            TxtDnsLeakResult.Text = "Checking active DNS resolver...";
+            TxtDnsLeakResult.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
+            try
+            {
+                var res = await DnsService.CheckDnsLeakAsync(SettingsService.Instance.Current.SelectedAdapterId);
+                TxtDnsLeakResult.Text = res.Summary;
+                TxtDnsLeakResult.SetResourceReference(TextBlock.ForegroundProperty,
+                    res.IsLeakingToIsp ? "AccentRedBrush" : "AccentGreenBrush");
+            }
+            finally
+            {
+                BtnCheckDnsLeak.IsEnabled = true;
+            }
+        }
+
+        private async void BtnScanLanDevices_Click(object sender, RoutedEventArgs e)
+        {
+            BtnScanLanDevices.IsEnabled = false;
+            TxtLanScanStatus.Text = "Scanning local router subnet (ARP + ping)...";
+            try
+            {
+                var devices = await HotspotService.ScanLanDevicesAsync(SettingsService.Instance.Current.SelectedAdapterId);
+                LstLanDevices.ItemsSource = devices.Select(d => new LanDeviceRowVm
+                {
+                    Title = $"{d.IpAddress}{(d.IsGateway ? " (Gateway)" : "")}{(string.IsNullOrEmpty(d.HostName) ? "" : " · " + d.HostName)}",
+                    Subtitle = $"{d.MacAddress} · {d.Vendor}",
+                    LatencyText = d.LatencyMs > 0 ? $"{d.LatencyMs} ms" : "ARP"
+                }).ToList();
+                TxtLanScanStatus.Text = devices.Count == 0
+                    ? "No active LAN devices found on this subnet."
+                    : $"Found {devices.Count} LAN device(s) on subnet.";
+            }
+            finally
+            {
+                BtnScanLanDevices.IsEnabled = true;
+            }
+        }
+
         private async void BtnFlushDns_Click(object sender, RoutedEventArgs e)
         {
             TxtFooterStatus.Text = "Flushing DNS cache...";
@@ -2003,6 +3256,35 @@ namespace CryoNet.Views
             SettingsService.Instance.Current.SelectedAdapterId =
                 (CmbAdapters.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "";
             SettingsService.Instance.Save(notify: false);
+            _ = RefreshAdapterOverviewAsync();
+            _ = RefreshTcpStackAsync();
+        }
+
+        private void CmbHudSkin_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (_loading) return;
+            if (Enum.TryParse<HudSkin>((CmbHudSkin.SelectedItem as ComboBoxItem)?.Tag?.ToString(), out var skin))
+            {
+                SettingsService.Instance.Current.HudSkin = skin;
+                SettingsService.Instance.Save();
+            }
+        }
+
+        private void SldHudOpacity_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+        {
+            if (_loading) return;
+            double v = Math.Clamp(SldHudOpacity.Value, 0.35, 1.0);
+            TxtHudOpacityPct.Text = $"{Math.Round(v * 100)}%";
+            SettingsService.Instance.Current.OverlayOpacity = v;
+            SettingsService.Instance.Save();
+        }
+
+        private void CmbHudSnapCorner_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (_loading) return;
+            SettingsService.Instance.Current.OverlaySnapCorner =
+                (CmbHudSnapCorner.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "Free";
+            SettingsService.Instance.Save();
         }
 
         private void OverlaySetting_Changed(object sender, RoutedEventArgs e)
@@ -2012,6 +3294,7 @@ namespace CryoNet.Views
             s.OverlayEnabled = ChkOverlayEnabled.IsChecked == true;
             s.OverlayClickThrough = ChkOverlayClickThrough.IsChecked == true;
             s.OverlayShowPing = ChkOverlayPing.IsChecked == true;
+            s.OverlayShowSparkline = ChkOverlaySparkline.IsChecked == true;
             s.DynamicTrayIcon = ChkDynamicTray.IsChecked == true;
             SettingsService.Instance.Save();
         }
@@ -2019,9 +3302,55 @@ namespace CryoNet.Views
         private void CmbPingTarget_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
             if (_loading) return;
-            SettingsService.Instance.Current.PingTarget =
-                (CmbPingTarget.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "1.1.1.1";
+            string tag = (CmbPingTarget.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "1.1.1.1";
+            if (tag == "custom")
+            {
+                TxtCustomPingTarget.Focus();
+                return;
+            }
+            SettingsService.Instance.Current.PingTarget = tag;
+            _loading = true;
+            TxtCustomPingTarget.Text = tag;
+            _loading = false;
             SettingsService.Instance.Save(notify: false);
+        }
+
+        private void BtnApplyCustomPingTarget_Click(object sender, RoutedEventArgs e)
+        {
+            string host = TxtCustomPingTarget.Text.Trim();
+            if (string.IsNullOrWhiteSpace(host) || host.Any(char.IsWhiteSpace))
+            {
+                TxtFooterStatus.Text = "Enter a valid IP or domain name";
+                return;
+            }
+            var s = SettingsService.Instance.Current;
+            s.PingTarget = host;
+            if (!s.CustomPingTargets.Contains(host, StringComparer.OrdinalIgnoreCase))
+                s.CustomPingTargets.Add(host);
+            SettingsService.Instance.Save(notify: false);
+            App.CurrentApp?.ResetPingStats();
+            _loading = true;
+            SelectTag(CmbPingTarget, host is "1.1.1.1" or "8.8.8.8" or "9.9.9.9" ? host : "custom");
+            _loading = false;
+            TxtFooterStatus.Text = $"Ping target set: {host}";
+        }
+
+        private void StartupToggle_Changed(object sender, RoutedEventArgs e)
+        {
+            if (_loading) return;
+            bool enabled = ChkStartWithWindows.IsChecked == true;
+            var res = StartupAndAlertService.ApplyStartup(enabled, minimized: true);
+            var s = SettingsService.Instance.Current;
+            s.StartWithWindows = res.Ok ? enabled : StartupAndAlertService.IsStartupEnabled();
+            s.StartMinimized = true;
+            if (!res.Ok)
+            {
+                _loading = true;
+                ChkStartWithWindows.IsChecked = s.StartWithWindows;
+                _loading = false;
+            }
+            SettingsService.Instance.Save(notify: false);
+            TxtFooterStatus.Text = res.Detail;
         }
 
         private void CmbTheme_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -2062,10 +3391,7 @@ namespace CryoNet.Views
             {
                 e.Cancel = true;
                 Hide();
-                if (SettingsService.Instance.Current.AutoTrimRam)
-                {
-                    MemoryTrimService.ScheduleTrim(MemoryTrimService.DefaultDelayMs, skipIfRecentlyTrimmed: true);
-                }
+                MemoryTrimService.ScheduleTrim(MemoryTrimService.DefaultDelayMs, skipIfRecentlyTrimmed: true);
                 return;
             }
             base.OnClosing(e);

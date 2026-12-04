@@ -8,18 +8,26 @@ using System.Threading.Tasks;
 namespace CryoNet.Services
 {
     /// <summary>
-    /// Coalesces working-set trims into a single off-UI compacting GC + EmptyWorkingSet pass
-    /// while deferring during active UI interactions. Ported cleanly from CryoUtils.
+    /// Silent self-managing memory optimizer combining compacting LOH GC, transient cache pruning,
+    /// adaptive background idle monitoring (Tray vs Foreground), and Win32 working-set reclamation.
     /// </summary>
     public static class MemoryTrimService
     {
         public const int DefaultDelayMs = 1500;
         public const int LoadedDelayMs = 2500;
+        public const long TrayIdleThresholdBytes = 20L * 1024L * 1024L;
+        public const long ActiveIdleThresholdBytes = 40L * 1024L * 1024L;
+
         public static readonly TimeSpan InteractionCooldown = TimeSpan.FromMilliseconds(1200);
         public static readonly TimeSpan MinDeactivatedInterval = TimeSpan.FromSeconds(5);
+        public static readonly TimeSpan IdleMonitorInterval = TimeSpan.FromSeconds(90);
 
         private static readonly object Gate = new();
         private static Timer? _timer;
+        private static Timer? _idleTimer;
+        private static Func<bool>? _canTrimPredicate;
+        private static Func<bool>? _isMinimizedToTrayPredicate;
+        private static Action? _preTrimCachePruner;
         private static int _running;
         private static int _pendingGeneration;
         private static long _lastTrimCompletedUtcTicks;
@@ -36,6 +44,13 @@ namespace CryoNet.Services
 
         [DllImport("kernel32.dll")]
         private static extern IntPtr GetCurrentProcess();
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern bool SetProcessWorkingSetSizeEx(
+            IntPtr hProcess,
+            IntPtr dwMinimumWorkingSetSize,
+            IntPtr dwMaximumWorkingSetSize,
+            uint flags);
 
         public static double CurrentWorkingSetMb
         {
@@ -61,6 +76,29 @@ namespace CryoNet.Services
                 {
                     return _timer != null;
                 }
+            }
+        }
+
+        public static bool ShouldTrimAdaptiveWorkingSet(long workingSetBytes, bool isMinimizedToTray, bool isInteractive)
+        {
+            if (isInteractive) return false;
+            long threshold = isMinimizedToTray ? TrayIdleThresholdBytes : ActiveIdleThresholdBytes;
+            return workingSetBytes > threshold;
+        }
+
+        public static void StartIdleMonitor(
+            Func<bool> canTrimPredicate,
+            Func<bool> isMinimizedToTrayPredicate,
+            Action? preTrimCachePruner = null)
+        {
+            lock (Gate)
+            {
+                if (_shuttingDown) return;
+                _canTrimPredicate = canTrimPredicate;
+                _isMinimizedToTrayPredicate = isMinimizedToTrayPredicate;
+                _preTrimCachePruner = preTrimCachePruner;
+                _idleTimer?.Dispose();
+                _idleTimer = new Timer(OnIdleMonitorElapsed, null, IdleMonitorInterval, IdleMonitorInterval);
             }
         }
 
@@ -114,14 +152,24 @@ namespace CryoNet.Services
         public static void Cancel(bool shuttingDown = false)
         {
             Timer? timer;
+            Timer? idleTimer = null;
             lock (Gate)
             {
-                if (shuttingDown) _shuttingDown = true;
+                if (shuttingDown)
+                {
+                    _shuttingDown = true;
+                    idleTimer = _idleTimer;
+                    _idleTimer = null;
+                    _canTrimPredicate = null;
+                    _isMinimizedToTrayPredicate = null;
+                    _preTrimCachePruner = null;
+                }
                 _pendingGeneration++;
                 timer = _timer;
                 _timer = null;
             }
             timer?.Dispose();
+            idleTimer?.Dispose();
         }
 
         internal static void ResetForTest()
@@ -136,6 +184,31 @@ namespace CryoNet.Services
                 ExecutedCountForTest = 0;
             }
             TrimExecutorForTest = null;
+        }
+
+        private static void OnIdleMonitorElapsed(object? state)
+        {
+            Func<bool>? canTrim;
+            Func<bool>? isTray;
+            lock (Gate)
+            {
+                if (_shuttingDown) return;
+                canTrim = _canTrimPredicate;
+                isTray = _isMinimizedToTrayPredicate;
+            }
+
+            try
+            {
+                if (canTrim == null || !canTrim()) return;
+                bool inTray = isTray?.Invoke() ?? false;
+                bool interactive = Interlocked.Read(ref _suppressUntilUtcTicks) > DateTime.UtcNow.Ticks;
+                using var proc = Process.GetCurrentProcess();
+                if (ShouldTrimAdaptiveWorkingSet(proc.WorkingSet64, inTray, interactive))
+                {
+                    ScheduleTrim(delayMs: 300, skipIfRecentlyTrimmed: true, trimWorkingSet: true);
+                }
+            }
+            catch { }
         }
 
         private static void OnTimerElapsed(object? state)
@@ -177,14 +250,29 @@ namespace CryoNet.Services
                     return;
                 }
 
+                Action? pruner;
+                Func<bool>? isTray;
+                lock (Gate)
+                {
+                    pruner = _preTrimCachePruner;
+                    isTray = _isMinimizedToTrayPredicate;
+                }
+                try { pruner?.Invoke(); } catch { }
+
                 GCSettings.LargeObjectHeapCompactionMode = GCLargeObjectHeapCompactionMode.CompactOnce;
                 GC.Collect(GC.MaxGeneration, GCCollectionMode.Forced, blocking: true, compacting: true);
                 GC.WaitForPendingFinalizers();
+                GC.Collect(0, GCCollectionMode.Forced, blocking: false);
                 if (IsShuttingDown()) return;
 
                 if (Interlocked.Exchange(ref _skipNextWorkingSetTrim, 0) == 0)
                 {
-                    EmptyWorkingSet(GetCurrentProcess());
+                    IntPtr hProc = GetCurrentProcess();
+                    EmptyWorkingSet(hProc);
+                    if (isTray?.Invoke() == true)
+                    {
+                        SetProcessWorkingSetSizeEx(hProc, (IntPtr)(-1), (IntPtr)(-1), 0);
+                    }
                 }
                 Interlocked.Exchange(ref _lastTrimCompletedUtcTicks, DateTime.UtcNow.Ticks);
             }

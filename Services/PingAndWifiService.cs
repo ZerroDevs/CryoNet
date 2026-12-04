@@ -10,14 +10,24 @@ namespace CryoNet.Services
 {
     public sealed class PingAndWifiService
     {
+        private readonly object _gate = new();
         private readonly Queue<int> _samples = new();
+        private readonly Queue<int> _longSamples = new();
         private int _sent;
+        private int _received;
         private int _lost;
+        private int _lastMs;
+        private int _minMs = int.MaxValue;
+        private int _maxMs;
+        private int _outages1;
+        private int _outages2To4;
+        private int _outages5Plus;
+        private int _curOutageStreak;
+        private int _longestOutageStreak;
 
         public async Task<(int PingMs, int JitterMs, int LossPercent, bool Reachable)> ProbePingAsync(string host)
         {
             if (string.IsNullOrWhiteSpace(host)) host = "1.1.1.1";
-            _sent++;
             try
             {
                 using var ping = new Ping();
@@ -25,21 +35,167 @@ namespace CryoNet.Services
                 if (reply.Status == IPStatus.Success)
                 {
                     int ms = (int)Math.Clamp(reply.RoundtripTime, 0, 9999);
-                    _samples.Enqueue(ms);
-                    while (_samples.Count > 20) _samples.Dequeue();
+                    lock (_gate)
+                    {
+                        _sent++;
+                        _received++;
+                        _lastMs = ms;
+                        if (ms < _minMs) _minMs = ms;
+                        if (ms > _maxMs) _maxMs = ms;
+                        CommitOutageStreakLocked();
 
-                    int jitter = ComputeJitter(_samples);
-                    int loss = _sent > 0 ? (int)Math.Round(_lost * 100.0 / _sent) : 0;
-                    return (ms, jitter, loss, true);
+                        _samples.Enqueue(ms);
+                        while (_samples.Count > 20) _samples.Dequeue();
+                        _longSamples.Enqueue(ms);
+                        while (_longSamples.Count > 120) _longSamples.Dequeue();
+
+                        int jitter = ComputeJitter(_samples);
+                        int loss = _sent > 0 ? (int)Math.Round(_lost * 100.0 / _sent) : 0;
+                        return (ms, jitter, loss, true);
+                    }
                 }
             }
             catch
             {
             }
 
-            _lost++;
-            int failLoss = _sent > 0 ? (int)Math.Round(_lost * 100.0 / _sent) : 100;
-            return (0, ComputeJitter(_samples), failLoss, false);
+            lock (_gate)
+            {
+                _sent++;
+                _lost++;
+                _curOutageStreak++;
+                if (_curOutageStreak > _longestOutageStreak) _longestOutageStreak = _curOutageStreak;
+                int failLoss = _sent > 0 ? (int)Math.Round(_lost * 100.0 / _sent) : 100;
+                return (0, ComputeJitter(_samples), failLoss, false);
+            }
+        }
+
+        private void CommitOutageStreakLocked()
+        {
+            if (_curOutageStreak <= 0) return;
+            if (_curOutageStreak == 1) _outages1++;
+            else if (_curOutageStreak <= 4) _outages2To4++;
+            else _outages5Plus++;
+            _curOutageStreak = 0;
+        }
+
+        public PingStatsSnapshot GetStatsSnapshot()
+        {
+            lock (_gate)
+            {
+                var arr = _longSamples.ToArray();
+                int avg = arr.Length > 0 ? (int)Math.Round(arr.Average()) : 0;
+                int p95 = 0;
+                if (arr.Length > 0)
+                {
+                    Array.Sort(arr);
+                    int idx = Math.Clamp((int)Math.Ceiling(arr.Length * 0.95) - 1, 0, arr.Length - 1);
+                    p95 = arr[idx];
+                }
+
+                int o1 = _outages1;
+                int o24 = _outages2To4;
+                int o5 = _outages5Plus;
+                if (_curOutageStreak == 1) o1++;
+                else if (_curOutageStreak is >= 2 and <= 4) o24++;
+                else if (_curOutageStreak >= 5) o5++;
+
+                return new PingStatsSnapshot
+                {
+                    Sent = _sent,
+                    Received = _received,
+                    LastMs = _lastMs,
+                    MinMs = _received > 0 ? _minMs : 0,
+                    AvgMs = avg,
+                    P95Ms = p95,
+                    MaxMs = _maxMs,
+                    JitterMs = ComputeJitter(_samples),
+                    VarianceMs = ComputeVariance(_longSamples),
+                    Outages1 = o1,
+                    Outages2To4 = o24,
+                    Outages5Plus = o5,
+                    CurrentOutageStreak = _curOutageStreak,
+                    LongestOutageStreak = _longestOutageStreak
+                };
+            }
+        }
+
+        public void ResetStats()
+        {
+            lock (_gate)
+            {
+                _samples.Clear();
+                _longSamples.Clear();
+                _sent = 0;
+                _received = 0;
+                _lost = 0;
+                _lastMs = 0;
+                _minMs = int.MaxValue;
+                _maxMs = 0;
+                _outages1 = 0;
+                _outages2To4 = 0;
+                _outages5Plus = 0;
+                _curOutageStreak = 0;
+                _longestOutageStreak = 0;
+            }
+        }
+
+        internal static int ComputeVariance(IEnumerable<int> samples)
+        {
+            var list = samples.ToList();
+            if (list.Count < 2) return 0;
+            double mean = list.Average();
+            double sumSq = 0;
+            foreach (int v in list)
+            {
+                double d = v - mean;
+                sumSq += d * d;
+            }
+            return (int)Math.Round(Math.Sqrt(sumSq / list.Count));
+        }
+
+        public static async Task<List<TraceHopEntry>> TracePathAsync(string targetHost, int maxHops = 8)
+        {
+            string host = string.IsNullOrWhiteSpace(targetHost) ? "1.1.1.1" : targetHost.Trim();
+            maxHops = Math.Clamp(maxHops, 2, 16);
+            var tasks = new List<Task<TraceHopEntry>>(maxHops);
+            for (int ttl = 1; ttl <= maxHops; ttl++)
+            {
+                int hop = ttl;
+                tasks.Add(Task.Run(async () =>
+                {
+                    try
+                    {
+                        using var ping = new Ping();
+                        var opts = new PingOptions(hop, true);
+                        var sw = Stopwatch.StartNew();
+                        var reply = await ping.SendPingAsync(host, 1200, new byte[32], opts).ConfigureAwait(false);
+                        sw.Stop();
+                        if (reply.Status == IPStatus.TtlExpired || reply.Status == IPStatus.Success)
+                        {
+                            int ms = (int)Math.Max(1, reply.Status == IPStatus.Success ? reply.RoundtripTime : sw.ElapsedMilliseconds);
+                            return new TraceHopEntry
+                            {
+                                HopNumber = hop,
+                                IpAddress = reply.Address?.ToString() ?? "*",
+                                LatencyMs = ms,
+                                Responded = true
+                            };
+                        }
+                    }
+                    catch { }
+                    return new TraceHopEntry { HopNumber = hop, IpAddress = "*", LatencyMs = 0, Responded = false };
+                }));
+            }
+
+            var results = await Task.WhenAll(tasks).ConfigureAwait(false);
+            var list = new List<TraceHopEntry>();
+            foreach (var r in results.OrderBy(x => x.HopNumber))
+            {
+                list.Add(r);
+                if (r.Responded && string.Equals(r.IpAddress, host, StringComparison.OrdinalIgnoreCase)) break;
+            }
+            return list;
         }
 
         internal static int ComputeJitter(IEnumerable<int> samples)
@@ -319,6 +475,51 @@ namespace CryoNet.Services
                 IsRecommended = s.Chan == recChan,
                 IsCurrent = s.Chan == currentChannel
             }).ToList();
+        }
+
+        public static IReadOnlyList<(string Region, string Name, string Host)> GameServerTargets { get; } = new[]
+        {
+            ("EU West", "Valve / EU Frankfurt", "155.133.248.34"),
+            ("EU North", "Valve / EU Stockholm", "155.133.252.34"),
+            ("Middle East", "Middle East / Dubai", "155.133.235.34"),
+            ("US East", "North America East", "208.78.164.34"),
+            ("Asia", "Singapore / Asia", "103.10.124.34"),
+            ("Anycast", "Cloudflare Edge (1.1.1.1)", "1.1.1.1"),
+            ("Anycast", "Google Edge (8.8.8.8)", "8.8.8.8"),
+            ("Anycast", "Discord / Quad9 (9.9.9.9)", "9.9.9.9")
+        };
+
+        public static async Task<List<GameServerPingEntry>> ProbeGameMatrixAsync()
+        {
+            var tasks = GameServerTargets.Select(async t =>
+            {
+                var rtts = new List<int>(3);
+                using var ping = new Ping();
+                for (int i = 0; i < 3; i++)
+                {
+                    try
+                    {
+                        var reply = await ping.SendPingAsync(t.Host, 1200).ConfigureAwait(false);
+                        if (reply.Status == IPStatus.Success) rtts.Add((int)reply.RoundtripTime);
+                    }
+                    catch { }
+                }
+
+                return new GameServerPingEntry
+                {
+                    Region = t.Region,
+                    Name = t.Name,
+                    Host = t.Host,
+                    Reachable = rtts.Count > 0,
+                    LatencyMs = rtts.Count > 0 ? (int)Math.Round(rtts.Average()) : 0
+                };
+            });
+
+            var results = await Task.WhenAll(tasks).ConfigureAwait(false);
+            return results
+                .OrderByDescending(r => r.Reachable)
+                .ThenBy(r => r.LatencyMs)
+                .ToList();
         }
     }
 }

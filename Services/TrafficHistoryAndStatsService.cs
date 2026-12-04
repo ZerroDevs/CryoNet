@@ -407,5 +407,30 @@ namespace CryoNet.Services
 
             return triggeredNow;
         }
+
+        public string ExportHourlyCsvReport(string filePath, int days = 7)
+        {
+            var range = days <= 1 ? StatsTimeRange.Last24Hours : StatsTimeRange.ThisMonth;
+            var (buckets, totalIn, totalOut, apps, _, _) = GetStatsReport(range, StatsTrafficScope.All);
+            var sb = new System.Text.StringBuilder();
+            sb.AppendLine("Section,Key,InboundBytes,OutboundBytes,TotalBytes");
+            foreach (var b in buckets)
+            {
+                long bIn = b.InternetInBytes + b.LocalInBytes;
+                long bOut = b.InternetOutBytes + b.LocalOutBytes;
+                sb.AppendLine($"Hourly,{b.HourKey},{bIn},{bOut},{bIn + bOut}");
+            }
+            foreach (var a in apps.Take(25))
+            {
+                string safeName = "\"" + (a.DisplayName ?? "").Replace("\"", "\"\"") + "\"";
+                sb.AppendLine($"App,{safeName},{a.DataInBytes},{a.DataOutBytes},{a.TotalBytes}");
+            }
+            sb.AppendLine($"Summary,All Traffic ({days}d),{totalIn},{totalOut},{totalIn + totalOut}");
+
+            string? dir = Path.GetDirectoryName(filePath);
+            if (!string.IsNullOrWhiteSpace(dir)) Directory.CreateDirectory(dir);
+            File.WriteAllText(filePath, sb.ToString(), System.Text.Encoding.UTF8);
+            return filePath;
+        }
     }
 }

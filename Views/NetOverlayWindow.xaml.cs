@@ -1,6 +1,8 @@
 using System;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Interop;
 using CryoNet.Models;
@@ -42,16 +44,19 @@ namespace CryoNet.Views
             SourceInitialized += (_, _) => ApplyClickThrough();
 
             var s = SettingsService.Instance.Current;
-            if (s.OverlayLeft.HasValue && s.OverlayTop.HasValue)
+            if (s.OverlaySnapCorner != "Free")
+            {
+                Loaded += (_, _) => ApplyCornerSnap(s.OverlaySnapCorner);
+            }
+            else if (s.OverlayLeft.HasValue && s.OverlayTop.HasValue)
             {
                 Left = s.OverlayLeft.Value;
                 Top = s.OverlayTop.Value;
+                Loaded += (_, _) => ClampToVirtualScreen();
             }
             else
             {
-                var wa = SystemParameters.WorkArea;
-                Left = wa.Left + 16;
-                Top = wa.Top + 16;
+                ResetPosition();
             }
 
             if (App.CurrentApp != null)
@@ -61,14 +66,75 @@ namespace CryoNet.Views
             }
         }
 
+        public void ResetPosition()
+        {
+            var wa = SystemParameters.WorkArea;
+            Left = wa.Left + 16;
+            Top = wa.Top + 16;
+        }
+
+        public void ClampToVirtualScreen()
+        {
+            double vLeft = SystemParameters.VirtualScreenLeft;
+            double vTop = SystemParameters.VirtualScreenTop;
+            double vRight = vLeft + SystemParameters.VirtualScreenWidth;
+            double vBottom = vTop + SystemParameters.VirtualScreenHeight;
+            double w = ActualWidth > 20 ? ActualWidth : 190;
+            double h = ActualHeight > 20 ? ActualHeight : 44;
+
+            if (Left < vLeft) Left = vLeft + 8;
+            if (Top < vTop) Top = vTop + 8;
+            if (Left + w > vRight) Left = Math.Max(vLeft + 8, vRight - w - 8);
+            if (Top + h > vBottom) Top = Math.Max(vTop + 8, vBottom - h - 8);
+        }
+
+        public void ApplyCornerSnap(string corner)
+        {
+            var wa = SystemParameters.WorkArea;
+            double w = ActualWidth > 20 ? ActualWidth : 190;
+            double h = ActualHeight > 20 ? ActualHeight : 46;
+            switch (corner)
+            {
+                case "TopLeft":
+                    Left = wa.Left + 14;
+                    Top = wa.Top + 14;
+                    break;
+                case "TopRight":
+                    Left = Math.Max(wa.Left + 14, wa.Right - w - 14);
+                    Top = wa.Top + 14;
+                    break;
+                case "BottomRight":
+                    Left = Math.Max(wa.Left + 14, wa.Right - w - 14);
+                    Top = Math.Max(wa.Top + 14, wa.Bottom - h - 14);
+                    break;
+            }
+            ClampToVirtualScreen();
+        }
+
         public void ApplySettings()
         {
             var s = SettingsService.Instance.Current;
             Opacity = Math.Clamp(s.OverlayOpacity, 0.3, 1.0);
-            var pingVis = s.OverlayShowPing ? Visibility.Visible : Visibility.Collapsed;
-            TxtPingSep.Visibility = pingVis;
+            bool showPing = s.OverlayShowPing || s.HudSkin == HudSkin.Gamer;
+            var pingVis = showPing ? Visibility.Visible : Visibility.Collapsed;
+            TxtPingSep.Visibility = s.HudSkin == HudSkin.Gamer ? Visibility.Collapsed : pingVis;
             TxtPing.Visibility = pingVis;
+
+            bool isGamer = s.HudSkin == HudSkin.Gamer;
+            var speedVis = isGamer ? Visibility.Collapsed : Visibility.Visible;
+            TxtDownArrow.Visibility = speedVis;
+            TxtDown.Visibility = speedVis;
+            TxtUpArrow.Visibility = speedVis;
+            TxtUp.Visibility = speedVis;
+            TxtGamerMetrics.Visibility = isGamer ? Visibility.Visible : Visibility.Collapsed;
+            HudSparklineCanvas.Visibility = s.OverlayShowSparkline ? Visibility.Visible : Visibility.Collapsed;
+            RowHudSub.Visibility = s.HudSkin == HudSkin.Compact ? Visibility.Collapsed : Visibility.Visible;
+
+            if (s.OverlaySnapCorner != "Free") ApplyCornerSnap(s.OverlaySnapCorner);
+            else ClampToVirtualScreen();
+
             ApplyClickThrough();
+            if (App.CurrentApp != null) UpdateFromSnapshot(App.CurrentApp.LatestSnapshot);
         }
 
         private void ApplyClickThrough()
@@ -143,10 +209,53 @@ namespace CryoNet.Views
 
         private void UpdateFromSnapshot(NetworkSnapshot snap)
         {
-            var unit = SettingsService.Instance.Current.RateUnitMode;
+            var s = SettingsService.Instance.Current;
+            var unit = s.RateUnitMode;
             TxtDown.Text = NetworkMonitorService.FormatSpeed(snap.DownloadBytesPerSec, unit);
             TxtUp.Text = NetworkMonitorService.FormatSpeed(snap.UploadBytesPerSec, unit);
             TxtPing.Text = snap.PingReachable ? $"{snap.PingMs} ms" : "timeout";
+
+            if (s.OverlayShowSparkline && snap.DownloadHistory.Count > 1)
+            {
+                double[] dVals = snap.DownloadHistory.TakeLast(24).ToArray();
+                double[] uVals = snap.UploadHistory.TakeLast(24).ToArray();
+                double maxR = Math.Max(32 * 1024, Math.Max(dVals.Max(), uVals.Max()));
+                double sw = HudSparklineCanvas.Width > 20 ? HudSparklineCanvas.Width : 168;
+                double sh = HudSparklineCanvas.Height > 6 ? HudSparklineCanvas.Height : 16;
+                var dPts = new System.Windows.Media.PointCollection(dVals.Length);
+                var uPts = new System.Windows.Media.PointCollection(uVals.Length);
+                for (int i = 0; i < dVals.Length; i++)
+                {
+                    double x = (i / (double)Math.Max(1, dVals.Length - 1)) * sw;
+                    double dy = sh - (Math.Clamp(dVals[i] / maxR, 0, 1) * (sh - 2)) - 1;
+                    double uy = sh - (Math.Clamp(uVals[i] / maxR, 0, 1) * (sh - 2)) - 1;
+                    dPts.Add(new Point(x, dy));
+                    uPts.Add(new Point(x, uy));
+                }
+                HudDownSpark.Points = dPts;
+                HudUpSpark.Points = uPts;
+            }
+
+            if (s.HudSkin == HudSkin.Compact) return;
+
+            var topApp = App.CurrentApp?.LatestApps.OrderByDescending(a => a.TotalBytesPerSec).FirstOrDefault();
+            string topText = topApp != null && topApp.TotalBytesPerSec > 512
+                ? $"{topApp.AppName} ({NetworkMonitorService.FormatSpeed(topApp.TotalBytesPerSec, unit)})"
+                : "Line idle";
+            string profileLabel = ShapingProfileService.DescribeProfile(s.ActiveShapingProfile);
+
+            if (s.HudSkin == HudSkin.Detailed)
+            {
+                TxtHudSubLeft.Text = $"Jitter {snap.JitterMs} ms · Top: {topText}";
+                TxtHudSubRight.Text = profileLabel;
+            }
+            else if (s.HudSkin == HudSkin.Gamer)
+            {
+                TxtGamerMetrics.Text = $" · Jitter {snap.JitterMs} ms · Loss {snap.LossPercent}%";
+                string grade = string.IsNullOrEmpty(s.BufferbloatGrade) ? "Uncalibrated" : $"Bloat {s.BufferbloatGrade}";
+                TxtHudSubLeft.Text = $"{grade} · {topText}";
+                TxtHudSubRight.Text = profileLabel;
+            }
         }
 
         private void Window_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
@@ -165,6 +274,81 @@ namespace CryoNet.Views
                 {
                 }
             }
+        }
+
+        private void Window_MouseRightButtonUp(object sender, MouseButtonEventArgs e)
+        {
+            var s = SettingsService.Instance.Current;
+            var menu = new ContextMenu();
+            if (Application.Current?.Resources != null)
+                menu.Resources.MergedDictionaries.Add(Application.Current.Resources);
+
+            var mOpen = new MenuItem { Header = "Open CryoNet" };
+            mOpen.Click += (_, _) => App.CurrentApp?.ShowMainWindow();
+
+            var mSkins = new MenuItem { Header = "HUD Skin" };
+            foreach (HudSkin skin in Enum.GetValues<HudSkin>())
+            {
+                var item = new MenuItem
+                {
+                    Header = skin.ToString(),
+                    IsCheckable = true,
+                    IsChecked = s.HudSkin == skin
+                };
+                HudSkin chosen = skin;
+                item.Click += (_, _) =>
+                {
+                    s.HudSkin = chosen;
+                    SettingsService.Instance.Save();
+                };
+                mSkins.Items.Add(item);
+            }
+
+            var mPing = new MenuItem { Header = "Show Ping", IsCheckable = true, IsChecked = s.OverlayShowPing };
+            mPing.Click += (_, _) => { s.OverlayShowPing = !s.OverlayShowPing; SettingsService.Instance.Save(); };
+
+            var mSpark = new MenuItem { Header = "Mini Sparkline", IsCheckable = true, IsChecked = s.OverlayShowSparkline };
+            mSpark.Click += (_, _) => { s.OverlayShowSparkline = !s.OverlayShowSparkline; SettingsService.Instance.Save(); };
+
+            var mSnap = new MenuItem { Header = "Snap Corner" };
+            foreach (string c in new[] { "Free", "TopLeft", "TopRight", "BottomRight" })
+            {
+                string chosen = c;
+                var cItem = new MenuItem { Header = chosen, IsCheckable = true, IsChecked = s.OverlaySnapCorner == chosen };
+                cItem.Click += (_, _) => { s.OverlaySnapCorner = chosen; SettingsService.Instance.Save(); };
+                mSnap.Items.Add(cItem);
+            }
+
+            var mLock = new MenuItem { Header = "Click-Through Lock", IsCheckable = true, IsChecked = s.OverlayClickThrough };
+            mLock.Click += (_, _) => { s.OverlayClickThrough = !s.OverlayClickThrough; SettingsService.Instance.Save(); };
+
+            var mReset = new MenuItem { Header = "Reset HUD Position" };
+            mReset.Click += (_, _) =>
+            {
+                s.OverlaySnapCorner = "Free";
+                ResetPosition();
+                s.OverlayLeft = Left;
+                s.OverlayTop = Top;
+                SettingsService.Instance.Save(notify: false);
+            };
+
+            var mHide = new MenuItem { Header = "Hide HUD" };
+            mHide.Click += (_, _) => { s.OverlayEnabled = false; SettingsService.Instance.Save(); };
+
+            menu.Items.Add(mOpen);
+            menu.Items.Add(mSkins);
+            menu.Items.Add(mSnap);
+            menu.Items.Add(new Separator());
+            menu.Items.Add(mPing);
+            menu.Items.Add(mSpark);
+            menu.Items.Add(mLock);
+            menu.Items.Add(mReset);
+            menu.Items.Add(new Separator());
+            menu.Items.Add(mHide);
+
+            menu.PlacementTarget = this;
+            menu.IsOpen = true;
+            e.Handled = true;
         }
 
         protected override void OnClosed(EventArgs e)

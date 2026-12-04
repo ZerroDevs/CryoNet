@@ -1,32 +1,23 @@
 # CryoNet — Complete Feature Matrix (v0.0.100)
 
-## 1. Monitor, Tray & HUD
-- **Dual-Row Merged Tray Badge (`32×32`)**: Top Ice Blue (`#8DD0FA`) Download / Bottom Lime Green (`#C6D85D`) Upload crisp GDI badge hosted on `HWND_MESSAGE` (`-3`).
-- **Dark CryoTray Context Menu**: Custom-styled dark WPF menu (`Controls.xaml`) with live telemetry header, submenus (`Traffic Shaping`, `HUD Overlay`, `Hotspot`), `Game Analyzer`, `Flush DNS`, `Trim App RAM`, `Check for Updates`, `Exit`.
-- **Floating Ping & Bandwidth HUD (`Ctrl+Alt+N`)**: Draggable, click-through lock, **2s Hover Auto Click-Through**, **Fullscreen Game/Video Auto-Hide**, live Down/Up + Ping ms.
-- **Line Calibration + Bufferbloat (`Calibrate Line`)**: Measures idle baseline ping, Download Mbps under load, Upload Mbps under load, grades Bufferbloat (`A+` to `F`), and calibrates dynamic `Favor Ping` throttling.
-- **Multi-Hop Ping Breakdown**: Concurrent TTL Hop 1 (Router) + Hop 2 (ISP) + Destination latency diagnostics.
-- **Traffic Analysis Category Slots**: Live stacked bar classifying bandwidth into Gaming, VoIP, Streaming, Browser, P2P/Downloads, and System.
+## 1. Monitor, HUD Skins, Chart Tooltips & Automation
+- **Theme-Aware Snappable Floating HUD (`Ctrl+Alt+N`):** Matches Dark & Light theme palettes dynamically, supports `Compact`, `Detailed`, and `Gamer` skins, **Corner Snap** (`Free`, `TopLeft`, `TopRight`, `BottomRight`), multi-monitor bounds clamping, 24-sample **mini live sparkline**, right-click ContextMenu, opacity slider, 2s hover unlock, and fullscreen auto-hide.
+- **Interactive Chart Crosshair Tooltips:** Hovering the Monitor traffic graph or Game Analyzer charts tracks a live cursor showing exact time offset, DL/UL speeds, Ping, CPU %, and GPU %.
+- **Start with Windows (`--minimized`) & Auto-Gaming Switcher:** Elevated Scheduled Task (`CryoNet_AutoStart`) / HKCU Run fallback, plus automatic `Balanced` -> `Gaming` promotion while games run.
+- **Desktop Tray Balloon Alerts & Keyboard Shortcuts:** Cooldown-gated `NIF_INFO` alerts (Quotas 80%/100%, 3+ Ping Outages, Hotspot Joins, Updates) plus `Ctrl+1..8`, `Ctrl+F`, and `Esc` tray shortcuts.
+- **Connection Overview, Repair, Multi-Hop, Matrix & 8-Slot L7:** Adapter IPv4/Gateway/DNS/MTU + Copy IP, `Renew DHCP`/`Restart Adapter`/`Reset Winsock`, 8-region Game Server Ping Matrix, Line Calibration (`A+`..`F`), Ping Outage histogram, and 8 L7 slots.
+- **Silent Automatic RAM Optimizer (`MemoryTrimService`):** Background self-tuning compaction, transient cache pruning (`ReverseDnsCache`, `PidIoSamples`, `AppIconCacheService`), adaptive tray (`20 MB`) / active (`40 MB`) idle monitor, and working-set trim with zero UI clutter.
 
-## 2. Game Analyzer, Shaping & TCP Tuning
-- **5-Minute Game Analyzer**: 300-sample rolling ring for Ping/Jitter, Total CPU % vs Peak Single-Core %, GPU 3D % + RAM %, Internet BW, and auto-diagnosis banner.
-- **5-Tier Priority & Port Expressions**: DSCP QoS (`Highest=48`, `High=46`, `Normal=0`, `Low=8`, `Lowest=2`), port-range rules (`80,443,1000:1010`), `FG Boost` foreground window prioritization, and `Favor Ping`.
-- **Windows TCP / RWIN / MTU Optimizer**: Reads & optimizes TCP Auto-Tuning (RWIN), Congestion Provider, ECN, RSC, probe Path-MTU (`ping -f -l`), and active DNS cache warming.
-- **Built-in `spd` Console & `--cmd` CLI**: Interactive diagnostic bar (`cons`, `pingstat`, `netstat`, `prio`, `mtu`, `trim`, `flush`, `icsrepair`, `calibrate`, `help`).
-- **Net-Talk (`UDP 889`) & Phone Web Skin**: LAN subnet peer sharing (`TTL=1`) and responsive mobile HTML5 Web UI (`/`) on configured Remote API port.
+## 2. Apps Tree, Signer & RDAP Inspector, Filters, Stats CSV & Security
+- **Apps & Tree UX:** Cached real `.exe` icons, **All | Online | Listening | Blocked** chips, Sort selector (`Rate`, `Session`, `Name`, `Listen`), `LISTEN` socket badges, right-click ContextMenus, and split **DL Cap (Watch + Auto-Block)** / **UL Limit (QoS Enforced)** controls.
+- **Authenticode Signer & IP RDAP Inspector:** Info View verifies PE/Catalog digital signatures (`Signed` vs `Unsigned` warning) and provides 1-click IP WHOIS/ASN/Country CIDR lookup (`RDAP`) + 1-click **Block Remote IP**.
+- **Rules, Budgets, Schedules & Reports:** Inline Edit/Cancel for Filters/Quotas/Schedules, filter reordering (`▲`/`▼`), Rule Templates, `ipfilter.dat` blocklists, Interactive Ask Mode, Hourly CSV export (`ExportHourlyCsvReport`), and SHA-256 PIN lock.
 
-## 3. Apps Tree, Blocker, Filters, Quotas, Stats & Security
-- **Expandable IPv4 + IPv6 Connection Tree**: Live per-app rates sorted top usage first, Dedicated Blocked Apps section on top, TCP `SetTcpEntry` Kill, **Info View** side drawer (`FileVersionInfo`, reverse DNS, live per-app chart).
-- **Interactive Ask Mode (`BlockerPromptWindow`)**: Permanent or 15-min temporary Allow/Deny prompts with zone selector (`Any`, `Internet`, `LocalNetwork`).
-- **Custom Filters, Data + Time Budgets & Scheduler**: Domain/IP/Port/Zone firewall & QoS filters, volume/time quotas (`Session`/`Daily`/`Monthly`), cross-midnight schedules, and ProtoWall / eMule `ipfilter.dat` blocklist loader.
-- **Long-Term Stats, Connection History & Realtime Log**: Persistent `%APPDATA%\CryoNet\stats.json` hourly breakdown + top Apps/IPs/Ports + CSV log export.
-- **Permissions PIN, JSON Backup & Memory Trim**: SHA-256 rule lock, JSON Backup/Restore, Scroll-Lock LED indicator, and off-UI `MemoryTrimService`.
+## 3. DNS/DoH, Location Auto-Profiles, LAN Scanner & Hotspot
+- **Custom DNS, Leak Check & Wi-Fi Spectrum (`2.4 / 5 / 6 GHz`):** 9 DNS/DoH presets, Custom IPv4 DNS inputs, resolver leak check (`whoami.akamai.net`), and nearby BSSID channel crowding recommender.
+- **Network Location Auto-Profiles (SSID / Gateway):** Automatically switch Shaping Profile, Ask Mode, and Public Share Shield (`TCP 135,139,445` LAN block) when joining saved Wi-Fi SSIDs or gateways.
+- **PC Wi-Fi Hotspot & LAN Subnet Scanner:** SoftAP starter, QR join, ARP + parallel subnet scan with OUI vendors, per-device controls, and Windows ICS Repair.
 
-## 4. DNS/DoH Benchmark & PC Wi-Fi Hotspot
-- **1-Click DNS/DoH Switcher + Check All**: 9 presets + 5-probe multi-server latency & stability scoring + Windows 11 DoH templates.
-- **Wi-Fi Spectrum Recommender (`2.4 / 5 / 6 GHz`)**: Scans nearby BSSIDs and recommends the least-congested channel.
-- **PC Wi-Fi Hotspot**: SoftAP starter (Ethernet, Wi-Fi, VPN, USB tether), ZXing QR code join, ARP/MAC OUI client inspector, per-device Internet/Gaming toggles, Boot/Wake Auto-Start, and 1-click **Windows ICS Repair (`SharedAccess + icssvc`)**.
-
-## 5. Self-Updater & Installers
-- **GitHub Releases Self-Updater**: `Stable`/`Beta` channels, `vX -> vY` upgrade with `%` progress, Cancel, SHA-256 verification, verified rollback backup/restore, and `Successfully updated from vX to vY!` completion banner.
-- **Full & Lite Inno Installers + `Build-CryoNet.cmd`**: Automated publishing, Inno Setup compilation, portable ZIPs, and `.sha256` manifests.
+## 4. Settings, Full Update Lifecycle, Crash Diagnostics & Signed Installers
+- **CryoUtils-Style Settings & About/Updates UI:** Status health pills strip, 2-column appearance/HUD/security cards, full updater card (`AutoCheckUpdates`, `AutoInstallUpdates`, `SaveRollbackOnUpdate`, `Stable`/`Beta` channel, `Last checked`, `Clear Cache`, Rollback `Restore` & `Delete Backup`), crash logger (`crash.log`), and 1-click **Export Diagnostics (.zip)**.
+- **Full & Lite Inno Installers (`Build-CryoNet.cmd`):** Optional `signtool` Authenticode hook (`CRYONET_SIGN_THUMBPRINT`), `--cmd ip` smoke check, portable ZIPs, and `.sha256` manifests.

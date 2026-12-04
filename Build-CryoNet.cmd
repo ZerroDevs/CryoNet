@@ -13,6 +13,9 @@ if errorlevel 1 goto :fail
 dotnet run --project "Tests\CryoNet.Tests.csproj" -c Release
 if errorlevel 1 goto :fail
 
+bin\Release\net10.0-windows\CryoNet.exe --cmd ip >nul
+if errorlevel 1 goto :fail
+
 powershell -NoProfile -ExecutionPolicy Bypass -File "build-installer.ps1" -Variant All
 if errorlevel 1 goto :fail
 

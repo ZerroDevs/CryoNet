@@ -253,14 +253,18 @@ namespace CryoNet.Services
         {
             try
             {
-                if (_gpuCounters == null || (DateTime.UtcNow - _lastGpuEnumUtc).TotalSeconds > 30)
+                if (_gpuCounters == null || (DateTime.UtcNow - _lastGpuEnumUtc).TotalSeconds > 45)
                 {
                     _lastGpuEnumUtc = DateTime.UtcNow;
+                    if (_gpuCounters != null)
+                    {
+                        foreach (var old in _gpuCounters) { try { old.Dispose(); } catch { } }
+                    }
                     if (!PerformanceCounterCategory.Exists("GPU Engine")) return 0;
                     var cat = new PerformanceCounterCategory("GPU Engine");
                     var instances = cat.GetInstanceNames()
                         .Where(n => n.Contains("engtype_3D", StringComparison.OrdinalIgnoreCase))
-                        .Take(8)
+                        .Take(6)
                         .ToArray();
                     var list = new List<PerformanceCounter>();
                     foreach (var inst in instances)

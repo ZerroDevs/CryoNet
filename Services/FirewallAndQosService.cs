@@ -253,6 +253,27 @@ namespace CryoNet.Services
             return RunElevatedPowerShell(sb.ToString());
         });
 
+        public static Task<bool> ApplyFavorPingCeilingAsync(NetSettings settings) => Task.Run(() =>
+        {
+            const string policy = "CryoNet_FavorPing_Cap";
+            int capKbps = LineCalibrationService.ComputeFavorPingCapKbps(settings);
+            var sb = new StringBuilder();
+            sb.AppendLine($"Remove-NetQosPolicy -Name '{policy}' -Confirm:$false -ErrorAction SilentlyContinue");
+            if (settings.FavorPingMode && settings.GlobalLimiterEnabled && capKbps > 0)
+            {
+                long bps = MapThrottleKbpsToBitsPerSec(capKbps);
+                sb.AppendLine($"New-NetQosPolicy -Name '{policy}' -Default -ThrottleRateActionBitsPerSecond {bps} -ErrorAction SilentlyContinue | Out-Null");
+            }
+            return RunElevatedPowerShell(sb.ToString());
+        });
+
+        public static Task<bool> ClearTemporaryQosAsync(string exePath) => Task.Run(() =>
+        {
+            if (string.IsNullOrWhiteSpace(exePath)) return true;
+            string qosName = $"CryoNet_QoS_{BuildRuleId(exePath)}";
+            return RunElevatedPowerShell($"Remove-NetQosPolicy -Name '{qosName}' -Confirm:$false -ErrorAction SilentlyContinue");
+        });
+
         public static Task<bool> ApplyPortPriorityRulesAsync(NetSettings settings) => Task.Run(() =>
         {
             var sb = new StringBuilder();

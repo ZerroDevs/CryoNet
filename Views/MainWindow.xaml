@@ -2,15 +2,16 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="CryoNet"
-        Width="800" Height="620"
-        MinWidth="510" MinHeight="520"
+        Width="640" Height="690"
+        MinWidth="490" MinHeight="540"
         WindowStyle="None"
         AllowsTransparency="True"
         Background="Transparent"
         ResizeMode="CanResizeWithGrip"
         Icon="pack://application:,,,/Images/CryoNet.ico"
         SnapsToDevicePixels="True"
-        UseLayoutRounding="True">
+        UseLayoutRounding="True"
+        PreviewKeyDown="Window_PreviewKeyDown">
 
     <Border Background="{DynamicResource WindowBackgroundBrush}"
             BorderBrush="{DynamicResource WindowBorderBrush}"
@@ -49,72 +50,87 @@
                 </Grid>
             </Border>
 
-            <!-- Flush Underline Tabs -->
+            <!-- Flush Underline Tabs (wrap cleanly, zero horizontal scrollbar) -->
             <Border Grid.Row="1" Background="{DynamicResource HeaderBackgroundBrush}" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="0,0,0,1" Padding="8,0">
-                <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
-                    <StackPanel Orientation="Horizontal">
-                        <RadioButton x:Name="TabMonitor" Content="{DynamicResource Nav_Monitor}" GroupName="NetNav" IsChecked="True" Checked="Tab_Checked" Style="{StaticResource FlushTabBtn}"/>
-                        <RadioButton x:Name="TabGame" Content="{DynamicResource Nav_Game}" GroupName="NetNav" Checked="Tab_Checked" Style="{StaticResource FlushTabBtn}"/>
-                        <RadioButton x:Name="TabApps" Content="{DynamicResource Nav_Apps}" GroupName="NetNav" Checked="Tab_Checked" Style="{StaticResource FlushTabBtn}"/>
-                        <RadioButton x:Name="TabRules" Content="{DynamicResource Nav_Rules}" GroupName="NetNav" Checked="Tab_Checked" Style="{StaticResource FlushTabBtn}"/>
-                        <RadioButton x:Name="TabStats" Content="{DynamicResource Nav_Stats}" GroupName="NetNav" Checked="Tab_Checked" Style="{StaticResource FlushTabBtn}"/>
-                        <RadioButton x:Name="TabDns" Content="{DynamicResource Nav_DnsWifi}" GroupName="NetNav" Checked="Tab_Checked" Style="{StaticResource FlushTabBtn}"/>
-                        <RadioButton x:Name="TabHotspot" Content="{DynamicResource Nav_Hotspot}" GroupName="NetNav" Checked="Tab_Checked" Style="{StaticResource FlushTabBtn}"/>
-                        <RadioButton x:Name="TabSettings" Content="{DynamicResource Nav_Settings}" GroupName="NetNav" Checked="Tab_Checked" Style="{StaticResource FlushTabBtn}"/>
-                    </StackPanel>
-                </ScrollViewer>
+                <WrapPanel>
+                    <RadioButton x:Name="TabMonitor" Content="{DynamicResource Nav_Monitor}" GroupName="NetNav" IsChecked="True" Checked="Tab_Checked" Style="{StaticResource FlushTabBtn}" Padding="8,6" FontSize="11"/>
+                    <RadioButton x:Name="TabGame" Content="{DynamicResource Nav_Game}" GroupName="NetNav" Checked="Tab_Checked" Style="{StaticResource FlushTabBtn}" Padding="8,6" FontSize="11"/>
+                    <RadioButton x:Name="TabApps" Content="{DynamicResource Nav_Apps}" GroupName="NetNav" Checked="Tab_Checked" Style="{StaticResource FlushTabBtn}" Padding="8,6" FontSize="11"/>
+                    <RadioButton x:Name="TabRules" Content="{DynamicResource Nav_Rules}" GroupName="NetNav" Checked="Tab_Checked" Style="{StaticResource FlushTabBtn}" Padding="8,6" FontSize="11"/>
+                    <RadioButton x:Name="TabStats" Content="{DynamicResource Nav_Stats}" GroupName="NetNav" Checked="Tab_Checked" Style="{StaticResource FlushTabBtn}" Padding="8,6" FontSize="11"/>
+                    <RadioButton x:Name="TabDns" Content="{DynamicResource Nav_DnsWifi}" GroupName="NetNav" Checked="Tab_Checked" Style="{StaticResource FlushTabBtn}" Padding="8,6" FontSize="11"/>
+                    <RadioButton x:Name="TabHotspot" Content="{DynamicResource Nav_Hotspot}" GroupName="NetNav" Checked="Tab_Checked" Style="{StaticResource FlushTabBtn}" Padding="8,6" FontSize="11"/>
+                    <RadioButton x:Name="TabSettings" Content="{DynamicResource Nav_Settings}" GroupName="NetNav" Checked="Tab_Checked" Style="{StaticResource FlushTabBtn}" Padding="8,6" FontSize="11"/>
+                </WrapPanel>
             </Border>
 
-            <!-- Global Control Strip -->
+            <!-- Global Control Strip (auto-wraps cleanly, zero horizontal scrollbar) -->
             <Border Grid.Row="2" Background="{DynamicResource InsetBackgroundBrush}" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="0,0,0,1" Padding="12,5">
-                <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
-                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <StackPanel Orientation="Horizontal" Margin="0,2,10,2">
+                        <TextBlock Text="{DynamicResource Tb_Profile}" Foreground="{DynamicResource TextMutedBrush}" FontSize="10" VerticalAlignment="Center" Margin="0,0,5,0"/>
+                        <ComboBox x:Name="CmbShapingProfile" Style="{StaticResource CryoComboBox}" Width="126" SelectionChanged="CmbShapingProfile_SelectionChanged">
+                            <ComboBoxItem Tag="Balanced" Content="Balanced"/>
+                            <ComboBoxItem Tag="Gaming" Content="Gaming Low-Latency"/>
+                            <ComboBoxItem Tag="Streaming" Content="Streaming &amp; Calls"/>
+                            <ComboBoxItem Tag="MaxDownload" Content="Max Download"/>
+                        </ComboBox>
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" Margin="0,2,10,2">
                         <TextBlock Text="{DynamicResource Tb_Units}" Foreground="{DynamicResource TextMutedBrush}" FontSize="10" VerticalAlignment="Center" Margin="0,0,5,0"/>
-                        <ComboBox x:Name="CmbUnits" Style="{StaticResource CryoComboBox}" Width="66" SelectionChanged="CmbUnits_SelectionChanged" Margin="0,0,10,0">
+                        <ComboBox x:Name="CmbUnits" Style="{StaticResource CryoComboBox}" Width="66" SelectionChanged="CmbUnits_SelectionChanged">
                             <ComboBoxItem Tag="Auto" Content="Auto"/>
                             <ComboBoxItem Tag="Bytes" Content="B/s"/>
                             <ComboBoxItem Tag="Kilobytes" Content="KB/s"/>
                             <ComboBoxItem Tag="Megabytes" Content="MB/s"/>
                         </ComboBox>
-                        <CheckBox x:Name="ChkBlockerOn" Style="{StaticResource CryoCheckBox}" Content="{DynamicResource Tb_BlockerOn}" FontSize="10.5" Checked="GlobalToggle_Changed" Unchecked="GlobalToggle_Changed" Margin="0,0,10,0"/>
-                        <CheckBox x:Name="ChkLimiterOn" Style="{StaticResource CryoCheckBox}" Content="{DynamicResource Tb_LimiterOn}" FontSize="10.5" Checked="GlobalToggle_Changed" Unchecked="GlobalToggle_Changed" Margin="0,0,10,0"/>
-                        <CheckBox x:Name="ChkPriorityOn" Style="{StaticResource CryoCheckBox}" Content="{DynamicResource Tb_PrioritiesOn}" FontSize="10.5" Checked="GlobalToggle_Changed" Unchecked="GlobalToggle_Changed" Margin="0,0,10,0"/>
-                        <CheckBox x:Name="ChkFavorPing" Style="{StaticResource CryoCheckBox}" Content="{DynamicResource Tb_FavorPing}" FontSize="10.5" Checked="CfpsShapingToggle_Changed" Unchecked="CfpsShapingToggle_Changed" Margin="0,0,10,0"/>
-                        <CheckBox x:Name="ChkFgBoost" Style="{StaticResource CryoCheckBox}" Content="{DynamicResource Tb_FgBoost}" FontSize="10.5" Checked="CfpsShapingToggle_Changed" Unchecked="CfpsShapingToggle_Changed" Margin="0,0,10,0"/>
-                        <CheckBox x:Name="ChkAskMode" Style="{StaticResource CryoCheckBox}" Content="{DynamicResource Tb_AskMode}" FontSize="10.5" Checked="GlobalToggle_Changed" Unchecked="GlobalToggle_Changed"/>
                     </StackPanel>
-                </ScrollViewer>
+                    <CheckBox x:Name="ChkBlockerOn" Style="{StaticResource CryoCheckBox}" Content="{DynamicResource Tb_BlockerOn}" FontSize="10.5" Checked="GlobalToggle_Changed" Unchecked="GlobalToggle_Changed" Margin="0,3,10,3"/>
+                    <CheckBox x:Name="ChkLimiterOn" Style="{StaticResource CryoCheckBox}" Content="{DynamicResource Tb_LimiterOn}" FontSize="10.5" Checked="GlobalToggle_Changed" Unchecked="GlobalToggle_Changed" Margin="0,3,10,3"/>
+                    <CheckBox x:Name="ChkPriorityOn" Style="{StaticResource CryoCheckBox}" Content="{DynamicResource Tb_PrioritiesOn}" FontSize="10.5" Checked="GlobalToggle_Changed" Unchecked="GlobalToggle_Changed" Margin="0,3,10,3"/>
+                    <CheckBox x:Name="ChkFavorPing" Style="{StaticResource CryoCheckBox}" Content="{DynamicResource Tb_FavorPing}" FontSize="10.5" Checked="CfpsShapingToggle_Changed" Unchecked="CfpsShapingToggle_Changed" Margin="0,3,10,3"/>
+                    <CheckBox x:Name="ChkFgBoost" Style="{StaticResource CryoCheckBox}" Content="{DynamicResource Tb_FgBoost}" FontSize="10.5" Checked="CfpsShapingToggle_Changed" Unchecked="CfpsShapingToggle_Changed" Margin="0,3,10,3"/>
+                    <CheckBox x:Name="ChkAskMode" Style="{StaticResource CryoCheckBox}" Content="{DynamicResource Tb_AskMode}" FontSize="10.5" Checked="GlobalToggle_Changed" Unchecked="GlobalToggle_Changed" Margin="0,3,0,3"/>
+                </WrapPanel>
             </Border>
 
             <!-- Main Content Workspace -->
             <Grid Grid.Row="3">
 
-                <!-- 1. MONITOR PANEL (CryoTray Hero + Sparkline Graph + Adapter + Global Limit) -->
-                <ScrollViewer x:Name="PanelMonitor" VerticalScrollBarVisibility="Auto" Padding="14,12">
+                <!-- 1. MONITOR PANEL (CryoTray Hero + Sparkline Graph + Adapter + Global Limit + Speed Guide) -->
+                <ScrollViewer x:Name="PanelMonitor" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="12,10">
                     <StackPanel>
-                        <Border CornerRadius="5" ClipToBounds="True" Margin="0,0,0,10" Padding="12,10">
-                            <Border.Background>
-                                <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-                                    <GradientStop Color="#1F4E78" Offset="0.0"/>
-                                    <GradientStop Color="#167AA6" Offset="1.0"/>
-                                </LinearGradientBrush>
-                            </Border.Background>
+                        <Border x:Name="BannerElevation" Background="{DynamicResource WarnBannerBgBrush}" BorderBrush="{DynamicResource WarnBannerBorderBrush}" BorderThickness="1" CornerRadius="4" Padding="10,7" Margin="0,0,0,8" Visibility="Collapsed">
+                            <DockPanel>
+                                <Button Content="{DynamicResource Mon_RestartAdmin}" Style="{StaticResource PrimaryBtn}" Padding="10,4" FontSize="10" DockPanel.Dock="Right" Click="BtnRestartAsAdmin_Click"/>
+                                <TextBlock Text="Standard mode: Windows Firewall blocking, NetQoS priorities, and TCP/MTU tuning need Administrator rights." Foreground="{DynamicResource WarnBannerTextBrush}" FontSize="10.5" FontWeight="SemiBold" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,8,0"/>
+                            </DockPanel>
+                        </Border>
+
+                        <Border Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1" CornerRadius="4" Margin="0,0,0,8" ClipToBounds="True">
                             <Grid>
                                 <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="3"/>
                                     <ColumnDefinition Width="*"/>
-                                    <ColumnDefinition Width="Auto"/>
                                 </Grid.ColumnDefinitions>
-                                <StackPanel Grid.Column="0">
-                                    <TextBlock x:Name="TxtHeroConnection" Text="Active Internet" Foreground="#E0F2FE" FontSize="13" FontWeight="SemiBold"/>
-                                    <TextBlock x:Name="TxtHeroSub" Text="Live monitoring active" Foreground="#BAE6FD" FontSize="10.5" Margin="0,2,0,0"/>
-                                </StackPanel>
-                                <Border Grid.Column="1" Background="#33000000" BorderBrush="#44FFFFFF" BorderThickness="1" CornerRadius="4" Padding="8,4" VerticalAlignment="Center">
-                                    <TextBlock x:Name="TxtHeroPingBadge" Text="-- ms" Foreground="White" FontSize="12" FontWeight="Bold"/>
-                                </Border>
+                                <Border Grid.Column="0" Background="{DynamicResource AccentBrush}"/>
+                                <Grid Grid.Column="1" Margin="11,8">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                                        <TextBlock x:Name="TxtHeroConnection" Text="Active Internet" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12.5" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                                        <TextBlock x:Name="TxtHeroSub" Text="Live monitoring active" Foreground="{DynamicResource TextMutedBrush}" FontSize="10" Margin="0,2,0,0" TextTrimming="CharacterEllipsis"/>
+                                    </StackPanel>
+                                    <Border Grid.Column="1" Background="{DynamicResource InsetBackgroundBrush}" BorderBrush="{DynamicResource BorderStrongBrush}" BorderThickness="1" CornerRadius="4" Padding="9,4" VerticalAlignment="Center" Margin="8,0,0,0">
+                                        <TextBlock x:Name="TxtHeroPingBadge" Text="-- ms" Foreground="{DynamicResource SuccessBrush}" FontSize="11.5" FontWeight="Bold"/>
+                                    </Border>
+                                </Grid>
                             </Grid>
                         </Border>
 
-                        <Grid Margin="0,0,0,10">
+                        <Grid Margin="0,0,0,8">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*"/>
                                 <ColumnDefinition Width="8"/>
@@ -122,59 +138,71 @@
                                 <ColumnDefinition Width="8"/>
                                 <ColumnDefinition Width="*"/>
                             </Grid.ColumnDefinitions>
-                            <Border Grid.Column="0" Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1" CornerRadius="4" Padding="10,8">
+                            <Border Grid.Column="0" Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1" CornerRadius="4" Padding="10,7">
                                 <StackPanel>
-                                    <TextBlock Text="{DynamicResource Mon_Download}" Foreground="{DynamicResource DownloadBrush}" FontSize="10.5" FontWeight="SemiBold"/>
-                                    <TextBlock x:Name="TxtDownSpeed" Text="0 B/s" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="15" FontWeight="Bold" Margin="0,2,0,0"/>
+                                    <TextBlock Text="{DynamicResource Mon_Download}" Foreground="{DynamicResource DownloadBrush}" FontSize="10" FontWeight="SemiBold"/>
+                                    <TextBlock x:Name="TxtDownSpeed" Text="0 B/s" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="14.5" FontWeight="Bold" Margin="0,2,0,0"/>
                                     <TextBlock x:Name="TxtDownTotal" Text="Session: 0 B" Foreground="{DynamicResource TextMutedBrush}" FontSize="9.5" Margin="0,2,0,0"/>
                                 </StackPanel>
                             </Border>
-                            <Border Grid.Column="2" Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1" CornerRadius="4" Padding="10,8">
+                            <Border Grid.Column="2" Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1" CornerRadius="4" Padding="10,7">
                                 <StackPanel>
-                                    <TextBlock Text="{DynamicResource Mon_Upload}" Foreground="{DynamicResource UploadBrush}" FontSize="10.5" FontWeight="SemiBold"/>
-                                    <TextBlock x:Name="TxtUpSpeed" Text="0 B/s" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="15" FontWeight="Bold" Margin="0,2,0,0"/>
+                                    <TextBlock Text="{DynamicResource Mon_Upload}" Foreground="{DynamicResource UploadBrush}" FontSize="10" FontWeight="SemiBold"/>
+                                    <TextBlock x:Name="TxtUpSpeed" Text="0 B/s" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="14.5" FontWeight="Bold" Margin="0,2,0,0"/>
                                     <TextBlock x:Name="TxtUpTotal" Text="Session: 0 B" Foreground="{DynamicResource TextMutedBrush}" FontSize="9.5" Margin="0,2,0,0"/>
                                 </StackPanel>
                             </Border>
-                            <Border Grid.Column="4" Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1" CornerRadius="4" Padding="10,8">
+                            <Border Grid.Column="4" Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1" CornerRadius="4" Padding="10,7">
                                 <StackPanel>
-                                    <TextBlock Text="{DynamicResource Mon_Ping}" Foreground="{DynamicResource SuccessBrush}" FontSize="10.5" FontWeight="SemiBold"/>
-                                    <TextBlock x:Name="TxtPingStat" Text="-- ms" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="15" FontWeight="Bold" Margin="0,2,0,0"/>
-                                    <TextBlock x:Name="TxtJitterLoss" Text="Jitter 0 ms · 0% loss" Foreground="{DynamicResource TextMutedBrush}" FontSize="9.5" Margin="0,2,0,0"/>
+                                    <TextBlock Text="{DynamicResource Mon_Ping}" Foreground="{DynamicResource SuccessBrush}" FontSize="10" FontWeight="SemiBold"/>
+                                    <TextBlock x:Name="TxtPingStat" Text="-- ms" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="14.5" FontWeight="Bold" Margin="0,2,0,0"/>
+                                    <TextBlock x:Name="TxtJitterLoss" Text="Jitter 0 ms · 0% loss" Foreground="{DynamicResource TextMutedBrush}" FontSize="9.5" Margin="0,2,0,0" TextTrimming="CharacterEllipsis"/>
                                 </StackPanel>
                             </Border>
                         </Grid>
 
-                        <Border Background="{DynamicResource ChartBackgroundBrush}" BorderBrush="{DynamicResource BorderStrongBrush}" BorderThickness="1" CornerRadius="4" Padding="10,8" Margin="0,0,0,10">
-                            <Grid Height="150">
+                        <Border Background="{DynamicResource ChartBackgroundBrush}" BorderBrush="{DynamicResource BorderStrongBrush}" BorderThickness="1" CornerRadius="4" Padding="10,8" Margin="0,0,0,8">
+                            <Grid x:Name="GraphGrid" Height="126" Background="Transparent" MouseMove="GraphGrid_MouseMove" MouseLeave="GraphGrid_MouseLeave">
                                 <Canvas x:Name="GraphCanvas" ClipToBounds="True">
-                                    <Line X1="0" Y1="37" X2="800" Y2="37" Stroke="#242424" StrokeThickness="1" StrokeDashArray="3,3"/>
-                                    <Line X1="0" Y1="75" X2="800" Y2="75" Stroke="#242424" StrokeThickness="1" StrokeDashArray="3,3"/>
-                                    <Line X1="0" Y1="112" X2="800" Y2="112" Stroke="#242424" StrokeThickness="1" StrokeDashArray="3,3"/>
+                                    <Line X1="0" Y1="32" X2="800" Y2="32" Stroke="{DynamicResource ChartGridBrush}" StrokeThickness="1" StrokeDashArray="3,3"/>
+                                    <Line X1="0" Y1="63" X2="800" Y2="63" Stroke="{DynamicResource ChartGridBrush}" StrokeThickness="1" StrokeDashArray="3,3"/>
+                                    <Line X1="0" Y1="94" X2="800" Y2="94" Stroke="{DynamicResource ChartGridBrush}" StrokeThickness="1" StrokeDashArray="3,3"/>
+                                    <Polygon x:Name="AreaDownload" Fill="{DynamicResource DownloadBrush}" Opacity="0.14"/>
+                                    <Polygon x:Name="AreaUpload" Fill="{DynamicResource UploadBrush}" Opacity="0.12"/>
                                     <Polyline x:Name="LineDownload" Stroke="{DynamicResource DownloadBrush}" StrokeThickness="2" StrokeLineJoin="Round"/>
-                                    <Polyline x:Name="LineUpload" Stroke="{DynamicResource UploadBrush}" StrokeThickness="1.7" StrokeLineJoin="Round"/>
+                                    <Polyline x:Name="LineUpload" Stroke="{DynamicResource UploadBrush}" StrokeThickness="1.6" StrokeLineJoin="Round"/>
+                                    <Line x:Name="MonitorCrosshair" X1="0" Y1="0" X2="0" Y2="126" Stroke="{DynamicResource AccentTextBrush}" StrokeThickness="1" StrokeDashArray="2,2" Visibility="Collapsed"/>
                                 </Canvas>
-                                <TextBlock x:Name="TxtGraphPeak" Text="Peak: 0 B/s" Foreground="{DynamicResource TextMutedBrush}" FontSize="9.5" HorizontalAlignment="Right" VerticalAlignment="Top"/>
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Top" IsHitTestVisible="False">
+                                    <Ellipse Width="6" Height="6" Fill="{DynamicResource DownloadBrush}" VerticalAlignment="Center" Margin="0,0,4,0"/>
+                                    <TextBlock Text="DL" Foreground="{DynamicResource TextMutedBrush}" FontSize="9" Margin="0,0,8,0"/>
+                                    <Ellipse Width="6" Height="6" Fill="{DynamicResource UploadBrush}" VerticalAlignment="Center" Margin="0,0,4,0"/>
+                                    <TextBlock Text="UL" Foreground="{DynamicResource TextMutedBrush}" FontSize="9"/>
+                                </StackPanel>
+                                <TextBlock x:Name="TxtGraphPeak" Text="Peak: 0 B/s" Foreground="{DynamicResource TextMutedBrush}" FontSize="9.5" HorizontalAlignment="Right" VerticalAlignment="Top" IsHitTestVisible="False"/>
+                                <Border x:Name="MonitorTooltipBox" Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource BorderStrongBrush}" BorderThickness="1" CornerRadius="3" Padding="6,3" HorizontalAlignment="Center" VerticalAlignment="Top" Visibility="Collapsed" IsHitTestVisible="False">
+                                    <TextBlock x:Name="TxtMonitorTooltip" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="9.5"/>
+                                </Border>
                             </Grid>
                         </Border>
 
-                        <Grid Margin="0,0,0,10">
+                        <Grid Margin="0,0,0,8">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*"/>
-                                <ColumnDefinition Width="10"/>
-                                <ColumnDefinition Width="260"/>
+                                <ColumnDefinition Width="8"/>
+                                <ColumnDefinition Width="210"/>
                             </Grid.ColumnDefinitions>
-                            <Border Grid.Column="0" Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1" CornerRadius="4" Padding="10,8">
+                            <Border Grid.Column="0" Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1" CornerRadius="4" Padding="10,7">
                                 <StackPanel>
-                                    <TextBlock Text="{DynamicResource Mon_Adapter}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="11.5" FontWeight="SemiBold"/>
-                                    <TextBlock Text="{DynamicResource Mon_AdapterDesc}" Foreground="{DynamicResource TextMutedBrush}" FontSize="10" Margin="0,1,0,6"/>
+                                    <TextBlock Text="{DynamicResource Mon_Adapter}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="11" FontWeight="SemiBold"/>
+                                    <TextBlock Text="{DynamicResource Mon_AdapterDesc}" Foreground="{DynamicResource TextMutedBrush}" FontSize="9.5" Margin="0,1,0,5" TextTrimming="CharacterEllipsis"/>
                                     <ComboBox x:Name="CmbAdapters" Style="{StaticResource CryoComboBox}" SelectionChanged="CmbAdapters_SelectionChanged"/>
                                 </StackPanel>
                             </Border>
-                            <Border Grid.Column="2" Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1" CornerRadius="4" Padding="10,8">
+                            <Border Grid.Column="2" Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1" CornerRadius="4" Padding="10,7">
                                 <StackPanel>
-                                    <TextBlock Text="Global Machine Limit (PC)" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="11.5" FontWeight="SemiBold"/>
-                                    <TextBlock Text="Default QoS cap across all outbound apps." Foreground="{DynamicResource TextMutedBrush}" FontSize="10" Margin="0,1,0,6"/>
+                                    <TextBlock Text="Global Machine Limit (PC)" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="11" FontWeight="SemiBold"/>
+                                    <TextBlock Text="Default outbound QoS cap." Foreground="{DynamicResource TextMutedBrush}" FontSize="9.5" Margin="0,1,0,5"/>
                                     <ComboBox x:Name="CmbGlobalLimit" Style="{StaticResource CryoComboBox}" SelectionChanged="CmbGlobalLimit_SelectionChanged">
                                         <ComboBoxItem Tag="0" Content="Unlimited"/>
                                         <ComboBoxItem Tag="512" Content="512 KB/s"/>
@@ -187,12 +215,26 @@
                             </Border>
                         </Grid>
 
-                        <!-- Traffic Analysis Category Slots Bar -->
-                        <Border Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1" CornerRadius="4" Padding="10,7" Margin="0,0,0,10">
+                        <!-- Connection Overview Strip (cFosSpeed Connections / Current IP) -->
+                        <Border Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1" CornerRadius="4" Padding="10,7" Margin="0,0,0,8">
+                            <DockPanel>
+                                <Button Content="{DynamicResource Mon_CopyIp}" Style="{StaticResource SecondaryBtn}" Padding="9,3" FontSize="10" DockPanel.Dock="Right" VerticalAlignment="Center" Click="BtnCopyAdapterIp_Click"/>
+                                <StackPanel Margin="0,0,8,0">
+                                    <TextBlock Text="{DynamicResource Mon_AdapterOverview}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="11" FontWeight="SemiBold"/>
+                                    <TextBlock x:Name="TxtAdapterOverview" Text="IPv4: - · Gateway: - · DNS: - · Link: -" Foreground="{DynamicResource TextMutedBrush}" FontSize="10" Margin="0,2,0,0" TextWrapping="Wrap"/>
+                                </StackPanel>
+                            </DockPanel>
+                        </Border>
+
+                        <!-- Traffic Analysis Category Slots Bar (8 L7 Slots) -->
+                        <Border Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1" CornerRadius="4" Padding="10,7" Margin="0,0,0,8">
                             <StackPanel>
                                 <DockPanel Margin="0,0,0,5">
-                                    <TextBlock Text="Traffic Analysis Slots (% Breakdown)" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="11" FontWeight="SemiBold" DockPanel.Dock="Left"/>
-                                    <TextBlock x:Name="TxtSlotsLegend" Text="Gaming · VoIP · Streaming · Browser · Downloads · System" Foreground="{DynamicResource TextMutedBrush}" FontSize="9.5" DockPanel.Dock="Right" HorizontalAlignment="Right"/>
+                                    <Button Content="Gaming Profile" Style="{StaticResource SecondaryBtn}" Padding="7,2" FontSize="9.5" DockPanel.Dock="Right" Click="BtnBoostGamingSlots_Click"/>
+                                    <StackPanel Margin="0,0,8,0">
+                                        <TextBlock Text="Traffic Analysis Slots (L7 % Breakdown)" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="11" FontWeight="SemiBold"/>
+                                        <TextBlock x:Name="TxtSlotsLegend" Text="Gaming · VoIP · Stream · Web · Cloud · Mail · DL · Sys" Foreground="{DynamicResource TextMutedBrush}" FontSize="9.5"/>
+                                    </StackPanel>
                                 </DockPanel>
                                 <Grid Height="10" ClipToBounds="True">
                                     <Grid.ColumnDefinitions>
@@ -200,63 +242,97 @@
                                         <ColumnDefinition x:Name="ColSlotVoip" Width="*"/>
                                         <ColumnDefinition x:Name="ColSlotStream" Width="*"/>
                                         <ColumnDefinition x:Name="ColSlotBrowser" Width="*"/>
+                                        <ColumnDefinition x:Name="ColSlotCloud" Width="*"/>
+                                        <ColumnDefinition x:Name="ColSlotMail" Width="*"/>
                                         <ColumnDefinition x:Name="ColSlotP2p" Width="*"/>
                                         <ColumnDefinition x:Name="ColSlotSys" Width="*"/>
                                     </Grid.ColumnDefinitions>
                                     <Border Grid.Column="0" Background="#22C55E" ToolTip="Gaming"/>
-                                    <Border Grid.Column="1" Background="#A855F7" ToolTip="VoIP"/>
+                                    <Border Grid.Column="1" Background="#A855F7" ToolTip="VoIP &amp; Calls"/>
                                     <Border Grid.Column="2" Background="#EC4899" ToolTip="Streaming"/>
-                                    <Border Grid.Column="3" Background="#2B88D8" ToolTip="Browser"/>
-                                    <Border Grid.Column="4" Background="#F59E0B" ToolTip="P2P / Downloads"/>
-                                    <Border Grid.Column="5" Background="#52525B" ToolTip="System / Other"/>
+                                    <Border Grid.Column="3" Background="#2B88D8" ToolTip="Web Browser"/>
+                                    <Border Grid.Column="4" Background="#14B8A6" ToolTip="Cloud &amp; Windows Updates"/>
+                                    <Border Grid.Column="5" Background="#6366F1" ToolTip="Mail, SSH &amp; Remote"/>
+                                    <Border Grid.Column="6" Background="#F59E0B" ToolTip="P2P &amp; Downloads"/>
+                                    <Border Grid.Column="7" Background="#52525B" ToolTip="System &amp; DNS"/>
                                 </Grid>
+                                <TextBlock x:Name="TxtSlotsDetail" Text="Waiting for active app traffic..." Foreground="{DynamicResource TextMutedBrush}" FontSize="9.5" Margin="0,4,0,0" TextWrapping="Wrap"/>
                             </StackPanel>
                         </Border>
 
                         <!-- TCP Stack, RWIN & Path-MTU Optimizer -->
-                        <Border Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1" CornerRadius="4" Padding="10,8" Margin="0,0,0,10">
-                            <DockPanel>
-                                <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center">
-                                    <Button Content="Probe MTU" Style="{StaticResource SecondaryBtn}" Padding="9,4" FontSize="10" Click="BtnProbeMtu_Click" Margin="0,0,6,0"/>
-                                    <Button Content="Optimize RWIN / TCP" Style="{StaticResource PrimaryBtn}" Padding="10,4" FontSize="10" Click="BtnOptimizeTcp_Click"/>
-                                </StackPanel>
-                                <StackPanel>
-                                    <TextBlock Text="TCP Stack, RWIN Expansion &amp; Adapter Offloads" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="11.5" FontWeight="SemiBold"/>
-                                    <TextBlock x:Name="TxtTcpStackSummary" Text="Inspecting Windows TCP Auto-Tuning, ECN, RSC &amp; MTU..." Foreground="{DynamicResource TextMutedBrush}" FontSize="10" Margin="0,2,0,0"/>
-                                </StackPanel>
-                            </DockPanel>
+                        <Border Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1" CornerRadius="4" Padding="10,7" Margin="0,0,0,8">
+                            <StackPanel>
+                                <TextBlock Text="TCP Stack, RWIN Expansion &amp; Path-MTU" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="11" FontWeight="SemiBold"/>
+                                <TextBlock x:Name="TxtTcpStackSummary" Text="Inspecting Windows TCP Auto-Tuning, ECN, RSC &amp; MTU..." Foreground="{DynamicResource TextMutedBrush}" FontSize="9.5" Margin="0,2,0,6" TextWrapping="Wrap"/>
+                                <WrapPanel>
+                                    <ComboBox x:Name="CmbTcpProfile" Style="{StaticResource CryoComboBox}" Width="122" Margin="0,0,6,4" ToolTip="TCP / RWIN Tuning Profile">
+                                        <ComboBoxItem Tag="Balanced" Content="Balanced TCP"/>
+                                        <ComboBoxItem Tag="Gaming" Content="Gaming Latency"/>
+                                        <ComboBoxItem Tag="Throughput" Content="Max RWIN"/>
+                                        <ComboBoxItem Tag="Default" Content="Windows Default"/>
+                                    </ComboBox>
+                                    <Button Content="Apply TCP" Style="{StaticResource PrimaryBtn}" Padding="9,4" FontSize="10" Click="BtnOptimizeTcp_Click" Margin="0,0,6,4"/>
+                                    <Button Content="Probe MTU" Style="{StaticResource SecondaryBtn}" Padding="8,4" FontSize="10" Click="BtnProbeMtu_Click" Margin="0,0,6,4"/>
+                                    <Button x:Name="BtnApplyMtu" Content="{DynamicResource Mon_ApplyMtu}" Style="{StaticResource SecondaryBtn}" Padding="8,4" FontSize="10" Click="BtnApplyMtu_Click" IsEnabled="False" Margin="0,0,0,4"/>
+                                </WrapPanel>
+                            </StackPanel>
                         </Border>
 
-                        <!-- Line Calibration + Bufferbloat & Multi-Hop Ping Breakdown -->
-                        <Border Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1" CornerRadius="4" Padding="10,8">
+                        <!-- Line Calibration + Ping Health & Speed Guide -->
+                        <Border Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1" CornerRadius="4" Padding="10,7">
                             <StackPanel>
-                                <DockPanel Margin="0,0,0,6">
-                                    <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center">
-                                        <Button x:Name="BtnProbeMultiHop" Content="Multi-Hop Ping" Style="{StaticResource SecondaryBtn}" Padding="9,4" FontSize="10" Click="BtnProbeMultiHop_Click" Margin="0,0,6,0"/>
-                                        <Button x:Name="BtnCalibrateLine" Content="Calibrate Line &amp; Bufferbloat" Style="{StaticResource PrimaryBtn}" Padding="10,4" FontSize="10" Click="BtnCalibrateLine_Click"/>
-                                    </StackPanel>
-                                    <StackPanel>
-                                        <TextBlock Text="Line Calibration, Bufferbloat &amp; Multi-Hop Ping" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="11.5" FontWeight="SemiBold"/>
-                                        <TextBlock x:Name="TxtCalibrationSummary" Text="Not calibrated yet — measures Download, Upload &amp; Latency under load (A+..F)." Foreground="{DynamicResource TextMutedBrush}" FontSize="10" Margin="0,2,0,0"/>
-                                    </StackPanel>
-                                </DockPanel>
-                                <TextBlock x:Name="TxtMultiHopSummary" Text="Multi-Hop: Click 'Multi-Hop Ping' to isolate Router Hop 1 vs ISP Hop 2 vs Target." Foreground="{DynamicResource AccentTextBrush}" FontSize="10" TextWrapping="Wrap"/>
+                                <TextBlock Text="Line Calibration, Bufferbloat &amp; Multi-Hop Ping" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="11" FontWeight="SemiBold"/>
+                                <TextBlock x:Name="TxtCalibrationSummary" Text="Not calibrated yet: measures Download, Upload &amp; Latency under load (A+..F)." Foreground="{DynamicResource TextMutedBrush}" FontSize="9.5" Margin="0,2,0,6" TextWrapping="Wrap"/>
+                                <WrapPanel Margin="0,0,0,6">
+                                    <Button x:Name="BtnCalibrateLine" Content="Calibrate Line &amp; Bufferbloat" Style="{StaticResource PrimaryBtn}" Padding="10,4" FontSize="10" Click="BtnCalibrateLine_Click" Margin="0,0,6,4"/>
+                                    <Button x:Name="BtnProbeMultiHop" Content="Multi-Hop Ping" Style="{StaticResource SecondaryBtn}" Padding="9,4" FontSize="10" Click="BtnProbeMultiHop_Click" Margin="0,0,6,4"/>
+                                    <Button x:Name="BtnGamePingMatrix" Content="{DynamicResource Mon_PingMatrix}" Style="{StaticResource SecondaryBtn}" Padding="9,4" FontSize="10" Click="BtnGamePingMatrix_Click" Margin="0,0,0,4"/>
+                                </WrapPanel>
+                                <TextBlock x:Name="TxtGameMatrixResult" Text="" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="9.5" TextWrapping="Wrap" Margin="0,0,0,4" Visibility="Collapsed"/>
+                                <TextBlock x:Name="TxtMultiHopSummary" Text="Multi-Hop: Click 'Multi-Hop Ping' to isolate Router Hop 1 vs ISP Hop 2 vs Target." Foreground="{DynamicResource AccentTextBrush}" FontSize="9.5" TextWrapping="Wrap" Margin="0,0,0,6"/>
+                                <Border Background="{DynamicResource InsetBackgroundBrush}" CornerRadius="3" Padding="8,5" Margin="0,0,0,6">
+                                    <DockPanel>
+                                        <Button Content="Reset" Style="{StaticResource SecondaryBtn}" Padding="7,2" FontSize="9.5" DockPanel.Dock="Right" Click="BtnResetPingStats_Click"/>
+                                        <StackPanel Margin="0,0,8,0">
+                                            <TextBlock Text="{DynamicResource Mon_PingHealth}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="10.5" FontWeight="SemiBold"/>
+                                            <TextBlock x:Name="TxtPingHealthStats" Text="Reply 100% · Min/Avg/P95/Max: -- · Variance: 0 ms · Outages: 1x=0 · 2-4x=0 · 5+=0" Foreground="{DynamicResource TextMutedBrush}" FontSize="9.5" Margin="0,2,0,0" TextWrapping="Wrap"/>
+                                        </StackPanel>
+                                    </DockPanel>
+                                </Border>
+                                <TextBlock x:Name="TxtSpeedGuideSummary" Text="Speed Guide: 1) Admin QoS  2) Ping Reply >= 50%  3) Line Calibrated  4) TCP &amp; MTU Checked" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="9.5" TextWrapping="Wrap"/>
                             </StackPanel>
+                        </Border>
+
+                        <!-- Network Repair Quick Actions -->
+                        <Border Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1" CornerRadius="4" Padding="10,7" Margin="0,8,0,0">
+                            <DockPanel>
+                                <WrapPanel DockPanel.Dock="Right" VerticalAlignment="Center">
+                                    <Button Content="{DynamicResource Mon_RenewDhcp}" Style="{StaticResource SecondaryBtn}" Padding="8,4" FontSize="10" Click="BtnRenewDhcp_Click" Margin="0,0,6,3"/>
+                                    <Button Content="{DynamicResource Mon_RestartAdapter}" Style="{StaticResource SecondaryBtn}" Padding="8,4" FontSize="10" Click="BtnRestartAdapter_Click" Margin="0,0,6,3"/>
+                                    <Button Content="{DynamicResource Mon_ResetWinsock}" Style="{StaticResource DangerBtn}" Padding="8,4" FontSize="10" Click="BtnResetWinsock_Click" Margin="0,0,0,3"/>
+                                </WrapPanel>
+                                <TextBlock Text="{DynamicResource Mon_NetRepair}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                            </DockPanel>
                         </Border>
                     </StackPanel>
                 </ScrollViewer>
 
                 <!-- 1B. GAME ANALYZER (5-MIN TELEMETRY & BOTTLENECK DIAGNOSIS) + NET-TALK PEERS -->
-                <ScrollViewer x:Name="PanelGame" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" Padding="14,12">
+                <ScrollViewer x:Name="PanelGame" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="12,10">
                     <StackPanel>
-                        <Border x:Name="BannerGameDiag" Background="#162920" BorderBrush="#2E6B47" BorderThickness="1" CornerRadius="4" Padding="10,8" Margin="0,0,0,10">
+                        <Border x:Name="BannerGameDiag" Background="{DynamicResource SuccessBannerBgBrush}" BorderBrush="{DynamicResource SuccessBannerBorderBrush}" BorderThickness="1" CornerRadius="4" Padding="10,8" Margin="0,0,0,10">
                             <DockPanel>
                                 <TextBlock Text="GAME ANALYZER · 5M" Foreground="{DynamicResource AccentTextBrush}" FontSize="10" FontWeight="Bold" DockPanel.Dock="Right" VerticalAlignment="Center"/>
                                 <TextBlock x:Name="TxtGameDiag" Text="Collecting 5-minute game performance telemetry..." Foreground="{DynamicResource TextPrimaryBrush}" FontSize="11.5" FontWeight="SemiBold" TextWrapping="Wrap"/>
                             </DockPanel>
                         </Border>
 
-                        <Grid Margin="0,0,0,10">
+                        <Border x:Name="BannerGaHover" Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1" CornerRadius="3" Padding="8,4" Margin="0,0,0,8" Visibility="Collapsed">
+                            <TextBlock x:Name="TxtGaTooltip" Text="" Foreground="{DynamicResource AccentTextBrush}" FontSize="10" FontWeight="SemiBold"/>
+                        </Border>
+
+                        <Grid Background="Transparent" MouseMove="GaCharts_MouseMove" MouseLeave="GaCharts_MouseLeave" Margin="0,0,0,10">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*"/>
                                 <ColumnDefinition Width="10"/>
@@ -319,6 +395,7 @@
                                     <TextBlock Text="Net-Talk · CryoNet PCs Sharing This Router LAN" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="11.5" FontWeight="SemiBold" DockPanel.Dock="Left"/>
                                     <TextBlock x:Name="TxtNetTalkStatus" Text="Enable in Settings" Foreground="{DynamicResource TextMutedBrush}" FontSize="10" DockPanel.Dock="Right" HorizontalAlignment="Right"/>
                                 </DockPanel>
+                                <TextBlock x:Name="TxtEmptyNetTalk" Text="{DynamicResource Empty_NetTalk}" Foreground="{DynamicResource TextMutedBrush}" FontSize="10" Visibility="Visible" Margin="0,2,0,0"/>
                                 <ItemsControl x:Name="LstNetTalkPeers">
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate>
@@ -338,19 +415,22 @@
                         <Border Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1" CornerRadius="4" Padding="10">
                             <StackPanel>
                                 <DockPanel Margin="0,0,0,6">
-                                    <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
-                                        <Button Content="cons" Style="{StaticResource SecondaryBtn}" Padding="6,2" FontSize="9.5" Click="BtnSpdQuick_Click" Tag="cons" Margin="0,0,4,0"/>
-                                        <Button Content="pingstat" Style="{StaticResource SecondaryBtn}" Padding="6,2" FontSize="9.5" Click="BtnSpdQuick_Click" Tag="pingstat" Margin="0,0,4,0"/>
-                                        <Button Content="netstat" Style="{StaticResource SecondaryBtn}" Padding="6,2" FontSize="9.5" Click="BtnSpdQuick_Click" Tag="netstat" Margin="0,0,4,0"/>
-                                        <Button Content="help" Style="{StaticResource SecondaryBtn}" Padding="6,2" FontSize="9.5" Click="BtnSpdQuick_Click" Tag="help"/>
-                                    </StackPanel>
-                                    <TextBlock Text="Built-In spd Diagnostics Console" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="11.5" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                    <WrapPanel DockPanel.Dock="Right">
+                                        <Button Content="cons" Style="{StaticResource SecondaryBtn}" Padding="6,2" FontSize="9.5" Click="BtnSpdQuick_Click" Tag="cons" Margin="0,0,4,3"/>
+                                        <Button Content="pingstat" Style="{StaticResource SecondaryBtn}" Padding="6,2" FontSize="9.5" Click="BtnSpdQuick_Click" Tag="pingstat" Margin="0,0,4,3"/>
+                                        <Button Content="slots" Style="{StaticResource SecondaryBtn}" Padding="6,2" FontSize="9.5" Click="BtnSpdQuick_Click" Tag="slots" Margin="0,0,4,3"/>
+                                        <Button Content="trace" Style="{StaticResource SecondaryBtn}" Padding="6,2" FontSize="9.5" Click="BtnSpdQuick_Click" Tag="trace" Margin="0,0,4,3"/>
+                                        <Button Content="ip" Style="{StaticResource SecondaryBtn}" Padding="6,2" FontSize="9.5" Click="BtnSpdQuick_Click" Tag="ip" Margin="0,0,4,3"/>
+                                        <Button Content="netstat" Style="{StaticResource SecondaryBtn}" Padding="6,2" FontSize="9.5" Click="BtnSpdQuick_Click" Tag="netstat" Margin="0,0,4,3"/>
+                                        <Button Content="help" Style="{StaticResource SecondaryBtn}" Padding="6,2" FontSize="9.5" Click="BtnSpdQuick_Click" Tag="help" Margin="0,0,0,3"/>
+                                    </WrapPanel>
+                                    <TextBlock Text="spd Console" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="11.5" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,8,0"/>
                                 </DockPanel>
                                 <DockPanel Margin="0,0,0,6">
                                     <Button Content="Run" Style="{StaticResource PrimaryBtn}" Padding="12,4" DockPanel.Dock="Right" Click="BtnRunSpd_Click"/>
-                                    <TextBox x:Name="TxtSpdInput" Background="{DynamicResource InputBackgroundBrush}" Foreground="{DynamicResource TextPrimaryBrush}" BorderBrush="{DynamicResource InputBorderBrush}" Padding="7,4" FontSize="10.5" FontFamily="Consolas" Text="pingstat" KeyDown="TxtSpdInput_KeyDown" Margin="0,0,6,0"/>
+                                    <TextBox x:Name="TxtSpdInput" Background="{DynamicResource InputBackgroundBrush}" Foreground="{DynamicResource TextPrimaryBrush}" BorderBrush="{DynamicResource InputBorderBrush}" Padding="7,4" FontSize="10.5" FontFamily="Consolas" Text="pingstat" PreviewKeyDown="TxtSpdInput_KeyDown" Margin="0,0,6,0"/>
                                 </DockPanel>
-                                <TextBox x:Name="TxtSpdOutput" Background="{DynamicResource InsetBackgroundBrush}" Foreground="{DynamicResource TextSecondaryBrush}" BorderBrush="{DynamicResource DividerBrush}" FontFamily="Consolas" FontSize="10" Height="96" IsReadOnly="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" AcceptsReturn="True" Text="Type 'help', 'cons', 'pingstat', 'netstat', 'prio &lt;app&gt; high', 'mtu', 'trim', 'icsrepair'..."/>
+                                <TextBox x:Name="TxtSpdOutput" Background="{DynamicResource InsetBackgroundBrush}" Foreground="{DynamicResource TextSecondaryBrush}" BorderBrush="{DynamicResource DividerBrush}" FontFamily="Consolas" FontSize="10" Height="110" IsReadOnly="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" AcceptsReturn="True" Text="Type 'help', 'cons', 'pingstat', 'slots', 'filter', 'budget', 'profile gaming', 'trace', 'ip', 'netstat', 'trim', 'icsrepair'..."/>
                             </StackPanel>
                         </Border>
                     </StackPanel>
@@ -361,7 +441,7 @@
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*"/>
                         <ColumnDefinition Width="10"/>
-                        <ColumnDefinition x:Name="ColInfoView" Width="280"/>
+                        <ColumnDefinition x:Name="ColInfoView" Width="225"/>
                     </Grid.ColumnDefinitions>
 
                     <!-- Left: Search + Filter Chips + Expandable Apps/Connections Tree -->
@@ -375,8 +455,15 @@
                             <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" HorizontalAlignment="Right">
                                 <RadioButton x:Name="FltrAppsAll" Content="All" GroupName="AppViewFltr" IsChecked="True" Checked="AppViewFilter_Changed" Style="{StaticResource FlushTabBtn}" Padding="7,4" FontSize="10"/>
                                 <RadioButton x:Name="FltrAppsOnline" Content="Online" GroupName="AppViewFltr" Checked="AppViewFilter_Changed" Style="{StaticResource FlushTabBtn}" Padding="7,4" FontSize="10"/>
+                                <RadioButton x:Name="FltrAppsListening" Content="{DynamicResource Apps_Listening}" GroupName="AppViewFltr" Checked="AppViewFilter_Changed" Style="{StaticResource FlushTabBtn}" Padding="7,4" FontSize="10"/>
                                 <RadioButton x:Name="FltrAppsBlocked" Content="Blocked" GroupName="AppViewFltr" Checked="AppViewFilter_Changed" Style="{StaticResource FlushTabBtn}" Padding="7,4" FontSize="10"/>
-                                <Button Content="{DynamicResource Apps_Refresh}" Style="{StaticResource SecondaryBtn}" Click="BtnRefreshApps_Click" Padding="8,3" FontSize="10" Margin="6,0,0,0"/>
+                                <ComboBox x:Name="CmbAppSort" Style="{StaticResource CryoComboBox}" Width="78" SelectionChanged="AppViewFilter_Changed" Margin="6,0,0,0" ToolTip="Sort Apps List">
+                                    <ComboBoxItem Tag="Rate" Content="Rate"/>
+                                    <ComboBoxItem Tag="Session" Content="Session"/>
+                                    <ComboBoxItem Tag="Name" Content="Name"/>
+                                    <ComboBoxItem Tag="Listen" Content="Listen"/>
+                                </ComboBox>
+                                <Button Content="{DynamicResource Apps_Refresh}" Style="{StaticResource SecondaryBtn}" Click="BtnRefreshApps_Click" Padding="8,3" FontSize="10" Margin="5,0,0,0"/>
                             </StackPanel>
                             <Grid Margin="0,0,8,0">
                                 <TextBox x:Name="TxtAppFilter" Background="{DynamicResource InputBackgroundBrush}" Foreground="{DynamicResource TextPrimaryBrush}" BorderBrush="{DynamicResource InputBorderBrush}" BorderThickness="1" Padding="8,5" FontSize="11" TextChanged="TxtAppFilter_TextChanged"/>
@@ -384,21 +471,21 @@
                             </Grid>
                         </DockPanel>
 
-                        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                        <ScrollViewer x:Name="AppsTreeScroll" Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" ScrollChanged="AppsTreeScroll_ScrollChanged">
                             <StackPanel>
                                 <!-- Dedicated Blocked Apps Section -->
-                                <Border x:Name="PnlBlockedApps" Background="#241616" BorderBrush="#7F1D1D" BorderThickness="1" CornerRadius="4" Padding="8,6" Margin="0,0,0,8" Visibility="Collapsed">
+                                <Border x:Name="PnlBlockedApps" Background="{DynamicResource DangerBannerBgBrush}" BorderBrush="{DynamicResource DangerBannerBorderBrush}" BorderThickness="1" CornerRadius="4" Padding="8,6" Margin="0,0,0,8" Visibility="Collapsed">
                                     <StackPanel>
-                                        <TextBlock x:Name="TxtBlockedHeader" Text="{DynamicResource Apps_BlockedSection}" Foreground="#FCA5A5" FontSize="11" FontWeight="SemiBold" Margin="0,0,0,5"/>
+                                        <TextBlock x:Name="TxtBlockedHeader" Text="{DynamicResource Apps_BlockedSection}" Foreground="{DynamicResource DangerBannerTextBrush}" FontSize="11" FontWeight="SemiBold" Margin="0,0,0,5"/>
                                         <ItemsControl x:Name="LstBlockedApps">
                                             <ItemsControl.ItemTemplate>
                                                 <DataTemplate>
-                                                    <Border Background="{DynamicResource CardBackgroundBrush}" BorderBrush="#522020" BorderThickness="1" CornerRadius="3" Padding="8,4" Margin="0,0,0,4" Cursor="Hand" Tag="{Binding ExePath}" MouseLeftButtonUp="AppCard_SelectClick">
+                                                    <Border Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource DangerBannerBorderBrush}" BorderThickness="1" CornerRadius="3" Padding="8,4" Margin="0,0,0,4" Cursor="Hand" Tag="{Binding ExePath}" MouseLeftButtonUp="AppCard_SelectClick">
                                                         <DockPanel>
                                                             <StackPanel Orientation="Horizontal" DockPanel.Dock="Left" VerticalAlignment="Center">
-                                                                <Ellipse Width="6" Height="6" Fill="#EF4444" Margin="0,0,6,0" VerticalAlignment="Center"/>
+                                                                <Ellipse Width="6" Height="6" Fill="{DynamicResource DangerBrush}" Margin="0,0,6,0" VerticalAlignment="Center"/>
                                                                 <TextBlock Text="{Binding AppName}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="11" FontWeight="SemiBold"/>
-                                                                <TextBlock Text="{Binding RuleBadges}" Foreground="#FCA5A5" FontSize="9.5" Margin="7,1,0,0" VerticalAlignment="Center"/>
+                                                                <TextBlock Text="{Binding RuleBadges}" Foreground="{DynamicResource DangerBannerTextBrush}" FontSize="9.5" Margin="7,1,0,0" VerticalAlignment="Center"/>
                                                             </StackPanel>
                                                             <Button Content="{Binding BlockBtnText}" Style="{StaticResource PrimaryBtn}" Tag="{Binding ExePath}" Click="BtnToggleBlockApp_Click" Padding="9,2" FontSize="10" DockPanel.Dock="Right" HorizontalAlignment="Right"/>
                                                         </DockPanel>
@@ -410,14 +497,39 @@
                                 </Border>
 
                                 <TextBlock x:Name="TxtActiveHeader" Text="{DynamicResource Apps_ActiveSection}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" FontWeight="SemiBold" Margin="0,0,0,5"/>
+                                <TextBlock x:Name="TxtEmptyApps" Text="{DynamicResource Empty_Apps}" Foreground="{DynamicResource TextMutedBrush}" FontSize="10.5" Margin="0,4,0,6" Visibility="Collapsed"/>
                                 <ItemsControl x:Name="LstActiveApps">
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate>
                                             <Border Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{Binding RowBorderBrush}" BorderThickness="1" CornerRadius="3" Padding="8,5" Margin="0,0,0,4" Cursor="Hand" Tag="{Binding ExePath}" MouseLeftButtonUp="AppCard_SelectClick">
+                                                <Border.ContextMenu>
+                                                    <ContextMenu Tag="{Binding ExePath}">
+                                                        <MenuItem Header="Inspect in Info View" Tag="{Binding ExePath}" Click="CtxAppInspect_Click"/>
+                                                        <MenuItem Header="Copy Executable Path" Tag="{Binding ExePath}" Click="CtxAppCopyPath_Click"/>
+                                                        <MenuItem Header="Open Containing Folder" Tag="{Binding ExePath}" Click="CtxAppOpenFolder_Click"/>
+                                                        <Separator/>
+                                                        <MenuItem Header="Kill TCP Sockets" Tag="{Binding ExePath}" Click="CtxAppKillTcp_Click"/>
+                                                    </ContextMenu>
+                                                </Border.ContextMenu>
                                                 <StackPanel>
                                                     <DockPanel>
                                                         <StackPanel Orientation="Horizontal" DockPanel.Dock="Left" VerticalAlignment="Center">
-                                                            <Button Content="{Binding ExpandGlyph}" Style="{StaticResource SecondaryBtn}" Padding="4,1" FontSize="9" Tag="{Binding ExePath}" Click="BtnExpandApp_Click" Margin="0,0,6,0"/>
+                                                            <Button Style="{StaticResource ExpandBtn}" Tag="{Binding ExePath}" Click="BtnExpandApp_Click" ToolTip="Show active connections" Margin="0,0,5,0">
+                                                                <Path Data="M 1.5,1 L 5.5,5 L 1.5,9"
+                                                                      Stroke="{Binding ExpandStrokeBrush}"
+                                                                      StrokeThickness="1.7"
+                                                                      StrokeStartLineCap="Round"
+                                                                      StrokeEndLineCap="Round"
+                                                                      StrokeLineJoin="Round"
+                                                                      Width="7" Height="10"
+                                                                      Stretch="None"
+                                                                      RenderTransformOrigin="0.5,0.5">
+                                                                    <Path.RenderTransform>
+                                                                        <RotateTransform Angle="{Binding ExpandAngle}"/>
+                                                                    </Path.RenderTransform>
+                                                                </Path>
+                                                            </Button>
+                                                            <Image Source="{Binding AppIcon}" Width="15" Height="15" RenderOptions.BitmapScalingMode="HighQuality" Margin="0,0,6,0" VerticalAlignment="Center"/>
                                                             <TextBlock Text="{Binding AppName}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center"/>
                                                             <TextBlock Text="{Binding DownBadge}" Foreground="{DynamicResource DownloadBrush}" FontSize="10" FontWeight="SemiBold" Margin="7,1,0,0" VerticalAlignment="Center"/>
                                                             <TextBlock Text="{Binding UpBadge}" Foreground="{DynamicResource UploadBrush}" FontSize="10" FontWeight="SemiBold" Margin="5,1,0,0" VerticalAlignment="Center"/>
@@ -426,38 +538,54 @@
                                                         <Button Content="{Binding BlockBtnText}" Style="{Binding BlockBtnStyle}" Tag="{Binding ExePath}" Click="BtnToggleBlockApp_Click" Padding="8,2" FontSize="10" DockPanel.Dock="Right" HorizontalAlignment="Right"/>
                                                     </DockPanel>
 
-                                                    <StackPanel Orientation="Horizontal" Margin="24,4,0,0">
-                                                        <TextBlock Text="Priority:" Foreground="{DynamicResource TextMutedBrush}" FontSize="9.5" VerticalAlignment="Center" Margin="0,0,4,0"/>
-                                                        <ComboBox Style="{StaticResource CryoComboBox}" Width="96" SelectedIndex="{Binding PriorityIndex, Mode=TwoWay}" Tag="{Binding ExePath}" SelectionChanged="CmbAppPriority_SelectionChanged" DropDownOpened="CmbApp_DropDownOpened" DropDownClosed="CmbApp_DropDownClosed" Margin="0,0,8,0">
-                                                            <ComboBoxItem Content="Normal"/>
-                                                            <ComboBoxItem Content="High"/>
-                                                            <ComboBoxItem Content="Low"/>
-                                                            <ComboBoxItem Content="Highest (RT)"/>
-                                                            <ComboBoxItem Content="Lowest"/>
-                                                        </ComboBox>
-                                                        <TextBlock Text="Limit:" Foreground="{DynamicResource TextMutedBrush}" FontSize="9.5" VerticalAlignment="Center" Margin="0,0,4,0"/>
-                                                        <ComboBox Style="{StaticResource CryoComboBox}" Width="88" SelectedIndex="{Binding ThrottleIndex, Mode=TwoWay}" Tag="{Binding ExePath}" SelectionChanged="CmbAppThrottle_SelectionChanged" DropDownOpened="CmbApp_DropDownOpened" DropDownClosed="CmbApp_DropDownClosed" Margin="0,0,8,0">
-                                                            <ComboBoxItem Content="Unlimited"/>
-                                                            <ComboBoxItem Content="250 KB/s"/>
-                                                            <ComboBoxItem Content="500 KB/s"/>
-                                                            <ComboBoxItem Content="1 MB/s"/>
-                                                            <ComboBoxItem Content="2 MB/s"/>
-                                                            <ComboBoxItem Content="5 MB/s"/>
-                                                        </ComboBox>
-                                                        <TextBlock Text="{Binding MetaText}" Foreground="{DynamicResource TextMutedBrush}" FontSize="9.5" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="130"/>
-                                                    </StackPanel>
+                                                    <Grid Margin="27,4,0,0">
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="Auto"/>
+                                                            <ColumnDefinition Width="*"/>
+                                                        </Grid.ColumnDefinitions>
+                                                        <StackPanel Grid.Column="0" Orientation="Horizontal">
+                                                            <TextBlock Text="Priority:" Foreground="{DynamicResource TextMutedBrush}" FontSize="9.5" VerticalAlignment="Center" Margin="0,0,4,0"/>
+                                                            <ComboBox Style="{StaticResource CryoComboBox}" Width="88" SelectedIndex="{Binding PriorityIndex, Mode=TwoWay}" Tag="{Binding ExePath}" SelectionChanged="CmbAppPriority_SelectionChanged" DropDownOpened="CmbApp_DropDownOpened" DropDownClosed="CmbApp_DropDownClosed" Margin="0,0,8,0">
+                                                                <ComboBoxItem Content="Normal"/>
+                                                                <ComboBoxItem Content="High"/>
+                                                                <ComboBoxItem Content="Low"/>
+                                                                <ComboBoxItem Content="Highest (RT)"/>
+                                                                <ComboBoxItem Content="Lowest"/>
+                                                            </ComboBox>
+                                                            <TextBlock Text="Limit:" Foreground="{DynamicResource TextMutedBrush}" FontSize="9.5" VerticalAlignment="Center" Margin="0,0,4,0"/>
+                                                            <ComboBox Style="{StaticResource CryoComboBox}" Width="82" SelectedIndex="{Binding ThrottleIndex, Mode=TwoWay}" Tag="{Binding ExePath}" SelectionChanged="CmbAppThrottle_SelectionChanged" DropDownOpened="CmbApp_DropDownOpened" DropDownClosed="CmbApp_DropDownClosed">
+                                                                <ComboBoxItem Content="Unlimited"/>
+                                                                <ComboBoxItem Content="250 KB/s"/>
+                                                                <ComboBoxItem Content="500 KB/s"/>
+                                                                <ComboBoxItem Content="1 MB/s"/>
+                                                                <ComboBoxItem Content="2 MB/s"/>
+                                                                <ComboBoxItem Content="5 MB/s"/>
+                                                            </ComboBox>
+                                                        </StackPanel>
+                                                        <TextBlock Grid.Column="1" Text="{Binding MetaText}" Foreground="{DynamicResource TextMutedBrush}" FontSize="9.5" VerticalAlignment="Center" HorizontalAlignment="Right" TextTrimming="CharacterEllipsis" Margin="8,0,0,0"/>
+                                                    </Grid>
 
                                                     <!-- Expandable TCP/UDP Connections Tree -->
                                                     <ItemsControl ItemsSource="{Binding Connections}" Visibility="{Binding ConnectionsVisibility}" Margin="22,6,0,0">
                                                         <ItemsControl.ItemTemplate>
                                                             <DataTemplate>
                                                                 <Border Background="{DynamicResource InsetBackgroundBrush}" CornerRadius="2" Padding="6,3" Margin="0,0,0,2" Cursor="Hand" Tag="{Binding ConnectionKey}" MouseLeftButtonUp="ConnRow_SelectClick">
+                                                                    <Border.ContextMenu>
+                                                                        <ContextMenu>
+                                                                            <MenuItem Header="Copy Remote IP:Port" Tag="{Binding ConnectionKey}" Click="CtxConnCopyRemote_Click"/>
+                                                                            <MenuItem Header="Lookup IP Owner (RDAP)" Tag="{Binding ConnectionKey}" Click="CtxConnLookupRdap_Click"/>
+                                                                            <MenuItem Header="Block Remote IP" Tag="{Binding ConnectionKey}" Click="CtxConnBlockIp_Click"/>
+                                                                        </ContextMenu>
+                                                                    </Border.ContextMenu>
                                                                     <DockPanel>
                                                                         <Button Content="Kill" Style="{StaticResource DangerBtn}" Padding="5,1" FontSize="9" Tag="{Binding ConnectionKey}" Click="BtnKillConn_Click" DockPanel.Dock="Right" HorizontalAlignment="Right"/>
                                                                         <TextBlock Text="{Binding SpeedLabel}" Foreground="{DynamicResource DownloadBrush}" FontSize="9" VerticalAlignment="Center" DockPanel.Dock="Right" Margin="0,0,8,0"/>
                                                                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                                                            <TextBlock Text="{Binding ProtoZoneLabel}" Foreground="{DynamicResource TextMutedBrush}" FontSize="9" Width="74"/>
-                                                                            <TextBlock Text="{Binding RemoteLabel}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="9.5" TextTrimming="CharacterEllipsis" MaxWidth="195"/>
+                                                                            <Border Background="{DynamicResource WarnBannerBgBrush}" CornerRadius="2" Padding="4,0" Margin="0,0,5,0" Visibility="{Binding ListenBadgeVisibility}">
+                                                                                <TextBlock Text="LISTEN" Foreground="{DynamicResource WarnBannerTextBrush}" FontSize="8" FontWeight="Bold"/>
+                                                                            </Border>
+                                                                            <TextBlock Text="{Binding ProtoZoneLabel}" Foreground="{DynamicResource TextMutedBrush}" FontSize="9" Width="70"/>
+                                                                            <TextBlock Text="{Binding RemoteLabel}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="9.5" TextTrimming="CharacterEllipsis" MaxWidth="175"/>
                                                                         </StackPanel>
                                                                     </DockPanel>
                                                                 </Border>
@@ -490,22 +618,62 @@
                             <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Margin="0,0,0,8">
                                 <StackPanel>
                                     <TextBlock x:Name="TxtInfoAppTitle" Text="Select an app or connection" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="13" FontWeight="Bold" TextTrimming="CharacterEllipsis"/>
-                                    <TextBlock x:Name="TxtInfoAppSub" Text="Click any row on the left to inspect properties, rules, and chart." Foreground="{DynamicResource TextMutedBrush}" FontSize="9.5" TextWrapping="Wrap" Margin="0,2,0,8"/>
+                                    <TextBlock x:Name="TxtInfoAppSub" Text="Click any row on the left to inspect properties, signer, rules, and chart." Foreground="{DynamicResource TextMutedBrush}" FontSize="9.5" TextWrapping="Wrap" Margin="0,2,0,4"/>
+                                    <Border x:Name="PnlInfoSigner" Background="{DynamicResource InsetBackgroundBrush}" CornerRadius="3" Padding="6,3" Margin="0,0,0,6" Visibility="Collapsed">
+                                        <TextBlock x:Name="TxtInfoSigner" Text="" FontSize="9.5" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                    </Border>
 
-                                    <Border Background="{DynamicResource InsetBackgroundBrush}" CornerRadius="3" Padding="7,6" Margin="0,0,0,8">
+                                    <Border Background="{DynamicResource InsetBackgroundBrush}" CornerRadius="3" Padding="7,6" Margin="0,0,0,6">
                                         <TextBlock x:Name="TxtInfoProps" Text="No entity selected" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="9.5" TextWrapping="Wrap"/>
                                     </Border>
 
-                                    <Border x:Name="PnlInfoConnProps" Background="{DynamicResource InsetBackgroundBrush}" CornerRadius="3" Padding="7,6" Margin="0,0,0,8" Visibility="Collapsed">
-                                        <TextBlock x:Name="TxtInfoConnProps" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="9.5" TextWrapping="Wrap"/>
+                                    <Border x:Name="PnlInfoConnProps" Background="{DynamicResource InsetBackgroundBrush}" CornerRadius="3" Padding="7,6" Margin="0,0,0,6" Visibility="Collapsed">
+                                        <StackPanel>
+                                            <TextBlock x:Name="TxtInfoConnProps" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="9.5" TextWrapping="Wrap"/>
+                                            <TextBlock x:Name="TxtInfoRdap" Text="" Foreground="{DynamicResource AccentTextBrush}" FontSize="9" TextWrapping="Wrap" Margin="0,4,0,0" Visibility="Collapsed"/>
+                                            <WrapPanel Margin="0,5,0,0">
+                                                <Button x:Name="BtnInfoLookupRdap" Content="{DynamicResource Info_LookupRdap}" Style="{StaticResource SecondaryBtn}" Padding="6,2" FontSize="9" Click="BtnInfoLookupRdap_Click" Margin="0,0,4,0"/>
+                                                <Button x:Name="BtnInfoBlockRemoteIp" Content="{DynamicResource Info_BlockRemoteIp}" Style="{StaticResource DangerBtn}" Padding="6,2" FontSize="9" Click="BtnInfoBlockRemoteIp_Click"/>
+                                            </WrapPanel>
+                                        </StackPanel>
                                     </Border>
 
-                                    <TextBlock Text="Rule Zone &amp; Quick Controls" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="10.5" FontWeight="SemiBold" Margin="0,0,0,4"/>
+                                    <TextBlock Text="Rule Zone &amp; Split Limits" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="10.5" FontWeight="SemiBold" Margin="0,0,0,4"/>
                                     <ComboBox x:Name="CmbInfoZone" Style="{StaticResource CryoComboBox}" SelectionChanged="CmbInfoZone_SelectionChanged" Margin="0,0,0,6">
                                         <ComboBoxItem Tag="Any" Content="Zone: Any Network"/>
                                         <ComboBoxItem Tag="Internet" Content="Zone: Internet Only"/>
                                         <ComboBoxItem Tag="LocalNetwork" Content="Zone: Local Network"/>
                                     </ComboBox>
+
+                                    <Grid Margin="0,0,0,6">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="6"/>
+                                            <ColumnDefinition Width="*"/>
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel Grid.Column="0">
+                                            <TextBlock Text="DL Cap (Watch)" Foreground="{DynamicResource TextMutedBrush}" FontSize="9" Margin="0,0,0,2" ToolTip="Download Watch + Auto-Block when sustained over limit"/>
+                                            <ComboBox x:Name="CmbInfoDownloadLimit" Style="{StaticResource CryoComboBox}" SelectionChanged="CmbInfoSplitLimit_SelectionChanged" ToolTip="Download Cap (DL Watch + Auto-Block)">
+                                                <ComboBoxItem Tag="0" Content="Unlimited"/>
+                                                <ComboBoxItem Tag="250" Content="250 KB/s"/>
+                                                <ComboBoxItem Tag="500" Content="500 KB/s"/>
+                                                <ComboBoxItem Tag="1000" Content="1 MB/s"/>
+                                                <ComboBoxItem Tag="2000" Content="2 MB/s"/>
+                                                <ComboBoxItem Tag="5000" Content="5 MB/s"/>
+                                            </ComboBox>
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="2">
+                                            <TextBlock Text="UL Limit (QoS)" Foreground="{DynamicResource TextMutedBrush}" FontSize="9" Margin="0,0,0,2" ToolTip="Outbound Upload Limit enforced via Windows NetQoS"/>
+                                            <ComboBox x:Name="CmbInfoUploadLimit" Style="{StaticResource CryoComboBox}" SelectionChanged="CmbInfoSplitLimit_SelectionChanged" ToolTip="Upload Limit (UL QoS Enforced)">
+                                                <ComboBoxItem Tag="0" Content="Unlimited"/>
+                                                <ComboBoxItem Tag="128" Content="128 KB/s"/>
+                                                <ComboBoxItem Tag="250" Content="250 KB/s"/>
+                                                <ComboBoxItem Tag="500" Content="500 KB/s"/>
+                                                <ComboBoxItem Tag="1000" Content="1 MB/s"/>
+                                                <ComboBoxItem Tag="2000" Content="2 MB/s"/>
+                                            </ComboBox>
+                                        </StackPanel>
+                                    </Grid>
 
                                     <WrapPanel Margin="0,2,0,6">
                                         <Button Content="Traffic Stats" Style="{StaticResource SecondaryBtn}" Padding="7,3" FontSize="9.5" Click="BtnInfoToStats_Click" Margin="0,0,4,4"/>
@@ -532,23 +700,60 @@
                 </Grid>
 
                 <!-- 3. CUSTOM FILTERS, QUOTAS & SCHEDULER PANEL -->
-                <ScrollViewer x:Name="PanelRules" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" Padding="14,12">
+                <ScrollViewer x:Name="PanelRules" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="12,10">
                     <StackPanel>
+                        <!-- Quick Rule Templates & Rules Backup -->
+                        <Border Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1" CornerRadius="4" Padding="10" Margin="0,0,0,10">
+                            <DockPanel>
+                                <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center">
+                                    <Button Content="{DynamicResource Rules_Export}" Style="{StaticResource SecondaryBtn}" Padding="8,3" FontSize="10" Click="BtnExportRules_Click" Margin="0,0,5,0"/>
+                                    <Button Content="{DynamicResource Rules_Import}" Style="{StaticResource SecondaryBtn}" Padding="8,3" FontSize="10" Click="BtnImportRules_Click"/>
+                                </StackPanel>
+                                <StackPanel>
+                                    <TextBlock Text="{DynamicResource Rules_Templates}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="11.5" FontWeight="SemiBold" Margin="0,0,0,6"/>
+                                    <WrapPanel>
+                                        <Button Content="+ Prioritize Gaming Ports" Style="{StaticResource SecondaryBtn}" Padding="8,3" FontSize="10" Click="BtnPresetRule_Click" Tag="Gaming" Margin="0,0,6,4"/>
+                                        <Button Content="+ Prioritize Voice / Calls" Style="{StaticResource SecondaryBtn}" Padding="8,3" FontSize="10" Click="BtnPresetRule_Click" Tag="Voip" Margin="0,0,6,4"/>
+                                        <Button Content="+ Cap Windows Update (1 MB/s)" Style="{StaticResource SecondaryBtn}" Padding="8,3" FontSize="10" Click="BtnPresetRule_Click" Tag="CapUpdates" Margin="0,0,6,4"/>
+                                        <Button Content="+ Block Telemetry" Style="{StaticResource SecondaryBtn}" Padding="8,3" FontSize="10" Click="BtnPresetRule_Click" Tag="Telemetry" Margin="0,0,0,4"/>
+                                    </WrapPanel>
+                                </StackPanel>
+                            </DockPanel>
+                        </Border>
+
                         <!-- Custom Filters Card -->
                         <Border Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1" CornerRadius="4" Padding="10" Margin="0,0,0,10">
                             <StackPanel>
-                                <TextBlock Text="{DynamicResource Rules_FiltersTitle}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12" FontWeight="SemiBold" Margin="0,0,0,8"/>
-                                <Grid Margin="0,0,0,6">
+                                <TextBlock Text="{DynamicResource Rules_FiltersTitle}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12" FontWeight="SemiBold" Margin="0,0,0,6"/>
+                                <Grid Margin="0,0,0,4">
                                     <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="120"/>
-                                        <ColumnDefinition Width="6"/>
-                                        <ColumnDefinition Width="110"/>
-                                        <ColumnDefinition Width="6"/>
                                         <ColumnDefinition Width="*"/>
                                         <ColumnDefinition Width="6"/>
-                                        <ColumnDefinition Width="110"/>
+                                        <ColumnDefinition Width="95"/>
                                         <ColumnDefinition Width="6"/>
-                                        <ColumnDefinition Width="90"/>
+                                        <ColumnDefinition Width="1.2*"/>
+                                        <ColumnDefinition Width="6"/>
+                                        <ColumnDefinition Width="85"/>
+                                        <ColumnDefinition Width="6"/>
+                                        <ColumnDefinition Width="78"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" Text="Rule Name" Foreground="{DynamicResource TextMutedBrush}" FontSize="9.5" Margin="0,0,0,2"/>
+                                    <TextBlock Grid.Column="2" Text="Exe or *" Foreground="{DynamicResource TextMutedBrush}" FontSize="9.5" Margin="0,0,0,2"/>
+                                    <TextBlock Grid.Column="4" Text="Domains / IPs" Foreground="{DynamicResource TextMutedBrush}" FontSize="9.5" Margin="0,0,0,2"/>
+                                    <TextBlock Grid.Column="6" Text="Ports" Foreground="{DynamicResource TextMutedBrush}" FontSize="9.5" Margin="0,0,0,2"/>
+                                    <TextBlock Grid.Column="8" Text="Action" Foreground="{DynamicResource TextMutedBrush}" FontSize="9.5" Margin="0,0,0,2"/>
+                                </Grid>
+                                <Grid Margin="0,0,0,6">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="6"/>
+                                        <ColumnDefinition Width="95"/>
+                                        <ColumnDefinition Width="6"/>
+                                        <ColumnDefinition Width="1.2*"/>
+                                        <ColumnDefinition Width="6"/>
+                                        <ColumnDefinition Width="85"/>
+                                        <ColumnDefinition Width="6"/>
+                                        <ColumnDefinition Width="78"/>
                                     </Grid.ColumnDefinitions>
                                     <TextBox Grid.Column="0" x:Name="TxtFilterName" Background="{DynamicResource InputBackgroundBrush}" Foreground="{DynamicResource TextPrimaryBrush}" BorderBrush="{DynamicResource InputBorderBrush}" Padding="6,4" FontSize="10.5" ToolTip="Filter Name" Text="Block Telemetry"/>
                                     <TextBox Grid.Column="2" x:Name="TxtFilterExe" Background="{DynamicResource InputBackgroundBrush}" Foreground="{DynamicResource TextPrimaryBrush}" BorderBrush="{DynamicResource InputBorderBrush}" Padding="6,4" FontSize="10.5" ToolTip="Exe Path or *" Text="*"/>
@@ -559,31 +764,44 @@
                                         <ComboBoxItem Tag="Allow" Content="Allow"/>
                                     </ComboBox>
                                 </Grid>
-                                <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
-                                    <ComboBox x:Name="CmbFilterZone" Style="{StaticResource CryoComboBox}" Width="120" Margin="0,0,8,0">
+                                <WrapPanel Margin="0,0,0,8">
+                                    <ComboBox x:Name="CmbFilterZone" Style="{StaticResource CryoComboBox}" Width="110" Margin="0,0,6,4">
                                         <ComboBoxItem Tag="Any" Content="Any Zone"/>
                                         <ComboBoxItem Tag="Internet" Content="Internet"/>
                                         <ComboBoxItem Tag="LocalNetwork" Content="LocalNetwork"/>
                                     </ComboBox>
-                                    <ComboBox x:Name="CmbFilterProto" Style="{StaticResource CryoComboBox}" Width="82" Margin="0,0,8,0">
+                                    <ComboBox x:Name="CmbFilterProto" Style="{StaticResource CryoComboBox}" Width="76" Margin="0,0,6,4">
                                         <ComboBoxItem Tag="Any" Content="Any"/>
                                         <ComboBoxItem Tag="TCP" Content="TCP"/>
                                         <ComboBoxItem Tag="UDP" Content="UDP"/>
                                     </ComboBox>
-                                    <Button Content="+ Add Filter Rule" Style="{StaticResource PrimaryBtn}" Padding="10,4" Click="BtnAddFilter_Click"/>
-                                </StackPanel>
+                                    <ComboBox x:Name="CmbFilterPrio" Style="{StaticResource CryoComboBox}" Width="106" Margin="0,0,6,4" ToolTip="DSCP Priority">
+                                        <ComboBoxItem Tag="Normal" Content="Normal Prio"/>
+                                        <ComboBoxItem Tag="High" Content="High Prio"/>
+                                        <ComboBoxItem Tag="Highest" Content="Highest (RT)"/>
+                                        <ComboBoxItem Tag="Low" Content="Low Prio"/>
+                                        <ComboBoxItem Tag="Lowest" Content="Lowest Prio"/>
+                                    </ComboBox>
+                                    <TextBox x:Name="TxtFilterLimitKbps" Width="86" Padding="6,4" FontSize="10.5" Text="0" ToolTip="Speed Limit KB/s (0 = unlimited)" Margin="0,0,8,4"/>
+                                    <Button x:Name="BtnAddFilter" Content="+ Add Filter Rule" Style="{StaticResource PrimaryBtn}" Padding="10,4" Click="BtnAddFilter_Click" Margin="0,0,6,4"/>
+                                    <Button x:Name="BtnCancelEditFilter" Content="Cancel Edit" Style="{StaticResource SecondaryBtn}" Padding="8,4" Click="BtnCancelEditFilter_Click" Visibility="Collapsed" Margin="0,0,0,4"/>
+                                </WrapPanel>
+                                <TextBlock x:Name="TxtEmptyFilters" Text="{DynamicResource Empty_Filters}" Foreground="{DynamicResource TextMutedBrush}" FontSize="10" Visibility="Collapsed" Margin="0,2,0,4"/>
                                 <ItemsControl x:Name="LstCustomFilters">
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate>
                                             <Border Background="{DynamicResource InsetBackgroundBrush}" CornerRadius="3" Padding="8,5" Margin="0,0,0,4">
                                                 <DockPanel>
-                                                    <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" HorizontalAlignment="Right">
+                                                    <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                                        <Button Content="▲" Style="{StaticResource SecondaryBtn}" Padding="5,2" FontSize="9" Tag="{Binding Id}" Click="BtnMoveFilterUp_Click" ToolTip="Move priority up" Margin="0,0,3,0"/>
+                                                        <Button Content="▼" Style="{StaticResource SecondaryBtn}" Padding="5,2" FontSize="9" Tag="{Binding Id}" Click="BtnMoveFilterDown_Click" ToolTip="Move priority down" Margin="0,0,4,0"/>
+                                                        <Button Content="Edit" Style="{StaticResource SecondaryBtn}" Padding="7,2" FontSize="9.5" Tag="{Binding Id}" Click="BtnEditFilter_Click" Margin="0,0,4,0"/>
                                                         <Button Content="{Binding ToggleText}" Style="{StaticResource SecondaryBtn}" Padding="7,2" FontSize="9.5" Tag="{Binding Id}" Click="BtnToggleFilter_Click" Margin="0,0,4,0"/>
                                                         <Button Content="Delete" Style="{StaticResource DangerBtn}" Padding="7,2" FontSize="9.5" Tag="{Binding Id}" Click="BtnDeleteFilter_Click"/>
                                                     </StackPanel>
-                                                    <StackPanel>
+                                                    <StackPanel Margin="0,0,8,0">
                                                         <TextBlock Text="{Binding Title}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="11" FontWeight="SemiBold"/>
-                                                        <TextBlock Text="{Binding Summary}" Foreground="{DynamicResource TextMutedBrush}" FontSize="9.5"/>
+                                                        <TextBlock Text="{Binding Summary}" Foreground="{DynamicResource TextMutedBrush}" FontSize="9.5" TextWrapping="Wrap"/>
                                                     </StackPanel>
                                                 </DockPanel>
                                             </Border>
@@ -597,34 +815,37 @@
                         <Border Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1" CornerRadius="4" Padding="10" Margin="0,0,0,10">
                             <StackPanel>
                                 <TextBlock Text="{DynamicResource Rules_QuotasTitle}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12" FontWeight="SemiBold" Margin="0,0,0,8"/>
-                                <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
-                                    <ComboBox x:Name="CmbQuotaApp" Style="{StaticResource CryoComboBox}" Width="150" Margin="0,0,6,0"/>
-                                    <TextBox x:Name="TxtQuotaMb" Background="{DynamicResource InputBackgroundBrush}" Foreground="{DynamicResource TextPrimaryBrush}" BorderBrush="{DynamicResource InputBorderBrush}" Width="62" Padding="6,4" FontSize="10.5" Text="1024" ToolTip="Limit MB (0 = time only)" Margin="0,0,6,0"/>
-                                    <TextBox x:Name="TxtQuotaMins" Background="{DynamicResource InputBackgroundBrush}" Foreground="{DynamicResource TextPrimaryBrush}" BorderBrush="{DynamicResource InputBorderBrush}" Width="54" Padding="6,4" FontSize="10.5" Text="0" ToolTip="Time Limit Mins (0 = volume only)" Margin="0,0,6,0"/>
-                                    <ComboBox x:Name="CmbQuotaPeriod" Style="{StaticResource CryoComboBox}" Width="84" Margin="0,0,6,0">
+                                <WrapPanel Margin="0,0,0,6">
+                                    <ComboBox x:Name="CmbQuotaApp" Style="{StaticResource CryoComboBox}" Width="140" Margin="0,0,6,5"/>
+                                    <TextBox x:Name="TxtQuotaMb" Width="62" Padding="6,4" FontSize="10.5" Text="1024" ToolTip="Limit MB (0 = time only)" Margin="0,0,6,5"/>
+                                    <TextBox x:Name="TxtQuotaMins" Width="54" Padding="6,4" FontSize="10.5" Text="0" ToolTip="Time Limit Mins (0 = volume only)" Margin="0,0,6,5"/>
+                                    <ComboBox x:Name="CmbQuotaPeriod" Style="{StaticResource CryoComboBox}" Width="80" Margin="0,0,6,5">
                                         <ComboBoxItem Tag="Daily" Content="Daily"/>
                                         <ComboBoxItem Tag="Session" Content="Session"/>
                                         <ComboBoxItem Tag="Monthly" Content="Monthly"/>
                                     </ComboBox>
-                                    <ComboBox x:Name="CmbQuotaAction" Style="{StaticResource CryoComboBox}" Width="88" Margin="0,0,8,0">
+                                    <ComboBox x:Name="CmbQuotaAction" Style="{StaticResource CryoComboBox}" Width="88" Margin="0,0,8,5">
                                         <ComboBoxItem Tag="Block" Content="Block"/>
                                         <ComboBoxItem Tag="Limit" Content="Limit 128K"/>
                                         <ComboBoxItem Tag="Notify" Content="Notify"/>
                                     </ComboBox>
-                                    <Button Content="+ Add Budget" Style="{StaticResource PrimaryBtn}" Padding="10,4" Click="BtnAddQuota_Click"/>
-                                </StackPanel>
+                                    <Button x:Name="BtnAddQuota" Content="+ Add Budget" Style="{StaticResource PrimaryBtn}" Padding="10,4" Click="BtnAddQuota_Click" Margin="0,0,6,5"/>
+                                    <Button x:Name="BtnCancelEditQuota" Content="Cancel" Style="{StaticResource SecondaryBtn}" Padding="8,4" Click="BtnCancelEditQuota_Click" Visibility="Collapsed" Margin="0,0,0,5"/>
+                                </WrapPanel>
+                                <TextBlock x:Name="TxtEmptyQuotas" Text="{DynamicResource Empty_Quotas}" Foreground="{DynamicResource TextMutedBrush}" FontSize="10" Visibility="Collapsed" Margin="0,2,0,4"/>
                                 <ItemsControl x:Name="LstQuotas">
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate>
                                             <Border Background="{DynamicResource InsetBackgroundBrush}" CornerRadius="3" Padding="8,5" Margin="0,0,0,4">
                                                 <DockPanel>
                                                     <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                                        <Button Content="Edit" Style="{StaticResource SecondaryBtn}" Padding="7,2" FontSize="9.5" Tag="{Binding Id}" Click="BtnEditQuota_Click" Margin="0,0,4,0"/>
                                                         <Button Content="Reset" Style="{StaticResource SecondaryBtn}" Padding="7,2" FontSize="9.5" Tag="{Binding Id}" Click="BtnResetQuota_Click" Margin="0,0,4,0"/>
                                                         <Button Content="Delete" Style="{StaticResource DangerBtn}" Padding="7,2" FontSize="9.5" Tag="{Binding Id}" Click="BtnDeleteQuota_Click"/>
                                                     </StackPanel>
                                                     <StackPanel Margin="0,0,10,0">
                                                         <TextBlock Text="{Binding Title}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="11" FontWeight="SemiBold"/>
-                                                        <ProgressBar Value="{Binding PercentUsed}" Maximum="100" Height="4" Background="#2A2A2A" Foreground="{DynamicResource AccentBrush}" Margin="0,4,0,3"/>
+                                                        <ProgressBar Value="{Binding PercentUsed}" Maximum="100" Height="4" Background="{DynamicResource TrackBackgroundBrush}" Foreground="{DynamicResource AccentBrush}" Margin="0,4,0,3"/>
                                                         <TextBlock Text="{Binding Summary}" Foreground="{DynamicResource TextMutedBrush}" FontSize="9.5"/>
                                                     </StackPanel>
                                                 </DockPanel>
@@ -639,23 +860,26 @@
                         <Border Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1" CornerRadius="4" Padding="10" Margin="0,0,0,10">
                             <StackPanel>
                                 <TextBlock Text="{DynamicResource Rules_SchedulerTitle}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12" FontWeight="SemiBold" Margin="0,0,0,8"/>
-                                <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
-                                    <ComboBox x:Name="CmbSchedApp" Style="{StaticResource CryoComboBox}" Width="180" Margin="0,0,6,0"/>
-                                    <TextBox x:Name="TxtSchedStart" Background="{DynamicResource InputBackgroundBrush}" Foreground="{DynamicResource TextPrimaryBrush}" BorderBrush="{DynamicResource InputBorderBrush}" Width="56" Padding="6,4" FontSize="10.5" Text="22:00" ToolTip="Start HH:mm" Margin="0,0,4,0"/>
-                                    <TextBox x:Name="TxtSchedStop" Background="{DynamicResource InputBackgroundBrush}" Foreground="{DynamicResource TextPrimaryBrush}" BorderBrush="{DynamicResource InputBorderBrush}" Width="56" Padding="6,4" FontSize="10.5" Text="06:00" ToolTip="Stop HH:mm" Margin="0,0,6,0"/>
-                                    <ComboBox x:Name="CmbSchedAction" Style="{StaticResource CryoComboBox}" Width="96" Margin="0,0,8,0">
+                                <WrapPanel Margin="0,0,0,6">
+                                    <ComboBox x:Name="CmbSchedApp" Style="{StaticResource CryoComboBox}" Width="165" Margin="0,0,6,5"/>
+                                    <TextBox x:Name="TxtSchedStart" Width="56" Padding="6,4" FontSize="10.5" Text="22:00" ToolTip="Start HH:mm" Margin="0,0,4,5"/>
+                                    <TextBox x:Name="TxtSchedStop" Width="56" Padding="6,4" FontSize="10.5" Text="06:00" ToolTip="Stop HH:mm" Margin="0,0,6,5"/>
+                                    <ComboBox x:Name="CmbSchedAction" Style="{StaticResource CryoComboBox}" Width="96" Margin="0,0,8,5">
                                         <ComboBoxItem Tag="Block" Content="Block"/>
                                         <ComboBoxItem Tag="Limit250" Content="Limit 250K"/>
                                         <ComboBoxItem Tag="Limit500" Content="Limit 500K"/>
                                     </ComboBox>
-                                    <Button Content="+ Add Schedule" Style="{StaticResource PrimaryBtn}" Padding="10,4" Click="BtnAddSchedule_Click"/>
-                                </StackPanel>
+                                    <Button x:Name="BtnAddSchedule" Content="+ Add Schedule" Style="{StaticResource PrimaryBtn}" Padding="10,4" Click="BtnAddSchedule_Click" Margin="0,0,6,5"/>
+                                    <Button x:Name="BtnCancelEditSchedule" Content="Cancel" Style="{StaticResource SecondaryBtn}" Padding="8,4" Click="BtnCancelEditSchedule_Click" Visibility="Collapsed" Margin="0,0,0,5"/>
+                                </WrapPanel>
+                                <TextBlock x:Name="TxtEmptySchedules" Text="{DynamicResource Empty_Schedules}" Foreground="{DynamicResource TextMutedBrush}" FontSize="10" Visibility="Collapsed" Margin="0,2,0,4"/>
                                 <ItemsControl x:Name="LstSchedules">
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate>
                                             <Border Background="{DynamicResource InsetBackgroundBrush}" CornerRadius="3" Padding="8,5" Margin="0,0,0,4">
                                                 <DockPanel>
                                                     <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" HorizontalAlignment="Right">
+                                                        <Button Content="Edit" Style="{StaticResource SecondaryBtn}" Padding="7,2" FontSize="9.5" Tag="{Binding Id}" Click="BtnEditSchedule_Click" Margin="0,0,4,0"/>
                                                         <Button Content="{Binding ToggleText}" Style="{StaticResource SecondaryBtn}" Padding="7,2" FontSize="9.5" Tag="{Binding Id}" Click="BtnToggleSchedule_Click" Margin="0,0,4,0"/>
                                                         <Button Content="Delete" Style="{StaticResource DangerBtn}" Padding="7,2" FontSize="9.5" Tag="{Binding Id}" Click="BtnDeleteSchedule_Click"/>
                                                     </StackPanel>
@@ -675,23 +899,24 @@
                         <Border Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1" CornerRadius="4" Padding="10" Margin="0,0,0,10">
                             <StackPanel>
                                 <TextBlock Text="Port &amp; L7 Protocol Prioritization (Syntax: 80,443,1000:1010)" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12" FontWeight="SemiBold" Margin="0,0,0,8"/>
-                                <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
-                                    <TextBox x:Name="TxtPortName" Background="{DynamicResource InputBackgroundBrush}" Foreground="{DynamicResource TextPrimaryBrush}" BorderBrush="{DynamicResource InputBorderBrush}" Width="110" Padding="6,4" FontSize="10.5" Text="VoIP / RTP" Margin="0,0,6,0"/>
-                                    <TextBox x:Name="TxtPortSpec" Background="{DynamicResource InputBackgroundBrush}" Foreground="{DynamicResource TextPrimaryBrush}" BorderBrush="{DynamicResource InputBorderBrush}" Width="140" Padding="6,4" FontSize="10.5" Text="3478:3497,5060" Margin="0,0,6,0"/>
-                                    <ComboBox x:Name="CmbPortProto" Style="{StaticResource CryoComboBox}" Width="76" Margin="0,0,6,0">
+                                <WrapPanel Margin="0,0,0,6">
+                                    <TextBox x:Name="TxtPortName" Width="106" Padding="6,4" FontSize="10.5" Text="VoIP / RTP" Margin="0,0,6,5"/>
+                                    <TextBox x:Name="TxtPortSpec" Width="124" Padding="6,4" FontSize="10.5" Text="3478:3497,5060" Margin="0,0,6,5"/>
+                                    <ComboBox x:Name="CmbPortProto" Style="{StaticResource CryoComboBox}" Width="72" Margin="0,0,6,5">
                                         <ComboBoxItem Tag="UDP" Content="UDP"/>
                                         <ComboBoxItem Tag="TCP" Content="TCP"/>
                                         <ComboBoxItem Tag="Any" Content="Any"/>
                                     </ComboBox>
-                                    <ComboBox x:Name="CmbPortPrio" Style="{StaticResource CryoComboBox}" Width="96" Margin="0,0,8,0">
+                                    <ComboBox x:Name="CmbPortPrio" Style="{StaticResource CryoComboBox}" Width="96" Margin="0,0,6,5">
                                         <ComboBoxItem Tag="Highest" Content="Highest (RT)"/>
                                         <ComboBoxItem Tag="High" Content="High"/>
                                         <ComboBoxItem Tag="Low" Content="Low"/>
                                         <ComboBoxItem Tag="Lowest" Content="Lowest"/>
                                     </ComboBox>
-                                    <Button Content="+ Add Ports" Style="{StaticResource PrimaryBtn}" Padding="10,4" Click="BtnAddPortPriority_Click" Margin="0,0,6,0"/>
-                                    <Button Content="Seed Gaming/VoIP" Style="{StaticResource SecondaryBtn}" Padding="8,4" FontSize="10" Click="BtnSeedPortPresets_Click"/>
-                                </StackPanel>
+                                    <Button Content="+ Add Ports" Style="{StaticResource PrimaryBtn}" Padding="10,4" Click="BtnAddPortPriority_Click" Margin="0,0,6,5"/>
+                                    <Button Content="Seed Gaming/VoIP" Style="{StaticResource SecondaryBtn}" Padding="8,4" FontSize="10" Click="BtnSeedPortPresets_Click" Margin="0,0,0,5"/>
+                                </WrapPanel>
+                                <TextBlock x:Name="TxtEmptyPorts" Text="{DynamicResource Empty_Ports}" Foreground="{DynamicResource TextMutedBrush}" FontSize="10" Visibility="Collapsed" Margin="0,2,0,4"/>
                                 <ItemsControl x:Name="LstPortPriorities">
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate>
@@ -717,6 +942,7 @@
                                     <TextBlock Text="IP Blocklists (eMule ipfilter.dat / ProtoWall P2P)" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12" FontWeight="SemiBold" DockPanel.Dock="Left" VerticalAlignment="Center"/>
                                     <Button Content="+ Import Blocklist File" Style="{StaticResource PrimaryBtn}" Padding="10,4" Click="BtnImportIpList_Click" DockPanel.Dock="Right"/>
                                 </DockPanel>
+                                <TextBlock x:Name="TxtEmptyBlocklists" Text="{DynamicResource Empty_Blocklists}" Foreground="{DynamicResource TextMutedBrush}" FontSize="10" Visibility="Collapsed" Margin="0,2,0,4"/>
                                 <ItemsControl x:Name="LstIpBlocklists">
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate>
@@ -776,7 +1002,8 @@
                                     <ComboBoxItem Tag="Internet" Content="Internet Only"/>
                                     <ComboBoxItem Tag="Local" Content="Local Only"/>
                                 </ComboBox>
-                                <Button Content="Refresh" Style="{StaticResource SecondaryBtn}" Padding="8,3" FontSize="10" Click="BtnRefreshStats_Click"/>
+                                <Button Content="Refresh" Style="{StaticResource SecondaryBtn}" Padding="8,3" FontSize="10" Click="BtnRefreshStats_Click" Margin="0,0,5,0"/>
+                                <Button Content="{DynamicResource Stats_ExportCsv}" Style="{StaticResource SecondaryBtn}" Padding="8,3" FontSize="10" Click="BtnExportStatsCsv_Click"/>
                             </StackPanel>
                         </DockPanel>
 
@@ -811,7 +1038,9 @@
                                 <RadioButton x:Name="EntPorts" Content="Top Ports" GroupName="StatsEnt" Checked="StatsEntity_Changed" Style="{StaticResource FlushTabBtn}" Padding="8,3" FontSize="10"/>
                             </StackPanel>
                             <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
-                                <ItemsControl x:Name="LstStatsEntities">
+                                <StackPanel>
+                                    <TextBlock x:Name="TxtEmptyStats" Text="{DynamicResource Empty_Stats}" Foreground="{DynamicResource TextMutedBrush}" FontSize="10.5" Visibility="Collapsed" Margin="0,6,0,0"/>
+                                    <ItemsControl x:Name="LstStatsEntities">
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate>
                                             <Border Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1" CornerRadius="3" Padding="8,4" Margin="0,0,0,3">
@@ -829,6 +1058,7 @@
                                         </DataTemplate>
                                     </ItemsControl.ItemTemplate>
                                 </ItemsControl>
+                                </StackPanel>
                             </ScrollViewer>
                         </Grid>
                     </Grid>
@@ -841,10 +1071,15 @@
                         </Grid.RowDefinitions>
                         <DockPanel Grid.Row="0" Margin="0,0,0,8">
                             <Button Content="Refresh" Style="{StaticResource SecondaryBtn}" Padding="9,4" FontSize="10" Click="BtnRefreshHistory_Click" DockPanel.Dock="Right"/>
-                            <TextBox x:Name="TxtHistorySearch" Background="{DynamicResource InputBackgroundBrush}" Foreground="{DynamicResource TextPrimaryBrush}" BorderBrush="{DynamicResource InputBorderBrush}" Padding="7,4" FontSize="11" TextChanged="TxtHistorySearch_TextChanged" Margin="0,0,8,0"/>
+                            <Grid Margin="0,0,8,0">
+                                <TextBox x:Name="TxtHistorySearch" Background="{DynamicResource InputBackgroundBrush}" Foreground="{DynamicResource TextPrimaryBrush}" BorderBrush="{DynamicResource InputBorderBrush}" Padding="7,4" FontSize="11" TextChanged="TxtHistorySearch_TextChanged"/>
+                                <TextBlock x:Name="TxtHistoryPlaceholder" Text="Filter by app, IP, or port..." Foreground="{DynamicResource TextMutedBrush}" FontSize="10.5" IsHitTestVisible="False" VerticalAlignment="Center" Margin="9,0,0,0"/>
+                            </Grid>
                         </DockPanel>
                         <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
-                            <ItemsControl x:Name="LstConnHistory">
+                            <StackPanel>
+                                <TextBlock x:Name="TxtEmptyHistory" Text="{DynamicResource Empty_History}" Foreground="{DynamicResource TextMutedBrush}" FontSize="10.5" Visibility="Collapsed" Margin="0,6,0,0"/>
+                                <ItemsControl x:Name="LstConnHistory">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
                                         <Border Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1" CornerRadius="3" Padding="8,5" Margin="0,0,0,4">
@@ -862,6 +1097,7 @@
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
+                            </StackPanel>
                         </ScrollViewer>
                     </Grid>
 
@@ -877,10 +1113,15 @@
                                 <Button Content="Clear" Style="{StaticResource SecondaryBtn}" Padding="8,4" FontSize="10" Click="BtnClearLog_Click" Margin="0,0,4,0"/>
                                 <Button Content="Save CSV" Style="{StaticResource PrimaryBtn}" Padding="8,4" FontSize="10" Click="BtnExportLogCsv_Click"/>
                             </StackPanel>
-                            <TextBox x:Name="TxtLogSearch" Background="{DynamicResource InputBackgroundBrush}" Foreground="{DynamicResource TextPrimaryBrush}" BorderBrush="{DynamicResource InputBorderBrush}" Padding="7,4" FontSize="11" TextChanged="TxtLogSearch_TextChanged" Margin="0,0,8,0"/>
+                            <Grid Margin="0,0,8,0">
+                                <TextBox x:Name="TxtLogSearch" Background="{DynamicResource InputBackgroundBrush}" Foreground="{DynamicResource TextPrimaryBrush}" BorderBrush="{DynamicResource InputBorderBrush}" Padding="7,4" FontSize="11" TextChanged="TxtLogSearch_TextChanged"/>
+                                <TextBlock x:Name="TxtLogPlaceholder" Text="Search log events, apps, or endpoints..." Foreground="{DynamicResource TextMutedBrush}" FontSize="10.5" IsHitTestVisible="False" VerticalAlignment="Center" Margin="9,0,0,0"/>
+                            </Grid>
                         </DockPanel>
                         <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
-                            <ItemsControl x:Name="LstConnLog">
+                            <StackPanel>
+                                <TextBlock x:Name="TxtEmptyLog" Text="{DynamicResource Empty_Log}" Foreground="{DynamicResource TextMutedBrush}" FontSize="10.5" Visibility="Collapsed" Margin="0,6,0,0"/>
+                                <ItemsControl x:Name="LstConnLog">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
                                         <Border Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1" CornerRadius="3" Padding="8,4" Margin="0,0,0,3">
@@ -896,12 +1137,13 @@
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
+                            </StackPanel>
                         </ScrollViewer>
                     </Grid>
                 </Grid>
 
                 <!-- 5. DNS BENCHMARK + WI-FI PANEL -->
-                <ScrollViewer x:Name="PanelDns" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" Padding="14,12">
+                <ScrollViewer x:Name="PanelDns" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="12,10">
                     <StackPanel>
                         <Border Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1" CornerRadius="4" Padding="10" Margin="0,0,0,10">
                             <StackPanel>
@@ -922,8 +1164,8 @@
                                                     <StackPanel DockPanel.Dock="Left" MaxWidth="360">
                                                         <StackPanel Orientation="Horizontal">
                                                             <TextBlock Text="{Binding Name}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="11" FontWeight="SemiBold"/>
-                                                            <Border Background="#1B4B2A" CornerRadius="2" Padding="4,0" Margin="6,0,0,0" Visibility="{Binding BestVisibility}">
-                                                                <TextBlock Text="Fastest" Foreground="#7EDB8A" FontSize="9" FontWeight="SemiBold"/>
+                                                            <Border Background="{DynamicResource SuccessBannerBgBrush}" CornerRadius="2" Padding="4,0" Margin="6,0,0,0" Visibility="{Binding BestVisibility}">
+                                                                <TextBlock Text="Fastest" Foreground="{DynamicResource SuccessBannerTextBrush}" FontSize="9" FontWeight="SemiBold"/>
                                                             </Border>
                                                         </StackPanel>
                                                         <TextBlock Text="{Binding Summary}" Foreground="{DynamicResource TextMutedBrush}" FontSize="9.5" TextTrimming="CharacterEllipsis"/>
@@ -932,6 +1174,90 @@
                                                         <TextBlock Text="{Binding BenchmarkText}" Foreground="{DynamicResource AccentTextBrush}" FontSize="9.5" VerticalAlignment="Center" Margin="0,0,8,0"/>
                                                         <Button Content="Test" Style="{StaticResource SecondaryBtn}" Padding="6,2" FontSize="9.5" Tag="{Binding Id}" Click="BtnTestDns_Click" Margin="0,0,4,0"/>
                                                         <Button Content="Apply" Style="{StaticResource PrimaryBtn}" Padding="8,2" FontSize="10" Tag="{Binding Id}" Click="BtnApplyDns_Click"/>
+                                                    </StackPanel>
+                                                </DockPanel>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Custom DNS & Leak Check Card -->
+                        <Border Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1" CornerRadius="4" Padding="10" Margin="0,0,0,10">
+                            <StackPanel>
+                                <TextBlock Text="{DynamicResource Dns_CustomTitle}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12" FontWeight="SemiBold" Margin="0,0,0,6"/>
+                                <WrapPanel Margin="0,0,0,6">
+                                    <StackPanel Margin="0,0,6,4">
+                                        <TextBlock Text="Primary DNS" Foreground="{DynamicResource TextMutedBrush}" FontSize="9" Margin="0,0,0,2"/>
+                                        <TextBox x:Name="TxtCustomDnsPrimary" Width="120" FontSize="10.5" ToolTip="Primary IPv4 DNS (e.g. 1.1.1.2)"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,8,4">
+                                        <TextBlock Text="Secondary DNS" Foreground="{DynamicResource TextMutedBrush}" FontSize="9" Margin="0,0,0,2"/>
+                                        <TextBox x:Name="TxtCustomDnsSecondary" Width="120" FontSize="10.5" ToolTip="Secondary IPv4 DNS (optional)"/>
+                                    </StackPanel>
+                                    <Button Content="Apply Custom DNS" Style="{StaticResource PrimaryBtn}" Padding="10,4" VerticalAlignment="Bottom" Click="BtnApplyCustomDns_Click" Margin="0,0,6,4"/>
+                                    <Button x:Name="BtnCheckDnsLeak" Content="DNS Leak Check" Style="{StaticResource SecondaryBtn}" Padding="9,4" VerticalAlignment="Bottom" Click="BtnCheckDnsLeak_Click" Margin="0,0,0,4"/>
+                                </WrapPanel>
+                                <TextBlock x:Name="TxtDnsLeakResult" Text="Click 'DNS Leak Check' to inspect which resolver answers DNS queries." Foreground="{DynamicResource TextMutedBrush}" FontSize="9.5" TextWrapping="Wrap"/>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- LAN Subnet Devices Scanner Card -->
+                        <Border Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1" CornerRadius="4" Padding="10" Margin="0,0,0,10">
+                            <StackPanel>
+                                <DockPanel Margin="0,0,0,6">
+                                    <Button x:Name="BtnScanLanDevices" Content="Scan LAN Devices" Style="{StaticResource PrimaryBtn}" Padding="9,3" FontSize="10" DockPanel.Dock="Right" Click="BtnScanLanDevices_Click"/>
+                                    <TextBlock Text="{DynamicResource Lan_ScanTitle}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                </DockPanel>
+                                <TextBlock x:Name="TxtLanScanStatus" Text="Discovers devices on your local router subnet via ARP + MAC vendor lookup." Foreground="{DynamicResource TextMutedBrush}" FontSize="9.5" Margin="0,0,0,6" TextWrapping="Wrap"/>
+                                <ItemsControl x:Name="LstLanDevices">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border Background="{DynamicResource InsetBackgroundBrush}" CornerRadius="3" Padding="8,4" Margin="0,0,0,3">
+                                                <DockPanel>
+                                                    <TextBlock Text="{Binding LatencyText}" Foreground="{DynamicResource SuccessBrush}" FontSize="9.5" FontWeight="SemiBold" DockPanel.Dock="Right" VerticalAlignment="Center"/>
+                                                    <StackPanel>
+                                                        <TextBlock Text="{Binding Title}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="10.5" FontWeight="SemiBold"/>
+                                                        <TextBlock Text="{Binding Subtitle}" Foreground="{DynamicResource TextMutedBrush}" FontSize="9"/>
+                                                    </StackPanel>
+                                                </DockPanel>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Network Location Auto-Profiles (SSID / Gateway) -->
+                        <Border Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1" CornerRadius="4" Padding="10" Margin="0,0,0,10">
+                            <StackPanel>
+                                <DockPanel Margin="0,0,0,6">
+                                    <Button x:Name="BtnUseCurrentNetKey" Content="Use Active Wi-Fi / Gateway" Style="{StaticResource SecondaryBtn}" Padding="8,3" FontSize="9.5" DockPanel.Dock="Right" Click="BtnUseCurrentNetKey_Click"/>
+                                    <TextBlock Text="{DynamicResource Net_ProfilesTitle}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="11.5" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                </DockPanel>
+                                <WrapPanel Margin="0,0,0,6">
+                                    <TextBox x:Name="TxtNetProfileName" Width="110" FontSize="10.5" ToolTip="Profile Name (e.g. Home / Cafe)" Margin="0,0,5,4"/>
+                                    <TextBox x:Name="TxtNetProfileKey" Width="125" FontSize="10.5" ToolTip="Wi-Fi SSID or Gateway IP" Margin="0,0,5,4"/>
+                                    <ComboBox x:Name="CmbNetProfileShaping" Style="{StaticResource CryoComboBox}" Width="105" SelectedIndex="0" Margin="0,0,5,4">
+                                        <ComboBoxItem Tag="Balanced" Content="Balanced"/>
+                                        <ComboBoxItem Tag="Gaming" Content="Gaming"/>
+                                        <ComboBoxItem Tag="Streaming" Content="Streaming"/>
+                                        <ComboBoxItem Tag="MaxDownload" Content="MaxDownload"/>
+                                    </ComboBox>
+                                    <CheckBox x:Name="ChkNetProfileAsk" Style="{StaticResource CryoCheckBox}" Content="Ask Mode" FontSize="10" Margin="0,0,6,4"/>
+                                    <CheckBox x:Name="ChkNetProfileBlockLan" Style="{StaticResource CryoCheckBox}" Content="Public Share Shield" FontSize="10" Margin="0,0,6,4"/>
+                                    <Button Content="Add Profile" Style="{StaticResource PrimaryBtn}" Padding="9,3" FontSize="10" Click="BtnAddNetProfile_Click" Margin="0,0,0,4"/>
+                                </WrapPanel>
+                                <ItemsControl x:Name="LstNetProfiles">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border Background="{DynamicResource InsetBackgroundBrush}" CornerRadius="3" Padding="8,4" Margin="0,0,0,3">
+                                                <DockPanel>
+                                                    <Button Content="Remove" Style="{StaticResource DangerBtn}" Padding="6,2" FontSize="9" Tag="{Binding Id}" Click="BtnDeleteNetProfile_Click" DockPanel.Dock="Right"/>
+                                                    <StackPanel>
+                                                        <TextBlock Text="{Binding Title}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="10.5" FontWeight="SemiBold"/>
+                                                        <TextBlock Text="{Binding Subtitle}" Foreground="{DynamicResource TextMutedBrush}" FontSize="9"/>
                                                     </StackPanel>
                                                 </DockPanel>
                                             </Border>
@@ -972,7 +1298,7 @@
                 </ScrollViewer>
 
                 <!-- 6. HOTSPOT PANEL -->
-                <ScrollViewer x:Name="PanelHotspot" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" Padding="14,12">
+                <ScrollViewer x:Name="PanelHotspot" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="12,10">
                     <StackPanel>
                         <Border Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource AccentBrush}" BorderThickness="1" CornerRadius="4" Padding="12" Margin="0,0,0,10">
                             <Grid>
@@ -1058,165 +1384,369 @@
                     </StackPanel>
                 </ScrollViewer>
 
-                <!-- 7. SETTINGS PANEL (Updates, Memory Trim, Themes, Borders, Overlay, PIN, Remote Admin) -->
-                <ScrollViewer x:Name="PanelSettings" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" Padding="14,12">
+                <!-- 7. SETTINGS PANEL (CryoUtils-Style Structured Sections + Full Updates + Zero RAM Trim UI) -->
+                <ScrollViewer x:Name="PanelSettings" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="12,10">
                     <StackPanel>
+                        <!-- Status Health Pills Strip -->
+                        <Border BorderBrush="{DynamicResource DividerBrush}" BorderThickness="0,0,0,1" Padding="0,0,0,8" Margin="0,0,0,10">
+                            <WrapPanel>
+                                <Border x:Name="PillStartup" Background="{DynamicResource InsetBackgroundBrush}" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1" CornerRadius="3" Padding="7,2" Margin="0,0,5,4">
+                                    <TextBlock x:Name="TxtPillStartup" Text="Startup: Off" FontSize="10" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                </Border>
+                                <Border x:Name="PillAdmin" Background="{DynamicResource InsetBackgroundBrush}" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1" CornerRadius="3" Padding="7,2" Margin="0,0,5,4">
+                                    <TextBlock x:Name="TxtPillAdmin" Text="Admin: Standard" FontSize="10" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                </Border>
+                                <Border x:Name="PillFirewall" Background="{DynamicResource InsetBackgroundBrush}" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1" CornerRadius="3" Padding="7,2" Margin="0,0,5,4">
+                                    <TextBlock x:Name="TxtPillFirewall" Text="Ask Mode: Off" FontSize="10" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                </Border>
+                                <Border x:Name="PillAutoGame" Background="{DynamicResource InsetBackgroundBrush}" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1" CornerRadius="3" Padding="7,2" Margin="0,0,0,4">
+                                    <TextBlock x:Name="TxtPillAutoGame" Text="Auto-Game: Off" FontSize="10" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                </Border>
+                            </WrapPanel>
+                        </Border>
+
                         <!-- Update Success / Status Banner -->
-                        <Border x:Name="BannerUpdateSuccess" Background="#162920" BorderBrush="#2E6B47" BorderThickness="1" CornerRadius="4" Padding="10,8" Margin="0,0,0,10" Visibility="Collapsed">
+                        <Border x:Name="BannerUpdateSuccess" Background="{DynamicResource SuccessBannerBgBrush}" BorderBrush="{DynamicResource SuccessBannerBorderBrush}" BorderThickness="1" CornerRadius="4" Padding="10,8" Margin="0,0,0,10" Visibility="Collapsed">
                             <DockPanel>
                                 <Button Content="Dismiss" Style="{StaticResource SecondaryBtn}" Padding="7,2" FontSize="9.5" DockPanel.Dock="Right" Click="BtnDismissUpdateBanner_Click"/>
-                                <TextBlock x:Name="TxtUpdateSuccessBanner" Foreground="#86EFAC" FontSize="11.5" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                <TextBlock x:Name="TxtUpdateSuccessBanner" Foreground="{DynamicResource SuccessBannerTextBrush}" FontSize="11.5" FontWeight="SemiBold" VerticalAlignment="Center"/>
                             </DockPanel>
                         </Border>
 
-                        <!-- CryoUtils-Style Self-Updater & Memory Trim Card -->
+                        <!-- Section 1: Appearance & Startup (2-col CryoUtils Grid) -->
                         <Border Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1" CornerRadius="4" Padding="12" Margin="0,0,0,10">
                             <StackPanel>
-                                <DockPanel Margin="0,0,0,8">
-                                    <TextBlock Text="Updates &amp; Memory Trim" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12" FontWeight="SemiBold" DockPanel.Dock="Left" VerticalAlignment="Center"/>
-                                    <TextBlock x:Name="TxtRamFootprint" Text="RAM: -- MB" Foreground="{DynamicResource AccentTextBrush}" FontSize="10.5" FontWeight="SemiBold" DockPanel.Dock="Right" VerticalAlignment="Center"/>
-                                </DockPanel>
+                                <TextBlock Text="{DynamicResource Set_AppearanceTitle}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12" FontWeight="SemiBold" Margin="0,0,0,10"/>
 
-                                <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
-                                    <ComboBox x:Name="CmbUpdateChannel" Style="{StaticResource CryoComboBox}" Width="90" SelectionChanged="CmbUpdateChannel_SelectionChanged" Margin="0,0,6,0">
-                                        <ComboBoxItem Tag="Stable" Content="Stable"/>
-                                        <ComboBoxItem Tag="Beta" Content="Beta"/>
+                                <Grid Margin="0,0,0,7">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="156"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="{DynamicResource Set_Theme}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11.5" VerticalAlignment="Center"/>
+                                    <ComboBox Grid.Column="1" x:Name="CmbTheme" Style="{StaticResource CryoComboBox}" SelectionChanged="CmbTheme_SelectionChanged">
+                                        <ComboBoxItem Tag="Dark" Content="Dark (CryoTray)"/>
+                                        <ComboBoxItem Tag="Light" Content="Light (CryoTray)"/>
+                                        <ComboBoxItem Tag="System" Content="System"/>
                                     </ComboBox>
-                                    <Button x:Name="BtnCheckUpdates" Content="Check for Updates" Style="{StaticResource PrimaryBtn}" Click="BtnCheckUpdates_Click" Margin="0,0,6,0"/>
-                                    <Button x:Name="BtnInstallUpdate" Content="Install Update" Style="{StaticResource PrimaryBtn}" Click="BtnInstallUpdate_Click" Visibility="Collapsed" Margin="0,0,6,0"/>
-                                    <Button x:Name="BtnCancelUpdate" Content="Cancel" Style="{StaticResource DangerBtn}" Click="BtnCancelUpdate_Click" Visibility="Collapsed" Margin="0,0,6,0"/>
-                                    <Button x:Name="BtnRestoreRollback" Content="Restore Backup" Style="{StaticResource SecondaryBtn}" Click="BtnRestoreRollback_Click" Visibility="Collapsed"/>
-                                </StackPanel>
+                                </Grid>
 
-                                <ProgressBar x:Name="PrgUpdateDownload" Height="5" Maximum="100" Value="0" Background="#242424" Foreground="{DynamicResource AccentBrush}" Margin="0,0,0,6" Visibility="Collapsed"/>
-                                <TextBlock x:Name="TxtUpdateStatusDetail" Text="Up to date · Checks ZerroDevs/CryoNet GitHub Releases" Foreground="{DynamicResource TextMutedBrush}" FontSize="10" Margin="0,0,0,6"/>
-                                <TextBox x:Name="TxtReleaseNotes" Background="{DynamicResource InsetBackgroundBrush}" Foreground="{DynamicResource TextSecondaryBrush}" BorderBrush="{DynamicResource DividerBrush}" Height="72" FontSize="10" IsReadOnly="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" Visibility="Collapsed" Margin="0,0,0,8"/>
+                                <Grid Margin="0,0,0,7">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="156"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="{DynamicResource Set_Border}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11.5" VerticalAlignment="Center"/>
+                                    <ComboBox Grid.Column="1" x:Name="CmbBorder" Style="{StaticResource CryoComboBox}" SelectionChanged="CmbBorder_SelectionChanged">
+                                        <ComboBoxItem Tag="CryoBlue" Content="Cryo Blue (Default)"/>
+                                        <ComboBoxItem Tag="Copper" Content="Copper (CryoTray)"/>
+                                        <ComboBoxItem Tag="Cyan" Content="Cyan"/>
+                                        <ComboBoxItem Tag="Emerald" Content="Emerald"/>
+                                        <ComboBoxItem Tag="Violet" Content="Violet"/>
+                                        <ComboBoxItem Tag="Crimson" Content="Crimson"/>
+                                    </ComboBox>
+                                </Grid>
 
-                                <DockPanel>
-                                    <Button Content="Trim RAM Now" Style="{StaticResource SecondaryBtn}" Padding="10,4" DockPanel.Dock="Right" Click="BtnTrimRamNow_Click"/>
-                                    <CheckBox x:Name="ChkAutoTrimRam" Style="{StaticResource CryoCheckBox}" Content="Auto-trim RAM working set when minimized or idle" Checked="CfpsBehavior_Changed" Unchecked="CfpsBehavior_Changed"/>
-                                </DockPanel>
+                                <Grid Margin="0,0,0,7">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="156"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="{DynamicResource Set_Accent}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11.5" VerticalAlignment="Center"/>
+                                    <ComboBox Grid.Column="1" x:Name="CmbAccent" Style="{StaticResource CryoComboBox}" SelectionChanged="CmbAccent_SelectionChanged">
+                                        <ComboBoxItem Tag="CryoBlue" Content="Cryo Blue"/>
+                                        <ComboBoxItem Tag="Cyan" Content="Cyan"/>
+                                        <ComboBoxItem Tag="Emerald" Content="Emerald"/>
+                                        <ComboBoxItem Tag="Violet" Content="Violet"/>
+                                        <ComboBoxItem Tag="Amber" Content="Amber"/>
+                                        <ComboBoxItem Tag="Rose" Content="Rose"/>
+                                    </ComboBox>
+                                </Grid>
+
+                                <Grid Margin="0,0,0,10">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="156"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="{DynamicResource Set_Language}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11.5" VerticalAlignment="Center"/>
+                                    <ComboBox Grid.Column="1" x:Name="CmbLanguage" Style="{StaticResource CryoComboBox}" SelectionChanged="CmbLanguage_SelectionChanged">
+                                        <ComboBoxItem Tag="English" Content="English"/>
+                                        <ComboBoxItem Tag="العربية" Content="العربية"/>
+                                    </ComboBox>
+                                </Grid>
+
+                                <Border BorderBrush="{DynamicResource DividerBrush}" BorderThickness="0,1,0,0" Padding="0,10,0,0">
+                                    <StackPanel>
+                                        <CheckBox x:Name="ChkStartWithWindows" Style="{StaticResource CryoCheckBox}" Content="{DynamicResource Set_StartWindows}" Checked="StartupToggle_Changed" Unchecked="StartupToggle_Changed" Margin="0,0,0,7"/>
+                                        <CheckBox x:Name="ChkAutoGaming" Style="{StaticResource CryoCheckBox}" Content="{DynamicResource Set_AutoGaming}" Checked="CfpsBehavior_Changed" Unchecked="CfpsBehavior_Changed" Margin="0,0,0,7"/>
+                                        <CheckBox x:Name="ChkAlertsEnabled" Style="{StaticResource CryoCheckBox}" Content="{DynamicResource Set_Alerts}" Checked="CfpsBehavior_Changed" Unchecked="CfpsBehavior_Changed" Margin="0,0,0,6"/>
+                                        <WrapPanel x:Name="PanelAlertTypes" Margin="22,0,0,0">
+                                            <CheckBox x:Name="ChkAlertQuota" Style="{StaticResource CryoCheckBox}" Content="Quota 80%/100%" FontSize="10.5" Checked="CfpsBehavior_Changed" Unchecked="CfpsBehavior_Changed" Margin="0,0,12,2"/>
+                                            <CheckBox x:Name="ChkAlertOutage" Style="{StaticResource CryoCheckBox}" Content="Ping Outage (3+)" FontSize="10.5" Checked="CfpsBehavior_Changed" Unchecked="CfpsBehavior_Changed" Margin="0,0,12,2"/>
+                                            <CheckBox x:Name="ChkAlertHotspot" Style="{StaticResource CryoCheckBox}" Content="Hotspot Join" FontSize="10.5" Checked="CfpsBehavior_Changed" Unchecked="CfpsBehavior_Changed" Margin="0,0,12,2"/>
+                                            <CheckBox x:Name="ChkAlertUpdate" Style="{StaticResource CryoCheckBox}" Content="Updates" FontSize="10.5" Checked="CfpsBehavior_Changed" Unchecked="CfpsBehavior_Changed" Margin="0,0,0,2"/>
+                                        </WrapPanel>
+                                    </StackPanel>
+                                </Border>
                             </StackPanel>
                         </Border>
+
+                        <!-- Section 2: HUD Overlay, Ping & Telemetry -->
                         <Border Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1" CornerRadius="4" Padding="12" Margin="0,0,0,10">
                             <StackPanel>
-                                <CheckBox x:Name="ChkOverlayEnabled" Style="{StaticResource CryoCheckBox}" Content="{DynamicResource Set_Overlay}" Checked="OverlaySetting_Changed" Unchecked="OverlaySetting_Changed" Margin="0,0,0,8"/>
-                                <CheckBox x:Name="ChkOverlayClickThrough" Style="{StaticResource CryoCheckBox}" Content="{DynamicResource Set_ClickThrough}" Checked="OverlaySetting_Changed" Unchecked="OverlaySetting_Changed" Margin="0,0,0,8"/>
-                                <CheckBox x:Name="ChkOverlayAutoClick" Style="{StaticResource CryoCheckBox}" Content="Auto click-through (hover 2s over HUD to drag)" Checked="CfpsBehavior_Changed" Unchecked="CfpsBehavior_Changed" Margin="0,0,0,8"/>
-                                <CheckBox x:Name="ChkOverlayHideFs" Style="{StaticResource CryoCheckBox}" Content="Auto-hide HUD when fullscreen game or video runs" Checked="CfpsBehavior_Changed" Unchecked="CfpsBehavior_Changed" Margin="0,0,0,8"/>
-                                <CheckBox x:Name="ChkOverlayPing" Style="{StaticResource CryoCheckBox}" Content="{DynamicResource Set_ShowPing}" Checked="OverlaySetting_Changed" Unchecked="OverlaySetting_Changed" Margin="0,0,0,8"/>
-                                <CheckBox x:Name="ChkDynamicTray" Style="{StaticResource CryoCheckBox}" Content="{DynamicResource Set_DynamicTray}" Checked="OverlaySetting_Changed" Unchecked="OverlaySetting_Changed" Margin="0,0,0,8"/>
-                                <CheckBox x:Name="ChkNetTalk" Style="{StaticResource CryoCheckBox}" Content="Net-Talk · Share LAN traffic telemetry with other CryoNet PCs (UDP 889)" Checked="CfpsBehavior_Changed" Unchecked="CfpsBehavior_Changed" Margin="0,0,0,8"/>
-                                <CheckBox x:Name="ChkAutoDnsRefresh" Style="{StaticResource CryoCheckBox}" Content="Auto DNS Cache Refresh (warms active host lookups every 60s)" Checked="CfpsBehavior_Changed" Unchecked="CfpsBehavior_Changed" Margin="0,0,0,10"/>
+                                <TextBlock Text="{DynamicResource Set_HudTelemetryTitle}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12" FontWeight="SemiBold" Margin="0,0,0,10"/>
 
-                                <Grid>
+                                <Grid Margin="0,0,0,8">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="156"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="{DynamicResource Set_HudSkin}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" VerticalAlignment="Center"/>
+                                    <ComboBox Grid.Column="1" x:Name="CmbHudSkin" Style="{StaticResource CryoComboBox}" SelectionChanged="CmbHudSkin_SelectionChanged">
+                                        <ComboBoxItem Tag="Compact" Content="Compact Pill (DL/UL + Ping)"/>
+                                        <ComboBoxItem Tag="Detailed" Content="Detailed Traffic + Top App"/>
+                                        <ComboBoxItem Tag="Gamer" Content="Gamer Telemetry (Jitter/Loss/Grade)"/>
+                                    </ComboBox>
+                                </Grid>
+
+                                <Grid Margin="0,0,0,8">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="156"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="{DynamicResource Set_HudSnapCorner}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" VerticalAlignment="Center"/>
+                                    <ComboBox Grid.Column="1" x:Name="CmbHudSnapCorner" Style="{StaticResource CryoComboBox}" SelectionChanged="CmbHudSnapCorner_SelectionChanged">
+                                        <ComboBoxItem Tag="Free" Content="Free Drag Position"/>
+                                        <ComboBoxItem Tag="TopLeft" Content="Snap Top-Left"/>
+                                        <ComboBoxItem Tag="TopRight" Content="Snap Top-Right"/>
+                                        <ComboBoxItem Tag="BottomRight" Content="Snap Bottom-Right"/>
+                                    </ComboBox>
+                                </Grid>
+
+                                <Grid Margin="0,0,0,10">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="156"/>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="42"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="{DynamicResource Set_HudOpacity}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" VerticalAlignment="Center"/>
+                                    <Slider Grid.Column="1" x:Name="SldHudOpacity" Minimum="0.35" Maximum="1.0" TickFrequency="0.05" IsSnapToTickEnabled="True" ValueChanged="SldHudOpacity_ValueChanged" VerticalAlignment="Center"/>
+                                    <TextBlock Grid.Column="2" x:Name="TxtHudOpacityPct" Text="92%" Foreground="{DynamicResource AccentTextBrush}" FontSize="10.5" FontWeight="SemiBold" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                </Grid>
+
+                                <Grid Margin="0,0,0,10">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*"/>
-                                        <ColumnDefinition Width="10"/>
+                                        <ColumnDefinition Width="12"/>
                                         <ColumnDefinition Width="*"/>
                                     </Grid.ColumnDefinitions>
                                     <StackPanel Grid.Column="0">
-                                        <TextBlock Text="{DynamicResource Set_PingTarget}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="11" FontWeight="SemiBold" Margin="0,0,0,4"/>
-                                        <ComboBox x:Name="CmbPingTarget" Style="{StaticResource CryoComboBox}" SelectionChanged="CmbPingTarget_SelectionChanged">
-                                            <ComboBoxItem Tag="1.1.1.1" Content="Cloudflare (1.1.1.1)"/>
-                                            <ComboBoxItem Tag="8.8.8.8" Content="Google (8.8.8.8)"/>
-                                            <ComboBoxItem Tag="9.9.9.9" Content="Quad9 (9.9.9.9)"/>
-                                        </ComboBox>
+                                        <CheckBox x:Name="ChkOverlayEnabled" Style="{StaticResource CryoCheckBox}" Content="{DynamicResource Set_Overlay}" Checked="OverlaySetting_Changed" Unchecked="OverlaySetting_Changed" Margin="0,0,0,6"/>
+                                        <CheckBox x:Name="ChkOverlayClickThrough" Style="{StaticResource CryoCheckBox}" Content="{DynamicResource Set_ClickThrough}" Checked="OverlaySetting_Changed" Unchecked="OverlaySetting_Changed" Margin="0,0,0,6"/>
+                                        <CheckBox x:Name="ChkOverlayAutoClick" Style="{StaticResource CryoCheckBox}" Content="{DynamicResource Set_OverlayAutoClick}" Checked="CfpsBehavior_Changed" Unchecked="CfpsBehavior_Changed" Margin="0,0,0,6"/>
+                                        <CheckBox x:Name="ChkOverlayHideFs" Style="{StaticResource CryoCheckBox}" Content="{DynamicResource Set_OverlayHideFs}" Checked="CfpsBehavior_Changed" Unchecked="CfpsBehavior_Changed"/>
                                     </StackPanel>
                                     <StackPanel Grid.Column="2">
-                                        <TextBlock Text="Scroll-Lock LED Indicator" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="11" FontWeight="SemiBold" Margin="0,0,0,4"/>
-                                        <ComboBox x:Name="CmbLedMode" Style="{StaticResource CryoComboBox}" SelectionChanged="CmbLedMode_SelectionChanged">
-                                            <ComboBoxItem Tag="Off" Content="Off"/>
-                                            <ComboBoxItem Tag="Ping" Content="Blink on High Ping"/>
-                                            <ComboBoxItem Tag="Speed" Content="Blink on High Bandwidth"/>
-                                            <ComboBoxItem Tag="Connections" Content="Blink on Active Traffic"/>
-                                        </ComboBox>
+                                        <CheckBox x:Name="ChkOverlayPing" Style="{StaticResource CryoCheckBox}" Content="{DynamicResource Set_ShowPing}" Checked="OverlaySetting_Changed" Unchecked="OverlaySetting_Changed" Margin="0,0,0,6"/>
+                                        <CheckBox x:Name="ChkOverlaySparkline" Style="{StaticResource CryoCheckBox}" Content="{DynamicResource Set_HudSparkline}" Checked="OverlaySetting_Changed" Unchecked="OverlaySetting_Changed" Margin="0,0,0,6"/>
+                                        <CheckBox x:Name="ChkDynamicTray" Style="{StaticResource CryoCheckBox}" Content="{DynamicResource Set_DynamicTray}" Checked="OverlaySetting_Changed" Unchecked="OverlaySetting_Changed" Margin="0,0,0,6"/>
+                                        <CheckBox x:Name="ChkAutoDnsRefresh" Style="{StaticResource CryoCheckBox}" Content="{DynamicResource Set_AutoDnsWarmup}" Checked="CfpsBehavior_Changed" Unchecked="CfpsBehavior_Changed"/>
                                     </StackPanel>
+                                </Grid>
+
+                                <CheckBox x:Name="ChkNetTalk" Style="{StaticResource CryoCheckBox}" Content="{DynamicResource Set_NetTalk}" Checked="CfpsBehavior_Changed" Unchecked="CfpsBehavior_Changed" Margin="0,0,0,10"/>
+
+                                <Grid Margin="0,0,0,7">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="156"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="{DynamicResource Set_PingTarget}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" VerticalAlignment="Center"/>
+                                    <ComboBox Grid.Column="1" x:Name="CmbPingTarget" Style="{StaticResource CryoComboBox}" SelectionChanged="CmbPingTarget_SelectionChanged">
+                                        <ComboBoxItem Tag="1.1.1.1" Content="Cloudflare (1.1.1.1)"/>
+                                        <ComboBoxItem Tag="8.8.8.8" Content="Google (8.8.8.8)"/>
+                                        <ComboBoxItem Tag="9.9.9.9" Content="Quad9 (9.9.9.9)"/>
+                                        <ComboBoxItem Tag="custom" Content="Custom Host / IP"/>
+                                    </ComboBox>
+                                </Grid>
+
+                                <Grid Margin="0,0,0,7">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="156"/>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="{DynamicResource Set_CustomPingLabel}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" VerticalAlignment="Center"/>
+                                    <TextBox Grid.Column="1" x:Name="TxtCustomPingTarget" FontSize="10.5" ToolTip="Any IP or domain (e.g. 1.1.1.1 or riot.de)" Margin="0,0,6,0"/>
+                                    <Button Grid.Column="2" Content="Apply Target" Style="{StaticResource SecondaryBtn}" Padding="10,4" FontSize="10" Click="BtnApplyCustomPingTarget_Click"/>
+                                </Grid>
+
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="156"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="{DynamicResource Set_LedMode}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" VerticalAlignment="Center"/>
+                                    <ComboBox Grid.Column="1" x:Name="CmbLedMode" Style="{StaticResource CryoComboBox}" SelectionChanged="CmbLedMode_SelectionChanged">
+                                        <ComboBoxItem Tag="Off" Content="Off"/>
+                                        <ComboBoxItem Tag="Ping" Content="Blink on High Ping"/>
+                                        <ComboBoxItem Tag="Speed" Content="Blink on High Bandwidth"/>
+                                        <ComboBoxItem Tag="Connections" Content="Blink on Active Traffic"/>
+                                    </ComboBox>
                                 </Grid>
                             </StackPanel>
                         </Border>
 
+                        <!-- Section 3: Security, Remote Admin & Support Diagnostics -->
                         <Border Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1" CornerRadius="4" Padding="12" Margin="0,0,0,10">
                             <StackPanel>
-                                <TextBlock Text="{DynamicResource Set_Theme}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="11" FontWeight="SemiBold" Margin="0,0,0,4"/>
-                                <ComboBox x:Name="CmbTheme" Style="{StaticResource CryoComboBox}" SelectionChanged="CmbTheme_SelectionChanged" Margin="0,0,0,10">
-                                    <ComboBoxItem Tag="Dark" Content="Dark (CryoTray)"/>
-                                    <ComboBoxItem Tag="Light" Content="Light (CryoTray)"/>
-                                    <ComboBoxItem Tag="System" Content="System"/>
-                                </ComboBox>
+                                <TextBlock Text="{DynamicResource Set_SecurityTitle}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12" FontWeight="SemiBold" Margin="0,0,0,10"/>
 
-                                <TextBlock Text="{DynamicResource Set_Border}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="11" FontWeight="SemiBold" Margin="0,0,0,4"/>
-                                <ComboBox x:Name="CmbBorder" Style="{StaticResource CryoComboBox}" SelectionChanged="CmbBorder_SelectionChanged" Margin="0,0,0,10">
-                                    <ComboBoxItem Tag="CryoBlue" Content="Cryo Blue (Default)"/>
-                                    <ComboBoxItem Tag="Copper" Content="Copper (CryoTray)"/>
-                                    <ComboBoxItem Tag="Cyan" Content="Cyan"/>
-                                    <ComboBoxItem Tag="Emerald" Content="Emerald"/>
-                                    <ComboBoxItem Tag="Violet" Content="Violet"/>
-                                    <ComboBoxItem Tag="Crimson" Content="Crimson"/>
-                                </ComboBox>
+                                <Grid Margin="0,0,0,10">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="156"/>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="{DynamicResource Set_PinLabel}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" VerticalAlignment="Center"/>
+                                    <TextBox Grid.Column="1" x:Name="TxtNewPin" Padding="7,4" FontSize="11" ToolTip="Enter numeric/text PIN to lock rule changes" Margin="0,0,6,0"/>
+                                    <StackPanel Grid.Column="2" Orientation="Horizontal">
+                                        <Button Content="Set / Unlock PIN" Style="{StaticResource SecondaryBtn}" Click="BtnSetPin_Click" Margin="0,0,5,0"/>
+                                        <Button Content="Clear PIN" Style="{StaticResource DangerBtn}" Click="BtnClearPin_Click"/>
+                                    </StackPanel>
+                                </Grid>
 
-                                <TextBlock Text="{DynamicResource Set_Accent}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="11" FontWeight="SemiBold" Margin="0,0,0,4"/>
-                                <ComboBox x:Name="CmbAccent" Style="{StaticResource CryoComboBox}" SelectionChanged="CmbAccent_SelectionChanged" Margin="0,0,0,10">
-                                    <ComboBoxItem Tag="CryoBlue" Content="Cryo Blue"/>
-                                    <ComboBoxItem Tag="Cyan" Content="Cyan"/>
-                                    <ComboBoxItem Tag="Emerald" Content="Emerald"/>
-                                    <ComboBoxItem Tag="Violet" Content="Violet"/>
-                                    <ComboBoxItem Tag="Amber" Content="Amber"/>
-                                    <ComboBoxItem Tag="Rose" Content="Rose"/>
-                                </ComboBox>
+                                <CheckBox x:Name="ChkRemoteAdmin" Style="{StaticResource CryoCheckBox}" Content="Enable HTTP Remote Admin API &amp; Phone Web Skin (/)" Checked="RemoteAdminSetting_Changed" Unchecked="RemoteAdminSetting_Changed" Margin="0,0,0,4"/>
+                                <TextBlock x:Name="TxtPhoneSkinUrl" Text="Phone Web Skin URL: Enable Remote API above to view on phone/tablet browser" Foreground="{DynamicResource AccentTextBrush}" FontSize="10" Margin="22,0,0,10" TextWrapping="Wrap"/>
 
-                                <TextBlock Text="{DynamicResource Set_Language}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="11" FontWeight="SemiBold" Margin="0,0,0,4"/>
-                                <ComboBox x:Name="CmbLanguage" Style="{StaticResource CryoComboBox}" SelectionChanged="CmbLanguage_SelectionChanged">
-                                    <ComboBoxItem Tag="English" Content="English"/>
-                                    <ComboBoxItem Tag="العربية" Content="العربية"/>
-                                </ComboBox>
+                                <Grid Margin="0,0,0,8">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="72"/>
+                                        <ColumnDefinition Width="12"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" Text="{DynamicResource Set_ApiPortLabel}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                    <TextBox Grid.Column="1" x:Name="TxtRemotePort" Padding="6,4" FontSize="10.5" Text="9845"/>
+                                    <TextBlock Grid.Column="3" Text="{DynamicResource Set_ApiTokenLabel}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                    <TextBox Grid.Column="4" x:Name="TxtRemoteToken" Padding="6,4" FontSize="10.5" ToolTip="Bearer API Token (recommended)" Margin="0,0,6,0"/>
+                                    <Button Grid.Column="5" Content="Apply API" Style="{StaticResource PrimaryBtn}" Click="BtnApplyRemoteApi_Click"/>
+                                </Grid>
+
+                                <Grid Margin="0,0,0,8">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBox Grid.Column="0" x:Name="TxtRemoteConnectUrl" Padding="6,4" FontSize="10.5" Text="http://127.0.0.1:9845" Margin="0,0,6,0"/>
+                                    <Button Grid.Column="1" Content="Query Remote Host" Style="{StaticResource SecondaryBtn}" Click="BtnQueryRemoteHost_Click"/>
+                                </Grid>
+                                <TextBox x:Name="TxtRemoteOutput" Background="{DynamicResource InsetBackgroundBrush}" Foreground="{DynamicResource TextSecondaryBrush}" BorderBrush="{DynamicResource DividerBrush}" Height="72" FontSize="10" IsReadOnly="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" AcceptsReturn="True" Visibility="Collapsed" Margin="0,0,0,8"/>
+
+                                <Border BorderBrush="{DynamicResource DividerBrush}" BorderThickness="0,1,0,0" Padding="0,8,0,0">
+                                    <WrapPanel>
+                                        <Button Content="Backup Settings" Style="{StaticResource SecondaryBtn}" Click="BtnBackupSettings_Click" Margin="0,0,6,4"/>
+                                        <Button Content="Restore Backup" Style="{StaticResource SecondaryBtn}" Click="BtnRestoreSettings_Click" Margin="0,0,6,4"/>
+                                        <Button Content="{DynamicResource Set_DiagExport}" Style="{StaticResource PrimaryBtn}" Click="BtnExportDiagnostics_Click" Margin="0,0,0,4"/>
+                                    </WrapPanel>
+                                </Border>
                             </StackPanel>
                         </Border>
 
-                        <!-- Permissions PIN & Remote Administration -->
+                        <!-- Section 4: About & Software Updates (CryoUtils GeneralTabView Design) -->
                         <Border Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1" CornerRadius="4" Padding="12">
                             <StackPanel>
-                                <TextBlock Text="{DynamicResource Set_SecurityTitle}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="11.5" FontWeight="SemiBold" Margin="0,0,0,8"/>
-                                <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
-                                    <TextBox x:Name="TxtNewPin" Background="{DynamicResource InputBackgroundBrush}" Foreground="{DynamicResource TextPrimaryBrush}" BorderBrush="{DynamicResource InputBorderBrush}" Width="120" Padding="7,4" FontSize="11" ToolTip="Enter PIN to protect rule changes" Margin="0,0,6,0"/>
-                                    <Button Content="Set / Unlock PIN" Style="{StaticResource SecondaryBtn}" Click="BtnSetPin_Click" Margin="0,0,6,0"/>
-                                    <Button Content="Clear PIN" Style="{StaticResource DangerBtn}" Click="BtnClearPin_Click"/>
-                                </StackPanel>
-
-                                <TextBlock x:Name="TxtPhoneSkinUrl" Text="Phone Web Skin URL: Enable Remote API above to view on phone/tablet browser" Foreground="{DynamicResource AccentTextBrush}" FontSize="10" Margin="0,0,0,6"/>
-                                <CheckBox x:Name="ChkRemoteAdmin" Style="{StaticResource CryoCheckBox}" Content="Enable HTTP Remote Admin API &amp; Phone Web Skin (/)" Checked="RemoteAdminSetting_Changed" Unchecked="RemoteAdminSetting_Changed" Margin="0,0,0,6"/>
-                                <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
-                                    <TextBox x:Name="TxtRemotePort" Background="{DynamicResource InputBackgroundBrush}" Foreground="{DynamicResource TextPrimaryBrush}" BorderBrush="{DynamicResource InputBorderBrush}" Width="70" Padding="6,4" FontSize="10.5" Text="9845" Margin="0,0,6,0"/>
-                                    <TextBox x:Name="TxtRemoteToken" Background="{DynamicResource InputBackgroundBrush}" Foreground="{DynamicResource TextPrimaryBrush}" BorderBrush="{DynamicResource InputBorderBrush}" Width="140" Padding="6,4" FontSize="10.5" ToolTip="API Token (recommended)" Margin="0,0,6,0"/>
-                                    <Button Content="Apply API" Style="{StaticResource PrimaryBtn}" Click="BtnApplyRemoteApi_Click" Margin="0,0,8,0"/>
-                                    <Button Content="Backup Settings" Style="{StaticResource SecondaryBtn}" Click="BtnBackupSettings_Click" Margin="0,0,4,0"/>
-                                    <Button Content="Restore Backup" Style="{StaticResource SecondaryBtn}" Click="BtnRestoreSettings_Click"/>
-                                </StackPanel>
-
-                                <TextBlock Text="Connect to Remote CryoNet Host (http://IP:9845):" Foreground="{DynamicResource TextMutedBrush}" FontSize="10" Margin="0,0,0,4"/>
-                                <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
-                                    <TextBox x:Name="TxtRemoteConnectUrl" Background="{DynamicResource InputBackgroundBrush}" Foreground="{DynamicResource TextPrimaryBrush}" BorderBrush="{DynamicResource InputBorderBrush}" Width="210" Padding="6,4" FontSize="10.5" Text="http://127.0.0.1:9845" Margin="0,0,6,0"/>
-                                    <Button Content="Query Status" Style="{StaticResource SecondaryBtn}" Click="BtnQueryRemoteHost_Click"/>
-                                </StackPanel>
-                                <TextBox x:Name="TxtRemoteOutput" Background="{DynamicResource InsetBackgroundBrush}" Foreground="{DynamicResource TextSecondaryBrush}" BorderBrush="{DynamicResource DividerBrush}" Height="80" FontSize="10" IsReadOnly="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" AcceptsReturn="True"/>
-                            </StackPanel>
-                        </Border>
-
-                        <!-- CryoUtils / CryoTray Style About Card -->
-                        <Border Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1" CornerRadius="4" Padding="12" Margin="0,10,0,0">
-                            <DockPanel>
-                                <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center">
-                                    <Button Content="GitHub Repo" Style="{StaticResource SecondaryBtn}" Padding="9,4" FontSize="10" Click="BtnOpenRepo_Click" Margin="0,0,6,0"/>
-                                    <Button Content="Releases" Style="{StaticResource PrimaryBtn}" Padding="9,4" FontSize="10" Click="BtnOpenReleases_Click"/>
-                                </StackPanel>
-                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                    <Image Source="pack://application:,,,/Images/CryoNet-Icon.png" Width="28" Height="28" RenderOptions.BitmapScalingMode="HighQuality" Margin="0,0,10,0" VerticalAlignment="Center"/>
-                                    <StackPanel>
-                                        <TextBlock x:Name="TxtAboutVersion" Text="CryoNet v0.0.100" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12" FontWeight="SemiBold"/>
-                                        <TextBlock Text="ZeroNuxi - ZerroDevs · Apache License 2.0 · https://github.com/ZerroDevs/CryoNet" Foreground="{DynamicResource TextMutedBrush}" FontSize="10" Margin="0,2,0,0"/>
+                                <Grid Margin="0,0,0,10">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <Border Width="40" Height="40" CornerRadius="4" Background="{DynamicResource InsetBackgroundBrush}" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1" Padding="4" Margin="0,0,12,0" VerticalAlignment="Center">
+                                        <Image Source="pack://application:,,,/Images/CryoNet-Icon.png" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality"/>
+                                    </Border>
+                                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                            <TextBlock Text="CryoNet" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="14.5" FontWeight="SemiBold"/>
+                                            <TextBlock x:Name="TxtAboutVersion" Text="v0.0.100" Foreground="{DynamicResource TextSecondaryBrush}" FontFamily="Consolas" FontSize="11" Margin="8,0,0,0" VerticalAlignment="Center"/>
+                                        </StackPanel>
+                                        <TextBlock Text="ZeroNuxi · ZerroDevs · Apache License 2.0" Foreground="{DynamicResource AccentTextBrush}" FontSize="10.5" Margin="0,1,0,0"/>
                                     </StackPanel>
-                                </StackPanel>
-                            </DockPanel>
+                                    <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                                        <Button Content="GitHub" Style="{StaticResource SecondaryBtn}" Padding="9,4" FontSize="10" Click="BtnOpenRepo_Click" Margin="0,0,5,0"/>
+                                        <Button Content="Releases" Style="{StaticResource SecondaryBtn}" Padding="9,4" FontSize="10" Click="BtnOpenReleases_Click"/>
+                                    </StackPanel>
+                                </Grid>
+
+                                <Border BorderBrush="{DynamicResource DividerBrush}" BorderThickness="0,1,0,0" Padding="0,10,0,0">
+                                    <StackPanel>
+                                        <TextBlock Text="{DynamicResource Set_UpdatesTitle}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12" FontWeight="SemiBold"/>
+                                        <TextBlock Text="{DynamicResource Set_UpdatesDesc}" Foreground="{DynamicResource TextMutedBrush}" FontSize="10" Margin="0,2,0,8" TextWrapping="Wrap"/>
+
+                                        <CheckBox x:Name="ChkAutoCheckUpdates" Style="{StaticResource CryoCheckBox}" Content="{DynamicResource Set_AutoUpdates}" Checked="UpdatePrefs_Changed" Unchecked="UpdatePrefs_Changed"/>
+                                        <CheckBox x:Name="ChkAutoInstallUpdates" Style="{StaticResource CryoCheckBox}" Content="{DynamicResource Set_AutoInstallUpdates}" Checked="UpdatePrefs_Changed" Unchecked="UpdatePrefs_Changed" Margin="0,7,0,0"/>
+                                        <TextBlock Text="{DynamicResource Set_AutoInstallDesc}" Foreground="{DynamicResource TextMutedBrush}" FontSize="9.5" Margin="24,1,0,0"/>
+                                        <CheckBox x:Name="ChkSaveRollback" Style="{StaticResource CryoCheckBox}" Content="{DynamicResource Set_SaveRollback}" Checked="UpdatePrefs_Changed" Unchecked="UpdatePrefs_Changed" Margin="0,7,0,0"/>
+                                        <TextBlock Text="{DynamicResource Set_SaveRollbackDesc}" Foreground="{DynamicResource TextMutedBrush}" FontSize="9.5" Margin="24,1,0,0"/>
+
+                                        <Grid Margin="0,10,0,0">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel VerticalAlignment="Center" Margin="0,0,10,0">
+                                                <TextBlock Text="{DynamicResource Set_UpdateChannel}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="11.5" FontWeight="SemiBold"/>
+                                                <TextBlock Text="{DynamicResource Set_UpdateChannelDesc}" Foreground="{DynamicResource TextMutedBrush}" FontSize="9.5" Margin="0,1,0,0"/>
+                                            </StackPanel>
+                                            <ComboBox Grid.Column="1" x:Name="CmbUpdateChannel" Style="{StaticResource CryoComboBox}" Width="110" SelectionChanged="CmbUpdateChannel_SelectionChanged" VerticalAlignment="Center">
+                                                <ComboBoxItem Tag="Stable" Content="Stable"/>
+                                                <ComboBoxItem Tag="Beta" Content="Beta"/>
+                                            </ComboBox>
+                                        </Grid>
+
+                                        <!-- CryoUtils Inset Update Status Box -->
+                                        <Border Background="{DynamicResource InsetBackgroundBrush}" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1" CornerRadius="4" Padding="10,8" Margin="0,10,0,0">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                </Grid.ColumnDefinitions>
+                                                <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,10,0">
+                                                    <TextBlock x:Name="TxtUpdateStatusDetail" Text="Up to date · Checks ZerroDevs/CryoNet Releases" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" TextWrapping="Wrap"/>
+                                                    <TextBlock x:Name="TxtLastChecked" Text="Last checked: Never" Foreground="{DynamicResource TextMutedBrush}" FontSize="9.5" Margin="0,2,0,0"/>
+                                                </StackPanel>
+                                                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                                    <Button x:Name="BtnCheckUpdates" Content="{DynamicResource Set_CheckUpdates}" Style="{StaticResource PrimaryBtn}" Click="BtnCheckUpdates_Click"/>
+                                                    <Button x:Name="BtnInstallUpdate" Content="{DynamicResource Set_InstallUpdate}" Style="{StaticResource PrimaryBtn}" Click="BtnInstallUpdate_Click" Visibility="Collapsed" Margin="6,0,0,0"/>
+                                                    <Button x:Name="BtnCancelUpdate" Content="Cancel" Style="{StaticResource DangerBtn}" Click="BtnCancelUpdate_Click" Visibility="Collapsed" Margin="6,0,0,0"/>
+                                                    <Button x:Name="BtnClearUpdateCache" Content="{DynamicResource Set_ClearCache}" Style="{StaticResource SecondaryBtn}" Click="BtnClearUpdateCache_Click" Visibility="Collapsed" Margin="6,0,0,0"/>
+                                                </StackPanel>
+                                            </Grid>
+                                        </Border>
+
+                                        <ProgressBar x:Name="PrgUpdateDownload" Height="5" Maximum="100" Value="0" Background="{DynamicResource TrackBackgroundBrush}" Foreground="{DynamicResource AccentBrush}" Margin="0,6,0,0" Visibility="Collapsed"/>
+                                        <TextBox x:Name="TxtReleaseNotes" Background="{DynamicResource InsetBackgroundBrush}" Foreground="{DynamicResource TextSecondaryBrush}" BorderBrush="{DynamicResource DividerBrush}" Height="72" FontSize="10" IsReadOnly="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" Visibility="Collapsed" Margin="0,6,0,0"/>
+
+                                        <!-- Dedicated Rollback Previous Version Row -->
+                                        <Grid Margin="0,10,0,0">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel VerticalAlignment="Center" Margin="0,0,10,0">
+                                                <TextBlock Text="{DynamicResource Set_RollbackTitle}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="11.5" FontWeight="SemiBold"/>
+                                                <TextBlock x:Name="TxtRollbackStatus" Text="No rollback backup saved" Foreground="{DynamicResource TextMutedBrush}" FontSize="9.5" Margin="0,1,0,0"/>
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                                <Button x:Name="BtnRestoreRollback" Content="{DynamicResource Set_RestoreBackup}" Style="{StaticResource SecondaryBtn}" Click="BtnRestoreRollback_Click" IsEnabled="False" Margin="0,0,5,0"/>
+                                                <Button x:Name="BtnDeleteBackup" Content="{DynamicResource Set_DeleteBackup}" Style="{StaticResource DangerBtn}" Click="BtnDeleteBackup_Click" IsEnabled="False"/>
+                                            </StackPanel>
+                                        </Grid>
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
                         </Border>
                     </StackPanel>
                 </ScrollViewer>
@@ -1225,7 +1755,10 @@
             <!-- CryoTray Footer -->
             <Border Grid.Row="4" Background="{DynamicResource TitleBarBackgroundBrush}" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="0,1,0,0" Padding="14,0">
                 <DockPanel VerticalAlignment="Center">
-                    <TextBlock Text="CryoNet · Offline Network, Firewall, Quotas &amp; Hotspot" Foreground="{DynamicResource TextMutedBrush}" FontSize="10" DockPanel.Dock="Left"/>
+                    <StackPanel Orientation="Horizontal" DockPanel.Dock="Left">
+                        <TextBlock Text="CryoNet · Offline Network, Firewall, Quotas &amp; Hotspot" Foreground="{DynamicResource TextMutedBrush}" FontSize="10"/>
+                        <TextBlock x:Name="TxtAdminBadge" Text="" Foreground="{DynamicResource SuccessBrush}" FontSize="10" FontWeight="SemiBold" Margin="10,0,0,0"/>
+                    </StackPanel>
                     <TextBlock x:Name="TxtFooterStatus" Foreground="{DynamicResource AccentTextBrush}" FontSize="10" HorizontalAlignment="Right" DockPanel.Dock="Right"/>
                 </DockPanel>
             </Border>

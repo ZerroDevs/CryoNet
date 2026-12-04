@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Linq;
+using System.Net;
 using System.Net.NetworkInformation;
 using System.Text;
 using System.Threading.Tasks;
@@ -200,6 +202,92 @@ namespace CryoNet.Services
 
         public static bool ApplyPreset(string adapterName, DnsPreset preset, bool enableDoh) =>
             FirewallAndQosService.RunElevatedPowerShell(BuildApplyScript(adapterName, preset, enableDoh));
+
+        public static bool ApplyCustomDns(string adapterName, string primaryIp, string secondaryIp, bool enableDoh)
+        {
+            if (!IPAddress.TryParse((primaryIp ?? "").Trim(), out var p1)) return false;
+            string p2 = IPAddress.TryParse((secondaryIp ?? "").Trim(), out var parsed2) ? parsed2.ToString() : "";
+            var custom = new DnsPreset
+            {
+                Id = "custom",
+                Name = "Custom DNS",
+                Primary = p1.ToString(),
+                Secondary = p2
+            };
+            return FirewallAndQosService.RunElevatedPowerShell(BuildApplyScript(adapterName, custom, enableDoh));
+        }
+
+        public static async Task<DnsLeakCheckResult> CheckDnsLeakAsync(string? adapterId = null)
+        {
+            var ov = await Task.Run(() => TcpTuningAndAdapterService.GetAdapterOverview(adapterId)).ConfigureAwait(false);
+            string output = await Task.Run(() =>
+            {
+                try
+                {
+                    using var proc = Process.Start(new ProcessStartInfo
+                    {
+                        FileName = "nslookup",
+                        Arguments = "-timeout=2 whoami.akamai.net",
+                        RedirectStandardOutput = true,
+                        RedirectStandardError = true,
+                        UseShellExecute = false,
+                        CreateNoWindow = true
+                    });
+                    if (proc == null) return "";
+                    string txt = proc.StandardOutput.ReadToEnd();
+                    proc.WaitForExit(3500);
+                    return txt;
+                }
+                catch { return ""; }
+            }).ConfigureAwait(false);
+
+            return ParseNslookupWhoami(output, ov.DnsServers);
+        }
+
+        internal static DnsLeakCheckResult ParseNslookupWhoami(string nslookupOut, string adapterDns)
+        {
+            string observed = "-";
+            string serverIp = "";
+            bool afterName = false;
+            foreach (string raw in (nslookupOut ?? "").Split('\n'))
+            {
+                string line = raw.Trim();
+                if (line.StartsWith("Address:", StringComparison.OrdinalIgnoreCase) || line.StartsWith("Addresses:", StringComparison.OrdinalIgnoreCase))
+                {
+                    string val = line.Split(':', 2)[1].Trim();
+                    if (!afterName && string.IsNullOrEmpty(serverIp)) serverIp = val;
+                    else if (afterName && IPAddress.TryParse(val, out _)) observed = val;
+                }
+                else if (line.Contains("whoami.akamai.net", StringComparison.OrdinalIgnoreCase))
+                {
+                    afterName = true;
+                }
+            }
+
+            if (observed == "-" && !string.IsNullOrEmpty(serverIp)) observed = serverIp;
+
+            bool knownPrivacy = Presets.Any(p => !string.IsNullOrEmpty(p.Primary) &&
+                (adapterDns.Contains(p.Primary, StringComparison.OrdinalIgnoreCase) ||
+                 string.Equals(observed, p.Primary, StringComparison.OrdinalIgnoreCase)));
+            string orgHint = observed.StartsWith("1.1.", StringComparison.Ordinal) || observed.StartsWith("172.68.", StringComparison.Ordinal) ? "Cloudflare"
+                : observed.StartsWith("8.8.", StringComparison.Ordinal) || observed.StartsWith("74.125.", StringComparison.Ordinal) ? "Google"
+                : observed.StartsWith("9.9.", StringComparison.Ordinal) || observed.StartsWith("149.112.", StringComparison.Ordinal) ? "Quad9"
+                : observed.StartsWith("94.140.", StringComparison.Ordinal) ? "AdGuard"
+                : knownPrivacy ? "Configured Public DNS" : "Router / ISP Resolver";
+            bool leaking = !knownPrivacy && !string.Equals(observed, "-", StringComparison.Ordinal);
+            string summary = observed == "-"
+                ? $"Adapter DNS: {adapterDns} · Unable to reach whoami.akamai.net"
+                : $"Adapter DNS: {adapterDns} · Active Resolver: {observed} ({orgHint}) {(leaking ? "· ISP/Router DNS active" : "· Clean")}";
+
+            return new DnsLeakCheckResult
+            {
+                ActiveAdapterDns = adapterDns,
+                ObservedResolverIp = observed,
+                ResolverOrgHint = orgHint,
+                IsLeakingToIsp = leaking,
+                Summary = summary
+            };
+        }
 
         public static bool FlushDnsCache() =>
             FirewallAndQosService.RunElevatedPowerShell("ipconfig /flushdns | Out-Null");

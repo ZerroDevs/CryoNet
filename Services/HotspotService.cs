@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Net;
+using System.Net.NetworkInformation;
 using System.Text;
 using System.Text.Json;
 using System.Threading.Tasks;
@@ -344,6 +345,97 @@ $res.Status.ToString()
                 ? (true, "Windows ICS (SharedAccess + icssvc) restarted cleanly.")
                 : (false, "ICS repair cancelled or requires Administrator elevation.");
         });
+
+        public static async Task<List<LanDeviceEntry>> ScanLanDevicesAsync(string? adapterId = null)
+        {
+            var ov = await Task.Run(() => TcpTuningAndAdapterService.GetAdapterOverview(adapterId)).ConfigureAwait(false);
+            if (!IPAddress.TryParse(ov.Ipv4Address, out var localIp)) return new List<LanDeviceEntry>();
+            byte[] b = localIp.GetAddressBytes();
+            string prefix = $"{b[0]}.{b[1]}.{b[2]}.";
+
+            // Quick parallel ping sweep across /24 subnet to warm OS ARP table
+            var sem = new System.Threading.SemaphoreSlim(48);
+            var latencyMap = new System.Collections.Concurrent.ConcurrentDictionary<string, int>();
+            var pingTasks = Enumerable.Range(1, 254).Select(async host =>
+            {
+                string ip = prefix + host;
+                await sem.WaitAsync().ConfigureAwait(false);
+                try
+                {
+                    using var p = new Ping();
+                    var reply = await p.SendPingAsync(ip, 220).ConfigureAwait(false);
+                    if (reply.Status == IPStatus.Success) latencyMap[ip] = (int)Math.Max(1, reply.RoundtripTime);
+                }
+                catch { }
+                finally { sem.Release(); }
+            });
+            await Task.WhenAll(pingTasks).ConfigureAwait(false);
+
+            string arpOut = "";
+            try
+            {
+                using var proc = Process.Start(new ProcessStartInfo
+                {
+                    FileName = "arp",
+                    Arguments = "-a",
+                    RedirectStandardOutput = true,
+                    UseShellExecute = false,
+                    CreateNoWindow = true
+                });
+                if (proc != null)
+                {
+                    arpOut = proc.StandardOutput.ReadToEnd();
+                    proc.WaitForExit(2500);
+                }
+            }
+            catch { }
+
+            var list = ParseLanArpDevices(arpOut, prefix, ov.GatewayAddress, latencyMap);
+            return list;
+        }
+
+        internal static List<LanDeviceEntry> ParseLanArpDevices(
+            string arpOutput,
+            string subnetPrefix,
+            string gatewayIp,
+            IReadOnlyDictionary<string, int>? latencies = null)
+        {
+            var devices = new List<LanDeviceEntry>();
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (string raw in (arpOutput ?? "").Split('\n'))
+            {
+                var parts = raw.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                if (parts.Length < 3) continue;
+                string ip = parts[0];
+                string mac = parts[1];
+                string type = parts[2];
+                if (!ip.StartsWith(subnetPrefix, StringComparison.OrdinalIgnoreCase) ||
+                    ip.EndsWith(".255", StringComparison.Ordinal) ||
+                    mac.Equals("ff-ff-ff-ff-ff-ff", StringComparison.OrdinalIgnoreCase) ||
+                    !type.Equals("dynamic", StringComparison.OrdinalIgnoreCase) && !string.Equals(ip, gatewayIp, StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+                if (!seen.Add(ip)) continue;
+
+                int ms = latencies != null && latencies.TryGetValue(ip, out int lat) ? lat : 0;
+                bool isGw = string.Equals(ip, gatewayIp, StringComparison.OrdinalIgnoreCase);
+                string host = NetworkMonitorService.GetCachedReverseDns(ip);
+                devices.Add(new LanDeviceEntry
+                {
+                    IpAddress = ip,
+                    MacAddress = mac.ToUpperInvariant(),
+                    Vendor = isGw ? $"Gateway · {LookupVendor(mac)}" : LookupVendor(mac),
+                    HostName = host,
+                    LatencyMs = ms,
+                    IsGateway = isGw
+                });
+            }
+            return devices
+                .OrderByDescending(d => d.IsGateway)
+                .ThenBy(d => d.IpAddress, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+        }
 
         private static string RunHiddenPowerShellCapture(string script)
         {

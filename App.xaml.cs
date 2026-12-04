@@ -31,8 +31,17 @@ namespace CryoNet
         private int _lossPct;
         private bool _pingOk;
         private int _tickCount;
+        private int _sampling;
+        private int _pingInFlight;
 
         private string _lastBoostedFgExe = "";
+        private bool _autoGameActive;
+        private ShapingProfile _autoGamePrevProfile = ShapingProfile.Balanced;
+        private DateTime _lastGameSeenUtc;
+        private readonly HashSet<string> _knownHotspotMacs = new(StringComparer.OrdinalIgnoreCase);
+        private bool _hotspotMacsSeeded;
+        private string _lastMatchedNetKey = "";
+        private readonly Dictionary<string, int> _dlBreachCounts = new(StringComparer.OrdinalIgnoreCase);
 
         public TrafficHistoryAndStatsService StatsService { get; } = new();
         public BlockerPromptService BlockerPrompt { get; } = new();
@@ -41,9 +50,16 @@ namespace CryoNet
         public NetTalkService NetTalk { get; } = new();
         public KeyboardLedService KeyboardLed { get; } = new();
         public IReadOnlyList<AppNetworkEntry> LatestApps { get; private set; } = Array.Empty<AppNetworkEntry>();
+        public IReadOnlyList<NetworkAdapterItem> LatestAdapters { get; private set; } = Array.Empty<NetworkAdapterItem>();
         public NetworkSnapshot LatestSnapshot { get; private set; } = new();
+        public PingStatsSnapshot LatestPingStats { get; private set; } = new();
         public WifiStatusInfo LatestWifi { get; private set; } = new();
         public TrafficSlotSample LatestSlots { get; private set; } = new();
+        public void ResetPingStats()
+        {
+            _pingWifi.ResetStats();
+            LatestPingStats = _pingWifi.GetStatsSnapshot();
+        }
         public string? UpdatedFromToBanner { get; private set; }
         public event Action<NetworkSnapshot, WifiStatusInfo>? TelemetryUpdated;
         public event Action? RulesUpdatedExternally;
@@ -55,6 +71,19 @@ namespace CryoNet
 
         protected override void OnStartup(StartupEventArgs e)
         {
+            DispatcherUnhandledException += (_, ex) =>
+            {
+                SecurityAndDiagnosticsService.LogUnhandledException("Dispatcher", ex.Exception);
+                ex.Handled = true;
+            };
+            AppDomain.CurrentDomain.UnhandledException += (_, ex) =>
+                SecurityAndDiagnosticsService.LogUnhandledException("AppDomain", ex.ExceptionObject as Exception);
+            TaskScheduler.UnobservedTaskException += (_, ex) =>
+            {
+                SecurityAndDiagnosticsService.LogUnhandledException("UnobservedTask", ex.Exception);
+                ex.SetObserved();
+            };
+
             base.OnStartup(e);
             if (HandleCliArgs(e.Args))
             {
@@ -96,11 +125,29 @@ namespace CryoNet
                 var cur = SettingsService.Instance.Current;
                 cur.FavorPingMode = !cur.FavorPingMode;
                 SettingsService.Instance.Save();
+                _ = FirewallAndQosService.ApplyFavorPingCeilingAsync(cur);
             });
             _tray.ToggleFgBoostRequested += () => Dispatcher.BeginInvoke(() =>
             {
                 var cur = SettingsService.Instance.Current;
                 cur.ForegroundBoostEnabled = !cur.ForegroundBoostEnabled;
+                if (!cur.ForegroundBoostEnabled && !string.IsNullOrEmpty(_lastBoostedFgExe) && !cur.AppRules.ContainsKey(_lastBoostedFgExe))
+                {
+                    string prev = _lastBoostedFgExe;
+                    _lastBoostedFgExe = "";
+                    _ = FirewallAndQosService.ClearTemporaryQosAsync(prev);
+                }
+                SettingsService.Instance.Save();
+            });
+            _tray.ShapingProfileRequested += profile => Dispatcher.BeginInvoke(async () =>
+            {
+                await ShapingProfileService.ApplyProfileAndSyncAsync(SettingsService.Instance.Current, profile);
+                RulesUpdatedExternally?.Invoke();
+            });
+            _tray.HudSkinRequested += skin => Dispatcher.BeginInvoke(() =>
+            {
+                var cur = SettingsService.Instance.Current;
+                cur.HudSkin = skin;
                 SettingsService.Instance.Save();
             });
             _tray.ToggleBlockerRequested += () => Dispatcher.BeginInvoke(() =>
@@ -125,7 +172,6 @@ namespace CryoNet
                 else await HotspotService.StartHotspotAsync(cur.HotspotSsid, cur.HotspotPassword, cur.HotspotBand, cur.HotspotDnsId, cur.HotspotAdBlockEnabled);
             });
             _tray.FlushDnsRequested += () => DnsService.FlushDnsCache();
-            _tray.TrimRamRequested += () => _ = Task.Run(MemoryTrimService.TrimNow);
             _tray.CheckUpdatesRequested += () => Dispatcher.BeginInvoke(() => { ShowMainWindow(); _mainWindow?.OpenSettingsAndCheckUpdate(); });
             _tray.ExitRequested += () => Dispatcher.BeginInvoke(new Action(ExitApp));
 
@@ -167,9 +213,24 @@ namespace CryoNet
                     downloadBps = LatestSnapshot.DownloadBytesPerSec,
                     uploadBps = LatestSnapshot.UploadBytesPerSec,
                     pingMs = LatestSnapshot.PingMs,
+                    jitterMs = LatestSnapshot.JitterMs,
+                    lossPercent = LatestSnapshot.LossPercent,
+                    varianceMs = LatestPingStats.VarianceMs,
+                    replyPercent = LatestPingStats.ReplyPercent,
+                    shapingProfile = SettingsService.Instance.Current.ActiveShapingProfile.ToString(),
+                    bufferbloatGrade = SettingsService.Instance.Current.BufferbloatGrade,
                     blockerOn = SettingsService.Instance.Current.GlobalBlockerEnabled,
                     limiterOn = SettingsService.Instance.Current.GlobalLimiterEnabled,
-                    prioritiesOn = SettingsService.Instance.Current.GlobalPriorityEnabled
+                    prioritiesOn = SettingsService.Instance.Current.GlobalPriorityEnabled,
+                    slots = new
+                    {
+                        gaming = LatestSlots.GamingBps,
+                        voip = LatestSlots.VoipBps,
+                        streaming = LatestSlots.StreamingBps,
+                        browser = LatestSlots.BrowserBps,
+                        cloud = LatestSlots.CloudUpdatesBps,
+                        p2p = LatestSlots.P2pDownloadBps
+                    }
                 },
                 () => LatestApps.Select(a => new
                 {
@@ -194,7 +255,18 @@ namespace CryoNet
 
             SyncRemoteAdmin();
             SyncNetTalk();
-            ShowMainWindow();
+            MemoryTrimService.StartIdleMonitor(
+                () => !_exiting,
+                () => _mainWindow is not { IsVisible: true },
+                () =>
+                {
+                    NetworkMonitorService.PruneTransientCaches();
+                    AppIconCacheService.PruneIfOversized();
+                });
+
+            bool startMinimized = e.Args.Any(a => string.Equals(a, "--minimized", StringComparison.OrdinalIgnoreCase));
+            if (!startMinimized) ShowMainWindow();
+            else MemoryTrimService.ScheduleTrim(MemoryTrimService.LoadedDelayMs);
             SyncOverlay();
             _ = SampleTickAsync();
         }
@@ -208,6 +280,24 @@ namespace CryoNet
                 if (info != null)
                 {
                     UpdateStatusService.Instance.Record(UpdateCheckOutcome.Available, info.VersionString, info.Name);
+                    var cur = SettingsService.Instance.Current;
+                    if (cur.AutoInstallUpdates && info.HasAsset)
+                    {
+                        try
+                        {
+                            string installer = await UpdaterService.DownloadAsync(info, progress: null).ConfigureAwait(false);
+                            _ = Dispatcher.BeginInvoke(() => UpdaterService.ApplyUpdate(installer, info.VersionString));
+                            return;
+                        }
+                        catch (Exception ex)
+                        {
+                            SecurityAndDiagnosticsService.LogUnhandledException("AutoInstallUpdate", ex);
+                        }
+                    }
+                    if (cur.AlertsEnabled && cur.AlertOnUpdate && StartupAndAlertService.CanEmitAlert("upd_" + info.VersionString, TimeSpan.FromHours(12), DateTime.UtcNow))
+                    {
+                        _ = Dispatcher.BeginInvoke(() => _tray?.ShowNotification("CryoNet Update Ready", $"CryoNet v{info.VersionString} is available in Settings."));
+                    }
                 }
                 else
                 {
@@ -307,121 +397,291 @@ namespace CryoNet
         private async Task SampleTickAsync()
         {
             if (_exiting) return;
-            _tickCount++;
-            var s = SettingsService.Instance.Current;
+            if (Interlocked.Exchange(ref _sampling, 1) == 1) return;
 
-            if (_tickCount % 2 == 1)
+            try
             {
-                var ping = await _pingWifi.ProbePingAsync(s.PingTarget);
-                _pingMs = ping.PingMs;
-                _jitterMs = ping.JitterMs;
-                _lossPct = ping.LossPercent;
-                _pingOk = ping.Reachable;
-            }
+                _tickCount++;
+                int tick = _tickCount;
+                var s = SettingsService.Instance.Current;
+                bool mainVisible = _mainWindow?.IsVisible ?? false;
 
-            if (_tickCount % 5 == 1)
-            {
-                LatestWifi = await Task.Run(PingAndWifiService.ReadWifiStatus);
-            }
-
-            LatestSnapshot = _monitor.Sample(s.SelectedAdapterId, _pingMs, _jitterMs, _lossPct, _pingOk);
-
-            bool needDetailedApps = (_mainWindow?.IsVisible ?? false) || StatsService.IsLoggingEnabled || s.Quotas.Count > 0 || s.BlockerAskMode || s.ForegroundBoostEnabled || _tickCount % 3 == 1;
-            if (needDetailedApps)
-            {
-                LatestApps = await Task.Run(() => NetworkMonitorService.GetActiveApps(s.AppRules, s.Quotas, s.Schedules));
-                LatestSlots = TrafficAnalysisSlotService.ComputeSnapshot(LatestApps);
-                StatsService.IngestSample(LatestApps, DateTime.UtcNow, 1.0);
-
-                var topHog = LatestApps.OrderByDescending(a => a.TotalBytesPerSec).FirstOrDefault();
-                GameAnalyzer.RecordSample(
-                    _pingMs,
-                    _jitterMs,
-                    LatestSnapshot.DownloadBytesPerSec,
-                    LatestSnapshot.UploadBytesPerSec,
-                    topHog != null && topHog.TotalBytesPerSec > 50_000 ? topHog.AppName : "");
-
-                if (s.ForegroundBoostEnabled && s.GlobalPriorityEnabled && _tickCount % 3 == 1)
+                // Fire ping probe independently on background so ICMP latency/timeout never stalls NIC/app sampling.
+                if (tick % 2 == 1 && Interlocked.CompareExchange(ref _pingInFlight, 1, 0) == 0)
                 {
-                    int fgPid = NetworkMonitorService.GetForegroundPid();
-                    var fgApp = LatestApps.FirstOrDefault(a => a.ProcessId == fgPid && a.DownloadBytesPerSec < 5_000_000);
-                    string targetExe = fgApp?.ExePath ?? "";
-                    if (!string.Equals(targetExe, _lastBoostedFgExe, StringComparison.OrdinalIgnoreCase))
+                    string target = s.PingTarget;
+                    _ = Task.Run(async () =>
                     {
-                        _lastBoostedFgExe = targetExe;
-                        if (!string.IsNullOrEmpty(targetExe) && !s.AppRules.ContainsKey(targetExe))
+                        try
                         {
-                            var tempRule = new AppNetworkRule
+                            var ping = await _pingWifi.ProbePingAsync(target).ConfigureAwait(false);
+                            _pingMs = ping.PingMs;
+                            _jitterMs = ping.JitterMs;
+                            _lossPct = ping.LossPercent;
+                            _pingOk = ping.Reachable;
+                            LatestPingStats = _pingWifi.GetStatsSnapshot();
+                        }
+                        finally
+                        {
+                            Volatile.Write(ref _pingInFlight, 0);
+                        }
+                    });
+                }
+
+                bool needDetailedApps = mainVisible || StatsService.IsLoggingEnabled || s.Quotas.Count > 0 || s.BlockerAskMode || s.ForegroundBoostEnabled || tick % 3 == 1;
+                bool refreshWifiAndAdapters = tick == 1 || tick % 5 == 1;
+                var rulesSnapshot = new Dictionary<string, AppNetworkRule>(s.AppRules, StringComparer.OrdinalIgnoreCase);
+
+                await Task.Run(() =>
+                {
+                    if (refreshWifiAndAdapters)
+                    {
+                        LatestAdapters = NetworkMonitorService.GetAdapters();
+                        LatestWifi = PingAndWifiService.ReadWifiStatus();
+                    }
+
+                    LatestSnapshot = _monitor.Sample(s.SelectedAdapterId, _pingMs, _jitterMs, _lossPct, _pingOk);
+
+                    if (!needDetailedApps) return;
+
+                    var apps = NetworkMonitorService.GetActiveApps(rulesSnapshot, s.Quotas, s.Schedules);
+                    LatestApps = apps;
+                    LatestSlots = TrafficAnalysisSlotService.ComputeSnapshot(apps);
+                    StatsService.IngestSample(apps, DateTime.UtcNow, 1.0);
+
+                    var topHog = apps.OrderByDescending(a => a.TotalBytesPerSec).FirstOrDefault();
+                    GameAnalyzer.RecordSample(
+                        _pingMs,
+                        _jitterMs,
+                        LatestSnapshot.DownloadBytesPerSec,
+                        LatestSnapshot.UploadBytesPerSec,
+                        topHog != null && topHog.TotalBytesPerSec > 50_000 ? topHog.AppName : "");
+
+                    if (s.NetTalkEnabled)
+                    {
+                        NetTalk.BroadcastStatus(LatestSnapshot.DownloadBytesPerSec, LatestSnapshot.UploadBytesPerSec, _pingMs, s.FavorPingMode);
+                    }
+
+                    KeyboardLed.Update(
+                        s.KeyboardLedMode,
+                        _pingMs,
+                        LatestSnapshot.DownloadBytesPerSec + LatestSnapshot.UploadBytesPerSec,
+                        apps.Sum(a => a.TotalSockets),
+                        LatestPingStats.VarianceMs);
+                }).ConfigureAwait(true);
+
+                if (_exiting) return;
+
+                if (needDetailedApps)
+                {
+                    if (s.ForegroundBoostEnabled && s.GlobalPriorityEnabled && tick % 3 == 1)
+                    {
+                        int fgPid = NetworkMonitorService.GetForegroundPid();
+                        var fgApp = LatestApps.FirstOrDefault(a => a.ProcessId == fgPid && a.DownloadBytesPerSec < 5_000_000);
+                        string targetExe = fgApp?.ExePath ?? "";
+                        if (!string.Equals(targetExe, _lastBoostedFgExe, StringComparison.OrdinalIgnoreCase))
+                        {
+                            string prevExe = _lastBoostedFgExe;
+                            _lastBoostedFgExe = targetExe;
+                            if (!string.IsNullOrEmpty(prevExe) && !s.AppRules.ContainsKey(prevExe))
                             {
-                                ExePath = targetExe,
-                                AppName = fgApp!.AppName,
-                                Priority = NetPriorityLevel.High
-                            };
-                            _ = FirewallAndQosService.ApplyRuleAsync(tempRule, s, includeQos: true);
+                                _ = FirewallAndQosService.ClearTemporaryQosAsync(prevExe);
+                            }
+                            if (!string.IsNullOrEmpty(targetExe) && !s.AppRules.ContainsKey(targetExe))
+                            {
+                                var tempRule = new AppNetworkRule
+                                {
+                                    ExePath = targetExe,
+                                    AppName = fgApp!.AppName,
+                                    Priority = NetPriorityLevel.High
+                                };
+                                _ = FirewallAndQosService.ApplyRuleAsync(tempRule, s, includeQos: true);
+                            }
+                        }
+                    }
+
+                    if (s.AutoGamingProfileEnabled && tick % 3 == 1)
+                    {
+                        int fgPid = NetworkMonitorService.GetForegroundPid();
+                        bool isGame = TrafficAnalysisSlotService.IsLikelyGameProcess(fgPid, LatestApps);
+                        if (isGame)
+                        {
+                            _lastGameSeenUtc = DateTime.UtcNow;
+                            if (!_autoGameActive && s.ActiveShapingProfile != ShapingProfile.Gaming)
+                            {
+                                _autoGamePrevProfile = s.ActiveShapingProfile;
+                                _autoGameActive = true;
+                                _ = ShapingProfileService.ApplyProfileAndSyncAsync(s, ShapingProfile.Gaming);
+                                _ = Dispatcher.BeginInvoke(() => RulesUpdatedExternally?.Invoke());
+                            }
+                        }
+                        else if (_autoGameActive && (DateTime.UtcNow - _lastGameSeenUtc).TotalSeconds >= 15)
+                        {
+                            _autoGameActive = false;
+                            var revert = _autoGamePrevProfile;
+                            _ = ShapingProfileService.ApplyProfileAndSyncAsync(s, revert);
+                            _ = Dispatcher.BeginInvoke(() => RulesUpdatedExternally?.Invoke());
+                        }
+                    }
+
+                    if (s.AutoDnsRefreshEnabled && tick % 60 == 5)
+                    {
+                        var hosts = LatestApps.SelectMany(a => a.Connections).Select(c => c.RemoteHost);
+                        _ = TcpTuningAndAdapterService.RefreshActiveDomainsAsync(hosts);
+                    }
+
+                    var nowUtc = DateTime.UtcNow;
+                    if (s.AlertsEnabled && s.AlertOnQuota)
+                    {
+                        foreach (var q in s.Quotas.Where(x => x.Enabled && !x.Triggered && x.LimitMb > 0))
+                        {
+                            double pct = (q.UsedBytes / (q.LimitMb * 1024.0 * 1024.0)) * 100.0;
+                            if (pct >= 80 && pct < 100 && StartupAndAlertService.CanEmitAlert("q80_" + q.Id, TimeSpan.FromHours(6), nowUtc))
+                            {
+                                _tray?.ShowNotification("CryoNet Data Budget Warning", $"{q.TargetAppName} reached {pct:0}% of {q.LimitMb:0.#} MB budget.", isWarning: true);
+                            }
+                        }
+                    }
+
+                    var hitQuotas = StatsService.EvaluateQuotas(s, LatestApps, nowUtc);
+                    foreach (var q in hitQuotas)
+                    {
+                        if (s.AlertsEnabled && s.AlertOnQuota && StartupAndAlertService.CanEmitAlert("q100_" + q.Id, TimeSpan.FromMinutes(15), nowUtc))
+                        {
+                            _tray?.ShowNotification("CryoNet Budget Limit Reached", $"{q.TargetAppName} hit limit ({q.ActionOnReach}).", isWarning: true);
+                        }
+                        if (q.ActionOnReach == QuotaAction.Notify || string.IsNullOrEmpty(q.TargetExePath)) continue;
+                        if (!s.AppRules.TryGetValue(q.TargetExePath, out var r))
+                        {
+                            r = new AppNetworkRule { ExePath = q.TargetExePath, AppName = q.TargetAppName };
+                            s.AppRules[q.TargetExePath] = r;
+                        }
+                        if (q.ActionOnReach == QuotaAction.Block) r.Action = NetRuleAction.Block;
+                        else if (q.ActionOnReach == QuotaAction.Limit) r.ThrottleKbps = Math.Max(16, q.ThrottleKbpsOnReach);
+                        SettingsService.Instance.Save();
+                        _ = FirewallAndQosService.ApplyRuleAsync(r, s, includeQos: true);
+                    }
+
+                    if (s.AlertsEnabled && s.AlertOnOutage && LatestPingStats.CurrentOutageStreak >= 3 &&
+                        StartupAndAlertService.CanEmitAlert("ping_outage", TimeSpan.FromMinutes(3), nowUtc))
+                    {
+                        _tray?.ShowNotification("CryoNet Ping Outage", $"{LatestPingStats.CurrentOutageStreak} consecutive ping timeouts to {s.PingTarget}.", isWarning: true);
+                    }
+
+                    if (s.AlertsEnabled && s.AlertOnHotspotJoin && tick % 10 == 2)
+                    {
+                        _ = Task.Run(() =>
+                        {
+                            var clients = HotspotService.GetConnectedClients(s.HotspotClients);
+                            if (!_hotspotMacsSeeded)
+                            {
+                                foreach (var c in clients) _knownHotspotMacs.Add(c.MacAddress);
+                                _hotspotMacsSeeded = true;
+                                return;
+                            }
+                            foreach (var c in clients)
+                            {
+                                if (_knownHotspotMacs.Add(c.MacAddress) && StartupAndAlertService.CanEmitAlert("hs_" + c.MacAddress, TimeSpan.FromMinutes(2), DateTime.UtcNow))
+                                {
+                                    Dispatcher.BeginInvoke(() => _tray?.ShowNotification("Hotspot Device Connected", $"{c.Vendor} ({c.IpAddress}) joined your hotspot."));
+                                }
+                            }
+                        });
+                    }
+
+                    if (tick % 10 == 3 && s.NetworkProfiles.Count > 0)
+                    {
+                        var ov = TcpTuningAndAdapterService.GetAdapterOverview(s.SelectedAdapterId);
+                        string? ssid = LatestWifi.IsConnected ? LatestWifi.Ssid : null;
+                        string keyNow = $"{ssid}|{ov.GatewayAddress}|{s.SelectedAdapterId}";
+                        if (!string.Equals(keyNow, _lastMatchedNetKey, StringComparison.OrdinalIgnoreCase))
+                        {
+                            _lastMatchedNetKey = keyNow;
+                            var matched = NetworkProfileMatcherService.FindMatchingProfile(s.NetworkProfiles, ssid, ov.GatewayAddress, s.SelectedAdapterId);
+                            if (matched != null)
+                            {
+                                _ = Task.Run(async () =>
+                                {
+                                    string msg = await NetworkProfileMatcherService.ApplyMatchedProfileAsync(s, matched, ov.Name).ConfigureAwait(false);
+                                    _ = Dispatcher.BeginInvoke(() =>
+                                    {
+                                        RulesUpdatedExternally?.Invoke();
+                                        if (s.AlertsEnabled) _tray?.ShowNotification("Network Profile Active", msg);
+                                    });
+                                });
+                            }
+                        }
+                    }
+
+                    if (s.GlobalLimiterEnabled && s.GlobalBlockerEnabled && s.AppRules.Count > 0)
+                    {
+                        foreach (var app in LatestApps)
+                        {
+                            if (s.AppRules.TryGetValue(app.ExePath, out var r) && r.Enabled && r.Action == NetRuleAction.Allow && r.ThrottleKbps > 0)
+                            {
+                                double capBytesSec = r.ThrottleKbps * 1024.0 * 1.15;
+                                if (app.DownloadBytesPerSec > capBytesSec)
+                                {
+                                    int hits = _dlBreachCounts.TryGetValue(app.ExePath, out int c) ? c + 1 : 1;
+                                    _dlBreachCounts[app.ExePath] = hits;
+                                    if (hits >= 4)
+                                    {
+                                        _dlBreachCounts[app.ExePath] = 0;
+                                        r.Action = NetRuleAction.Block;
+                                        SettingsService.Instance.Save(notify: false);
+                                        _ = FirewallAndQosService.ApplyRuleAsync(r, s, includeQos: false);
+                                        StatsService.RecordLog(new ConnectionLogEntry
+                                        {
+                                            EventType = ConnectionLogEventType.Blocked,
+                                            AppName = r.AppName,
+                                            ExePath = r.ExePath,
+                                            Details = $"DL Cap watch ({r.ThrottleKbps} KB/s sustained overshoot)"
+                                        });
+                                        if (s.AlertsEnabled) _tray?.ShowNotification("Download Cap Triggered", $"{r.AppName} exceeded {r.ThrottleKbps} KB/s DL cap and was blocked.", isWarning: true);
+                                        _ = Dispatcher.BeginInvoke(() => RulesUpdatedExternally?.Invoke());
+                                    }
+                                }
+                                else
+                                {
+                                    _dlBreachCounts[app.ExePath] = 0;
+                                }
+                            }
+                        }
+                    }
+
+                    if (tick % 10 == 1 && s.Schedules.Count > 0)
+                    {
+                        var schedChanges = RuleSchedulerService.EvaluateSchedules(s, DateTime.Now);
+                        if (schedChanges.Count > 0)
+                        {
+                            SettingsService.Instance.Save();
+                            foreach (var r in schedChanges) _ = FirewallAndQosService.ApplyRuleAsync(r, s, includeQos: true);
+                        }
+                    }
+
+                    if (!_promptOpen && s.BlockerAskMode)
+                    {
+                        var candidate = BlockerPrompt.FindNextUnruledOutbound(s, LatestApps, DateTime.UtcNow);
+                        if (candidate != null)
+                        {
+                            _promptOpen = true;
+                            _ = Dispatcher.BeginInvoke(() => ShowBlockerPrompt(candidate));
                         }
                     }
                 }
 
-                if (s.AutoDnsRefreshEnabled && _tickCount % 60 == 5)
-                {
-                    var hosts = LatestApps.SelectMany(a => a.Connections).Select(c => c.RemoteHost);
-                    _ = TcpTuningAndAdapterService.RefreshActiveDomainsAsync(hosts);
-                }
-
-                var hitQuotas = StatsService.EvaluateQuotas(s, LatestApps, DateTime.UtcNow);
-                foreach (var q in hitQuotas)
-                {
-                    if (q.ActionOnReach == QuotaAction.Notify || string.IsNullOrEmpty(q.TargetExePath)) continue;
-                    if (!s.AppRules.TryGetValue(q.TargetExePath, out var r))
-                    {
-                        r = new AppNetworkRule { ExePath = q.TargetExePath, AppName = q.TargetAppName };
-                        s.AppRules[q.TargetExePath] = r;
-                    }
-                    if (q.ActionOnReach == QuotaAction.Block) r.Action = NetRuleAction.Block;
-                    else if (q.ActionOnReach == QuotaAction.Limit) r.ThrottleKbps = Math.Max(16, q.ThrottleKbpsOnReach);
-                    SettingsService.Instance.Save();
-                    _ = FirewallAndQosService.ApplyRuleAsync(r, s, includeQos: true);
-                }
-
-                if (_tickCount % 10 == 1 && s.Schedules.Count > 0)
-                {
-                    var schedChanges = RuleSchedulerService.EvaluateSchedules(s, DateTime.Now);
-                    if (schedChanges.Count > 0)
-                    {
-                        SettingsService.Instance.Save();
-                        foreach (var r in schedChanges) _ = FirewallAndQosService.ApplyRuleAsync(r, s, includeQos: true);
-                    }
-                }
-
-                if (!_promptOpen && s.BlockerAskMode)
-                {
-                    var candidate = BlockerPrompt.FindNextUnruledOutbound(s, LatestApps, DateTime.UtcNow);
-                    if (candidate != null)
-                    {
-                        _promptOpen = true;
-                        _ = Dispatcher.BeginInvoke(() => ShowBlockerPrompt(candidate));
-                    }
-                }
+                string tip = $"CryoNet · ↓ {NetworkMonitorService.FormatSpeed(LatestSnapshot.DownloadBytesPerSec, s.RateUnitMode)} · ↑ {NetworkMonitorService.FormatSpeed(LatestSnapshot.UploadBytesPerSec, s.RateUnitMode)}";
+                _tray?.UpdateLiveStatus(
+                    LatestSnapshot.DownloadBytesPerSec,
+                    LatestSnapshot.UploadBytesPerSec,
+                    tip,
+                    s.DynamicTrayIcon);
+                TelemetryUpdated?.Invoke(LatestSnapshot, LatestWifi);
             }
-
-            if (s.NetTalkEnabled)
+            finally
             {
-                NetTalk.BroadcastStatus(LatestSnapshot.DownloadBytesPerSec, LatestSnapshot.UploadBytesPerSec, _pingMs, s.FavorPingMode);
+                Volatile.Write(ref _sampling, 0);
             }
-
-            KeyboardLed.Update(
-                s.KeyboardLedMode,
-                _pingMs,
-                LatestSnapshot.DownloadBytesPerSec + LatestSnapshot.UploadBytesPerSec,
-                LatestApps.Sum(a => a.TotalSockets));
-
-            string tip = $"CryoNet · ↓ {NetworkMonitorService.FormatSpeed(LatestSnapshot.DownloadBytesPerSec, s.RateUnitMode)} · ↑ {NetworkMonitorService.FormatSpeed(LatestSnapshot.UploadBytesPerSec, s.RateUnitMode)}";
-            _tray?.UpdateLiveStatus(
-                LatestSnapshot.DownloadBytesPerSec,
-                LatestSnapshot.UploadBytesPerSec,
-                tip,
-                s.DynamicTrayIcon);
-            TelemetryUpdated?.Invoke(LatestSnapshot, LatestWifi);
         }
 
         private void ShowBlockerPrompt(ConnectionDetailItem conn)

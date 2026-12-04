@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Net.NetworkInformation;
 using CryoNet.Models;
 using CryoNet.Services;
@@ -305,6 +306,135 @@ namespace CryoNet.Tests
 
                 string helpOut = SpdConsoleService.ExecuteAsync("help", capSettings, Array.Empty<AppNetworkEntry>(), new NetworkSnapshot()).GetAwaiter().GetResult();
                 AssertTrue(helpOut.Contains("pingstat") && helpOut.Contains("icsrepair"));
+            });
+
+            Test("ShapingProfileService, 8 L7 slots, Ping variance/outage stats, Adapter overview, and expanded spd commands work", () =>
+            {
+                var settings = new NetSettings();
+                string title = ShapingProfileService.ApplyProfileSettings(settings, ShapingProfile.Gaming);
+                AssertTrue(title.Contains("Gaming") && settings.FavorPingMode && settings.ForegroundBoostEnabled && settings.PortPriorityRules.Count >= 3);
+
+                var slots = TrafficAnalysisSlotService.ComputeSnapshot(new[]
+                {
+                    new AppNetworkEntry { AppName = "OneDrive", DownloadBytesPerSec = 120_000 },
+                    new AppNetworkEntry { AppName = "mstsc", UploadBytesPerSec = 40_000 },
+                    new AppNetworkEntry { AppName = "valorant", DownloadBytesPerSec = 80_000 }
+                });
+                AssertTrue(slots.CloudUpdatesBps == 120_000 && slots.MailRemoteBps == 40_000 && slots.TopGamingApp == "valorant");
+
+                AssertTrue(PingAndWifiService.ComputeVariance(new[] { 10, 10, 10 }) == 0);
+                AssertTrue(PingAndWifiService.ComputeVariance(new[] { 10, 30, 50 }) >= 15);
+                var pw = new PingAndWifiService();
+                bool cleared = false;
+                string clearOut = SpdConsoleService.ExecuteAsync(
+                    "pingstat -clear",
+                    settings,
+                    Array.Empty<AppNetworkEntry>(),
+                    new NetworkSnapshot(),
+                    resetPingStatsAction: () => cleared = true).GetAwaiter().GetResult();
+                AssertTrue(cleared && clearOut.Contains("cleared"));
+
+                string slotsOut = SpdConsoleService.ExecuteAsync(
+                    "slots",
+                    settings,
+                    new[] { new AppNetworkEntry { AppName = "valorant", DownloadBytesPerSec = 80_000 } },
+                    new NetworkSnapshot()).GetAwaiter().GetResult();
+                AssertTrue(slotsOut.Contains("Gaming") && slotsOut.Contains("valorant"));
+
+                settings.Quotas.Add(new QuotaRule { TargetAppName = "Steam", LimitMb = 2048, UsedBytes = 512L * 1024 * 1024 });
+                string budgetOut = SpdConsoleService.ExecuteAsync("budget", settings, Array.Empty<AppNetworkEntry>(), new NetworkSnapshot()).GetAwaiter().GetResult();
+                AssertTrue(budgetOut.Contains("Steam") && budgetOut.Contains("2048"));
+
+                var ov = TcpTuningAndAdapterService.GetAdapterOverview("");
+                AssertTrue(ov != null);
+            });
+
+            Test("StartupAndAlertService, DNS leak parser, LAN ARP scanner, Auto-Gaming classifier, and Game Ping Matrix work", () =>
+            {
+                string cmdMin = StartupAndAlertService.BuildStartupCommand(@"C:\Apps\CryoNet.exe", minimized: true);
+                string cmdNorm = StartupAndAlertService.BuildStartupCommand(@"C:\Apps\CryoNet.exe", minimized: false);
+                AssertTrue(cmdMin == "\"C:\\Apps\\CryoNet.exe\" --minimized");
+                AssertTrue(cmdNorm == "\"C:\\Apps\\CryoNet.exe\"");
+
+                StartupAndAlertService.ResetAlertCooldownsForTest();
+                var t0 = new DateTime(2026, 12, 4, 12, 0, 0, DateTimeKind.Utc);
+                AssertTrue(StartupAndAlertService.CanEmitAlert("q80_test", TimeSpan.FromMinutes(30), t0));
+                AssertTrue(!StartupAndAlertService.CanEmitAlert("q80_test", TimeSpan.FromMinutes(30), t0.AddMinutes(10)));
+                AssertTrue(StartupAndAlertService.CanEmitAlert("q80_test", TimeSpan.FromMinutes(30), t0.AddMinutes(31)));
+
+                string fakeWhoami = "Server:  one.one.one.one\nAddress:  1.1.1.1\n\nName:    whoami.akamai.net\nAddress:  172.68.10.5\n";
+                var dnsRes = DnsService.ParseNslookupWhoami(fakeWhoami, "1.1.1.1");
+                AssertTrue(dnsRes.ObservedResolverIp == "172.68.10.5" && dnsRes.ResolverOrgHint == "Cloudflare" && !dnsRes.IsLeakingToIsp);
+
+                string fakeLeak = "Server:  router.local\nAddress:  192.168.1.1\n\nName:    whoami.akamai.net\nAddress:  41.44.12.88\n";
+                var leakRes = DnsService.ParseNslookupWhoami(fakeLeak, "192.168.1.1");
+                AssertTrue(leakRes.ObservedResolverIp == "41.44.12.88" && leakRes.IsLeakingToIsp);
+
+                string arpSample =
+                    "  192.168.1.1           bc-22-28-11-22-33     dynamic\n" +
+                    "  192.168.1.45          a4-83-e7-01-02-03     dynamic\n" +
+                    "  192.168.1.255         ff-ff-ff-ff-ff-ff     static\n";
+                var lan = HotspotService.ParseLanArpDevices(arpSample, "192.168.1.", "192.168.1.1", new Dictionary<string, int> { ["192.168.1.1"] = 1 });
+                AssertTrue(lan.Count == 2 && lan[0].IsGateway && lan[0].LatencyMs == 1);
+
+                var apps = new[]
+                {
+                    new AppNetworkEntry { ProcessId = 101, AppName = "valorant" },
+                    new AppNetworkEntry { ProcessId = 102, AppName = "steam" },
+                    new AppNetworkEntry { ProcessId = 103, AppName = "brave" }
+                };
+                AssertTrue(TrafficAnalysisSlotService.IsLikelyGameProcess(101, apps));
+                AssertTrue(!TrafficAnalysisSlotService.IsLikelyGameProcess(102, apps));
+                AssertTrue(!TrafficAnalysisSlotService.IsLikelyGameProcess(103, apps));
+
+                AssertTrue(PingAndWifiService.GameServerTargets.Count >= 6);
+            });
+
+            Test("Adaptive MemoryTrim, RDAP parser, Diagnostics ZIP, SSID profile matcher, and Hourly CSV work", () =>
+            {
+                AssertTrue(MemoryTrimService.ShouldTrimAdaptiveWorkingSet(25L * 1024 * 1024, isMinimizedToTray: true, isInteractive: false));
+                AssertTrue(!MemoryTrimService.ShouldTrimAdaptiveWorkingSet(25L * 1024 * 1024, isMinimizedToTray: false, isInteractive: false));
+                AssertTrue(!MemoryTrimService.ShouldTrimAdaptiveWorkingSet(50L * 1024 * 1024, isMinimizedToTray: true, isInteractive: true));
+
+                string rdapSample = "{\"name\":\"CLOUDFLARENET\",\"country\":\"US\",\"cidr0_cidrs\":[{\"v4prefix\":\"1.1.1.0\",\"length\":24}],\"entities\":[{\"vcardArray\":[\"vcard\",[[\"fn\",{},\"text\",\"Cloudflare, Inc.\"]]]}]}";
+                var rdap = SecurityAndDiagnosticsService.ParseRdapJson(rdapSample, "1.1.1.1");
+                AssertTrue(rdap.Country == "US" && rdap.Organization.Contains("Cloudflare") && rdap.Cidr == "1.1.1.0/24");
+
+                var profs = new[]
+                {
+                    new NetworkLocationProfile { Id = "p1", Name = "Disabled", MatchKey = "CafeWiFi", Enabled = false, ShapingProfile = ShapingProfile.Balanced },
+                    new NetworkLocationProfile { Id = "p2", Name = "Cafe", MatchKey = "CafeWiFi", Enabled = true, ShapingProfile = ShapingProfile.Streaming, EnableAskMode = true }
+                };
+                var match = NetworkProfileMatcherService.FindMatchingProfile(profs, "CafeWiFi", "192.168.10.1", "");
+                AssertTrue(match != null && match.Id == "p2" && match.EnableAskMode);
+
+                string tmpDir = Path.Combine(Path.GetTempPath(), "CryoNet_Tests_" + Guid.NewGuid().ToString("N")[..6]);
+                Directory.CreateDirectory(tmpDir);
+                try
+                {
+                    var settings = new NetSettings { PermissionsPinHash = "secret_hash", RemoteAdminToken = "secret_tok" };
+                    string zipPath = Path.Combine(tmpDir, "diag.zip");
+                    SecurityAndDiagnosticsService.CreateDiagnosticsBundle(zipPath, settings);
+                    AssertTrue(File.Exists(zipPath));
+                    using (var z = System.IO.Compression.ZipFile.OpenRead(zipPath))
+                    {
+                        var redactedEntry = z.GetEntry("settings-redacted.json");
+                        AssertTrue(redactedEntry != null && z.GetEntry("summary.txt") != null && z.GetEntry("adapter-overview.txt") != null);
+                        using var sr = new StreamReader(redactedEntry!.Open());
+                        string json = sr.ReadToEnd();
+                        AssertTrue(!json.Contains("secret_tok") && !json.Contains("secret_hash"));
+                    }
+
+                    var statsSvc = new TrafficHistoryAndStatsService();
+                    string csvPath = Path.Combine(tmpDir, "hourly.csv");
+                    statsSvc.ExportHourlyCsvReport(csvPath, days: 7);
+                    string csv = File.ReadAllText(csvPath);
+                    AssertTrue(csv.Contains("Section,Key,InboundBytes") && csv.Contains("Summary,All Traffic"));
+                }
+                finally
+                {
+                    try { Directory.Delete(tmpDir, true); } catch { }
+                }
             });
 
             Console.WriteLine($"CHECKS={_checks} FAILURES={_failures}");
