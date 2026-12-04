@@ -2122,7 +2122,7 @@
                                                         <TextBlock Text="{Binding TrafficLabel}" Foreground="#38BDF8" FontSize="9.5" Visibility="{Binding TrafficVisibility}"/>
                                                     </StackPanel>
                                                     <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" HorizontalAlignment="Right" VerticalAlignment="Center">
-                                                        <ComboBox Style="{StaticResource CryoComboBox}" Width="94" FontSize="9.5" Margin="0,0,4,0" Tag="{Binding RuleKey}" SelectedValuePath="Tag" SelectedValue="{Binding LimitKbps, Mode=OneWay}" SelectionChanged="CmbClientLimit_SelectionChanged" ToolTip="Per-device download &amp; upload cap (WinDivert)">
+                                                        <ComboBox Style="{StaticResource CryoComboBox}" Width="94" FontSize="9.5" Margin="0,0,4,0" Tag="{Binding RuleKey}" SelectedValuePath="Tag" SelectedValue="{Binding LimitKbps, Mode=OneWay}" SelectionChanged="CmbClientLimit_SelectionChanged" DropDownOpened="CmbClientLimit_DropDownOpened" DropDownClosed="CmbClientLimit_DropDownClosed" ToolTip="Per-device download &amp; upload cap (WinDivert)">
                                                             <ComboBoxItem Content="No Limit" Tag="0"/>
                                                             <ComboBoxItem Content="1 Mbps" Tag="1000"/>
                                                             <ComboBoxItem Content="2 Mbps" Tag="2000"/>
@@ -2146,8 +2146,32 @@
                                                             </Button.Style>
                                                         </Button>
                                                         <Button Content="{Binding GamingBtnText}" Style="{StaticResource SecondaryBtn}" Padding="7,2" FontSize="9.5" Tag="{Binding RuleKey}" Click="BtnToggleClientGaming_Click" Margin="0,0,4,0"/>
-                                                        <Button Content="{Binding TimerBtnText}" Style="{StaticResource SecondaryBtn}" Padding="6,2" FontSize="9.5" Tag="{Binding RuleKey}" Click="BtnClientTimer_Click" Margin="0,0,4,0" ToolTip="Cycle timed access (15m / 30m / 1h / Off)"/>
-                                                        <Button Content="{Binding QuotaBtnText}" Style="{StaticResource SecondaryBtn}" Padding="6,2" FontSize="9.5" Tag="{Binding RuleKey}" Click="BtnClientQuota_Click" ToolTip="Cycle session data quota (500 MB / 1 GB / 5 GB / Off)"/>
+                                                        <Button Content="{Binding TimerBtnText}" Padding="6,2" FontSize="9.5" Tag="{Binding RuleKey}" Click="BtnClientTimer_Click" Margin="0,0,4,0" ToolTip="{Binding TimerToolTip}">
+                                                            <Button.Style>
+                                                                <Style TargetType="Button" BasedOn="{StaticResource SecondaryBtn}">
+                                                                    <Style.Triggers>
+                                                                        <DataTrigger Binding="{Binding IsTimerActive}" Value="True">
+                                                                            <Setter Property="Background" Value="#2EF59E0B"/>
+                                                                            <Setter Property="BorderBrush" Value="#88F59E0B"/>
+                                                                            <Setter Property="Foreground" Value="#FCD34D"/>
+                                                                        </DataTrigger>
+                                                                    </Style.Triggers>
+                                                                </Style>
+                                                            </Button.Style>
+                                                        </Button>
+                                                        <Button Content="{Binding QuotaBtnText}" Padding="6,2" FontSize="9.5" Tag="{Binding RuleKey}" Click="BtnClientQuota_Click" ToolTip="{Binding QuotaToolTip}">
+                                                            <Button.Style>
+                                                                <Style TargetType="Button" BasedOn="{StaticResource SecondaryBtn}">
+                                                                    <Style.Triggers>
+                                                                        <DataTrigger Binding="{Binding IsQuotaActive}" Value="True">
+                                                                            <Setter Property="Background" Value="#2E38BDF8"/>
+                                                                            <Setter Property="BorderBrush" Value="#8838BDF8"/>
+                                                                            <Setter Property="Foreground" Value="#7DD3FC"/>
+                                                                        </DataTrigger>
+                                                                    </Style.Triggers>
+                                                                </Style>
+                                                            </Button.Style>
+                                                        </Button>
                                                     </StackPanel>
                                                 </DockPanel>
                                             </Border>

@@ -165,7 +165,11 @@ namespace CryoNet.Views
         public string InternetBtnText { get; init; } = "";
         public string GamingBtnText { get; init; } = "";
         public string TimerBtnText { get; init; } = "⏱";
+        public string TimerToolTip { get; init; } = "Cycle timed access (15m / 30m / 1h / Off)";
+        public bool IsTimerActive { get; init; }
         public string QuotaBtnText { get; init; } = "∞";
+        public string QuotaToolTip { get; init; } = "Cycle session data quota (500 MB / 1 GB / 5 GB / Off)";
+        public bool IsQuotaActive { get; init; }
         public string LimitKbps { get; init; } = "0";
     }
 
@@ -208,6 +212,7 @@ namespace CryoNet.Views
         private bool _hotspotRunning;
         private bool _hotspotBusy;
         private bool _hotspotPwdVisible;
+        private bool _hotspotLimitDropdownOpen;
         private bool _loadingHotspotClients;
         private System.Windows.Threading.DispatcherTimer? _hotspotAutoRefreshTimer;
         private readonly Dictionary<string, (string Mac, string Ip)> _hotspotClientKeyMap = new(StringComparer.OrdinalIgnoreCase);
@@ -2823,7 +2828,7 @@ namespace CryoNet.Views
                 };
                 _hotspotAutoRefreshTimer.Tick += async (_, _) =>
                 {
-                    if (_hotspotBusy || PanelHotspot.Visibility != Visibility.Visible || !_hotspotRunning) return;
+                    if (_hotspotBusy || _hotspotLimitDropdownOpen || !IsVisible || WindowState == WindowState.Minimized || PanelHotspot.Visibility != Visibility.Visible || !_hotspotRunning) return;
                     _hotspotBusy = true;
                     try { await RefreshHotspotStateAsync(); }
                     catch { }
@@ -2984,10 +2989,14 @@ namespace CryoNet.Views
                     string limitTag = isPreset ? dlKbps.ToString() : "-1";
 
                     string timerText = "⏱";
+                    string timerTip = "Cycle timed access (15m / 30m / 1h / Off)";
+                    bool timerActive = false;
                     if (rule?.AccessExpiresUtc is DateTime exp && exp > nowUtc)
                     {
                         int mins = Math.Max(1, (int)Math.Ceiling((exp - nowUtc).TotalMinutes));
                         timerText = $"⏱ {mins}m";
+                        timerTip = $"Timed access: {mins} min remaining (click to cycle)";
+                        timerActive = true;
                     }
 
                     long qMb = rule?.SessionQuotaMb ?? 0;
@@ -2997,6 +3006,11 @@ namespace CryoNet.Views
                         > 0 => $"{qMb}M",
                         _ => "∞"
                     };
+                    bool quotaActive = qMb > 0;
+                    long usedBytes = trafficMap.TryGetValue(c.IpAddress, out var tfQ) ? tfQ.SessionTotalBytes : 0;
+                    string quotaTip = quotaActive
+                        ? $"Session quota: {(qMb >= 1000 ? $"{qMb / 1000} GB" : $"{qMb} MB")} ({FormatTotalBytes(usedBytes)} used)"
+                        : "Cycle session data quota (500 MB / 1 GB / 5 GB / Off)";
 
                     string trafficText = "";
                     Visibility trafficVis = Visibility.Collapsed;
@@ -3018,7 +3032,11 @@ namespace CryoNet.Views
                         InternetBtnText = c.InternetAllowed ? "Internet: ON" : "Blocked",
                         GamingBtnText = c.GamingMode ? "Gaming: ON" : "Gaming: OFF",
                         TimerBtnText = timerText,
+                        TimerToolTip = timerTip,
+                        IsTimerActive = timerActive,
                         QuotaBtnText = quotaText,
+                        QuotaToolTip = quotaTip,
+                        IsQuotaActive = quotaActive,
                         LimitKbps = limitTag
                     };
                 }).ToList();
@@ -3489,6 +3507,10 @@ namespace CryoNet.Views
                 await RefreshHotspotClientsAsync();
             }
         }
+
+        private void CmbClientLimit_DropDownOpened(object? sender, EventArgs e) => _hotspotLimitDropdownOpen = true;
+
+        private void CmbClientLimit_DropDownClosed(object? sender, EventArgs e) => _hotspotLimitDropdownOpen = false;
 
         private async void CmbClientLimit_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
