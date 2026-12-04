@@ -65,8 +65,11 @@
                             <RadioButton x:Name="TabDns" Content="{DynamicResource Nav_DnsWifi}" ToolTip="{DynamicResource Nav_DnsWifi}" GroupName="NetNav" Checked="Tab_Checked" Style="{StaticResource SidebarNavBtn}" Tag="M8,13 L8,13 M4.5,10 C6.5,8 9.5,8 11.5,10 M2,7.5 C5.5,4 10.5,4 14,7.5"/>
                             <Grid>
                                 <RadioButton x:Name="TabHotspot" Content="{DynamicResource Nav_Hotspot}" ToolTip="{DynamicResource Nav_Hotspot}" GroupName="NetNav" Checked="Tab_Checked" Style="{StaticResource SidebarNavBtn}" Tag="M8,11 C9.1,11 10,10.1 10,9 C10,7.9 9.1,7 8,7 C6.9,7 6,7.9 6,9 C6,10.1 6.9,11 8,11 Z M3.5,13 C2,11 2,7 3.5,5 M12.5,5 C14,7 14,11 12.5,13"/>
-                                <Border x:Name="PnlSidebarHotspotPill" Visibility="Collapsed" IsHitTestVisible="False" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,8,0" Background="#143322" BorderBrush="#22C55E" BorderThickness="1" CornerRadius="8" Padding="5,1">
-                                    <TextBlock x:Name="TxtSidebarHotspotCount" Text="0/8" Foreground="#4ADE80" FontSize="9" FontWeight="SemiBold"/>
+                                <Border x:Name="PnlSidebarHotspotPill" Visibility="Collapsed" IsHitTestVisible="False" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,8,0" Background="#2422C55E" BorderThickness="0" CornerRadius="4" Padding="6,2" UseLayoutRounding="True">
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <Ellipse Width="5" Height="5" Fill="#4ADE80" VerticalAlignment="Center" Margin="0,0,4,0"/>
+                                        <TextBlock x:Name="TxtSidebarHotspotCount" Text="0/8" Foreground="#4ADE80" FontSize="9.5" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                    </StackPanel>
                                 </Border>
                             </Grid>
                             <RadioButton x:Name="TabSettings" Content="{DynamicResource Nav_Settings}" ToolTip="{DynamicResource Nav_Settings}" GroupName="NetNav" Checked="Tab_Checked" Style="{StaticResource SidebarNavBtn}" Tag="M8,10.5 C9.4,10.5 10.5,9.4 10.5,8 C10.5,6.6 9.4,5.5 8,5.5 C6.6,5.5 5.5,6.6 5.5,8 C5.5,9.4 6.6,10.5 8,10.5 Z M8,2 L8,4 M8,12 L8,14 M2,8 L4,8 M12,8 L14,8 M3.8,3.8 L5.2,5.2 M10.8,10.8 L12.2,12.2 M12.2,3.8 L10.8,5.2 M5.2,10.8 L3.8,12.2"/>
