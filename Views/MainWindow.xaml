@@ -2025,8 +2025,12 @@
                             <StackPanel>
                                 <DockPanel Margin="0,0,0,6">
                                     <TextBlock Text="{DynamicResource Hs_ClientsTitle}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12" FontWeight="SemiBold" DockPanel.Dock="Left"/>
-                                    <Button Content="{DynamicResource Apps_Refresh}" Style="{StaticResource SecondaryBtn}" Padding="7,2" FontSize="10" Click="BtnRefreshClients_Click" DockPanel.Dock="Right" HorizontalAlignment="Right"/>
+                                    <Button x:Name="BtnRefreshHotspotClients" Content="{DynamicResource Apps_Refresh}" Style="{StaticResource SecondaryBtn}" Padding="7,2" FontSize="10" Click="BtnRefreshClients_Click" DockPanel.Dock="Right" HorizontalAlignment="Right"/>
                                 </DockPanel>
+                                <StackPanel x:Name="PnlClientsLoading" Orientation="Horizontal" Visibility="Collapsed" Margin="0,2,0,4">
+                                    <ProgressBar IsIndeterminate="True" Width="70" Height="4" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                    <TextBlock Text="Scanning connected devices..." Foreground="{DynamicResource TextMutedBrush}" FontSize="10.5" VerticalAlignment="Center"/>
+                                </StackPanel>
                                 <TextBlock x:Name="TxtNoClients" Text="{DynamicResource Hs_NoClients}" Foreground="{DynamicResource TextMutedBrush}" FontSize="10.5"/>
                                 <ItemsControl x:Name="LstHotspotClients">
                                     <ItemsControl.ItemTemplate>

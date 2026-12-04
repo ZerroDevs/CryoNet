@@ -104,6 +104,14 @@ namespace CryoNet.Services
             return "Connected Device";
         }
 
+        internal static bool IsRandomizedMac(string macAddress)
+        {
+            string norm = LanGuardAndDnsTailService.NormalizeMac(macAddress);
+            return norm.Length >= 2
+                && byte.TryParse(norm[..2], System.Globalization.NumberStyles.HexNumber, null, out byte firstOctet)
+                && (firstOctet & 0x02) != 0;
+        }
+
         public static async Task<HotspotRuntimeStatus> QueryStatusAsync()
         {
             return await Task.Run(() =>
@@ -124,9 +132,15 @@ $cfg = $mgr.GetCurrentAccessPointConfiguration()
 $tClients = @()
 try {
   $tClients = @($mgr.GetTetheringClients() | ForEach-Object {
-    $h = ''
-    try { $h = ($_.HostNames | Select-Object -First 1).RawName } catch {}
-    @{ mac = $_.MacAddress; host = $h }
+    $names = @()
+    try {
+      foreach ($hn in $_.HostNames) {
+        foreach ($v in @($hn.DisplayName, $hn.CanonicalName, $hn.RawName)) {
+          if ($v -and ($v -ine 'Unknown') -and ($names -notcontains $v)) { $names += $v }
+        }
+      }
+    } catch {}
+    @{ mac = $_.MacAddress; names = $names }
   })
 } catch {}
 @{
@@ -155,7 +169,32 @@ try {
                         foreach (var item in clEl.EnumerateArray())
                         {
                             string mac = item.TryGetProperty("mac", out var mEl) ? mEl.GetString() ?? "" : "";
-                            string host = item.TryGetProperty("host", out var hEl) ? hEl.GetString() ?? "" : "";
+                            string host = "";
+                            string ipFallback = "";
+                            if (item.TryGetProperty("names", out var namesEl) && namesEl.ValueKind == JsonValueKind.Array)
+                            {
+                                foreach (var nEl in namesEl.EnumerateArray())
+                                {
+                                    string? cand = nEl.GetString()?.Trim();
+                                    if (string.IsNullOrWhiteSpace(cand) || cand.Equals("Unknown", StringComparison.OrdinalIgnoreCase)) continue;
+                                    if (IPAddress.TryParse(cand, out var parsedIp))
+                                    {
+                                        if (parsedIp.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork && string.IsNullOrEmpty(ipFallback))
+                                        {
+                                            ipFallback = cand;
+                                        }
+                                        continue;
+                                    }
+                                    host = cand;
+                                    break;
+                                }
+                            }
+                            else if (item.TryGetProperty("host", out var hEl))
+                            {
+                                string cand = hEl.GetString()?.Trim() ?? "";
+                                if (!cand.Equals("Unknown", StringComparison.OrdinalIgnoreCase)) host = cand;
+                            }
+                            if (string.IsNullOrEmpty(host) && !string.IsNullOrEmpty(ipFallback)) host = ipFallback;
                             if (!string.IsNullOrWhiteSpace(mac)) tList.Add((mac, host));
                         }
                     }
@@ -313,11 +352,17 @@ $res.Status.ToString()
                 {
                     string norm = LanGuardAndDnsTailService.NormalizeMac(rawMac);
                     if (norm.Length != 12) continue;
+                    string cleanHost = !string.IsNullOrWhiteSpace(rawHost)
+                        && !rawHost.Equals("Unknown", StringComparison.OrdinalIgnoreCase)
+                        && !IPAddress.TryParse(rawHost, out _)
+                        ? rawHost.Trim()
+                        : "";
+                    string rawIp = IPAddress.TryParse(rawHost, out _) ? rawHost.Trim() : "";
                     string dashedMac = string.Join("-", Enumerable.Range(0, 6).Select(i => norm.Substring(i * 2, 2)));
                     if (existingMacs.Contains(norm))
                     {
                         int idx = clients.FindIndex(c => LanGuardAndDnsTailService.NormalizeMac(c.MacAddress) == norm);
-                        if (idx >= 0 && !string.IsNullOrWhiteSpace(rawHost) && clients[idx].HostName == clients[idx].IpAddress)
+                        if (idx >= 0 && !string.IsNullOrWhiteSpace(cleanHost) && clients[idx].HostName == clients[idx].IpAddress)
                         {
                             var old = clients[idx];
                             clients[idx] = new HotspotClientInfo
@@ -325,7 +370,7 @@ $res.Status.ToString()
                                 IpAddress = old.IpAddress,
                                 MacAddress = old.MacAddress,
                                 Vendor = old.Vendor,
-                                HostName = rawHost,
+                                HostName = cleanHost,
                                 InternetAllowed = old.InternetAllowed,
                                 GamingMode = old.GamingMode
                             };
@@ -333,20 +378,74 @@ $res.Status.ToString()
                         continue;
                     }
                     arpMacToIp.TryGetValue(norm, out string? ip);
-                    string ipVal = string.IsNullOrWhiteSpace(ip) ? "Connected" : ip;
+                    string ipVal = !string.IsNullOrWhiteSpace(ip) ? ip : (!string.IsNullOrWhiteSpace(rawIp) ? rawIp : "Connected");
                     savedRules.TryGetValue(ipVal, out var rule);
                     clients.Add(new HotspotClientInfo
                     {
                         IpAddress = ipVal,
                         MacAddress = dashedMac,
                         Vendor = LookupVendor(dashedMac),
-                        HostName = string.IsNullOrWhiteSpace(rawHost) ? ipVal : rawHost,
+                        HostName = !string.IsNullOrWhiteSpace(cleanHost) ? cleanHost : ipVal,
                         InternetAllowed = rule?.InternetAllowed ?? true,
                         GamingMode = rule?.GamingMode ?? false
                     });
                     existingMacs.Add(norm);
                 }
             }
+            return clients;
+        }
+
+        public static async Task<List<HotspotClientInfo>> GetConnectedClientsAsync(
+            IReadOnlyDictionary<string, HotspotClientRule> savedRules,
+            IReadOnlyList<(string Mac, string Host)>? winrtClients = null)
+        {
+            var clients = await Task.Run(() => GetConnectedClients(savedRules, winrtClients)).ConfigureAwait(false);
+            if (clients.Count == 0) return clients;
+
+            var tasks = clients.Select(async (c, index) =>
+            {
+                bool needsName = string.IsNullOrWhiteSpace(c.HostName)
+                    || c.HostName.Equals(c.IpAddress, StringComparison.OrdinalIgnoreCase)
+                    || c.HostName.Equals("Unknown", StringComparison.OrdinalIgnoreCase)
+                    || c.HostName.Equals("Connected", StringComparison.OrdinalIgnoreCase);
+                if (!needsName || !IPAddress.TryParse(c.IpAddress, out _)) return;
+
+                string resolved = NetworkMonitorService.GetCachedReverseDns(c.IpAddress);
+                if (string.IsNullOrWhiteSpace(resolved) || resolved.Equals(c.IpAddress, StringComparison.OrdinalIgnoreCase))
+                {
+                    try
+                    {
+                        var dnsTask = Dns.GetHostEntryAsync(c.IpAddress);
+                        if (await Task.WhenAny(dnsTask, Task.Delay(500)).ConfigureAwait(false) == dnsTask)
+                        {
+                            var entry = await dnsTask.ConfigureAwait(false);
+                            if (!string.IsNullOrWhiteSpace(entry.HostName)) resolved = entry.HostName;
+                        }
+                    }
+                    catch { }
+                }
+
+                if (!string.IsNullOrWhiteSpace(resolved)
+                    && !resolved.Equals(c.IpAddress, StringComparison.OrdinalIgnoreCase)
+                    && !resolved.Equals("Unknown", StringComparison.OrdinalIgnoreCase))
+                {
+                    if (resolved.EndsWith(".mshome.net", StringComparison.OrdinalIgnoreCase))
+                    {
+                        resolved = resolved[..^".mshome.net".Length];
+                    }
+                    clients[index] = new HotspotClientInfo
+                    {
+                        IpAddress = c.IpAddress,
+                        MacAddress = c.MacAddress,
+                        Vendor = c.Vendor,
+                        HostName = resolved,
+                        InternetAllowed = c.InternetAllowed,
+                        GamingMode = c.GamingMode
+                    };
+                }
+            });
+
+            await Task.WhenAll(tasks).ConfigureAwait(false);
             return clients;
         }
 

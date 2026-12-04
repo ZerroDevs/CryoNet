@@ -199,6 +199,7 @@ namespace CryoNet.Views
         private int _spdHistoryIdx = -1;
         private int _lastProbedMtu;
         private bool _hotspotRunning;
+        private IReadOnlyList<(string Mac, string Host)>? _lastWinrtClients;
         private bool _applyingRule;
         private bool _isAppDropdownOpen;
         private UpdateInfo? _pendingUpdate;
@@ -2810,20 +2811,34 @@ namespace CryoNet.Views
                 ? LocalizationService.Get("Hs_Stop")
                 : LocalizationService.Get("Hs_Start");
             BtnToggleHotspot.Style = TryFindResource(st.IsRunning ? "DangerBtn" : "PrimaryBtn") as Style;
-            RefreshHotspotClients(st.ConnectedClients);
+            _lastWinrtClients = st.ConnectedClients;
+            await RefreshHotspotClientsAsync(st.ConnectedClients);
         }
 
-        private void RefreshHotspotClients(IReadOnlyList<(string Mac, string Host)>? winrtClients = null)
+        private async Task RefreshHotspotClientsAsync(IReadOnlyList<(string Mac, string Host)>? winrtClients = null)
         {
-            var clients = HotspotService.GetConnectedClients(SettingsService.Instance.Current.HotspotClients, winrtClients);
+            var clients = await HotspotService.GetConnectedClientsAsync(SettingsService.Instance.Current.HotspotClients, winrtClients ?? _lastWinrtClients);
             TxtNoClients.Visibility = clients.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-            LstHotspotClients.ItemsSource = clients.Select(c => new HotspotClientRowVm
+            LstHotspotClients.ItemsSource = clients.Select(c =>
             {
-                IpAddress = c.IpAddress,
-                Vendor = string.IsNullOrWhiteSpace(c.HostName) || c.HostName == c.IpAddress ? c.Vendor : $"{c.HostName} · {c.Vendor}",
-                EndpointLabel = $"{c.IpAddress} · {c.MacAddress}",
-                InternetBtnText = c.InternetAllowed ? "Internet: ON" : "Blocked",
-                GamingBtnText = c.GamingMode ? "Gaming: ON" : "Gaming: OFF"
+                bool hasHost = !string.IsNullOrWhiteSpace(c.HostName)
+                    && !c.HostName.Equals(c.IpAddress, StringComparison.OrdinalIgnoreCase)
+                    && !c.HostName.Equals("Unknown", StringComparison.OrdinalIgnoreCase)
+                    && !c.HostName.Equals("Connected", StringComparison.OrdinalIgnoreCase);
+                bool hasKnownVendor = !string.IsNullOrWhiteSpace(c.Vendor)
+                    && !c.Vendor.Equals("Connected Device", StringComparison.OrdinalIgnoreCase)
+                    && !c.Vendor.Equals("Unknown", StringComparison.OrdinalIgnoreCase);
+                string title = hasHost
+                    ? (hasKnownVendor ? $"{c.HostName} · {c.Vendor}" : c.HostName)
+                    : (hasKnownVendor ? c.Vendor : (HotspotService.IsRandomizedMac(c.MacAddress) ? "Mobile / Private MAC" : "Connected Device"));
+                return new HotspotClientRowVm
+                {
+                    IpAddress = c.IpAddress,
+                    Vendor = title,
+                    EndpointLabel = $"{c.IpAddress} · {c.MacAddress}",
+                    InternetBtnText = c.InternetAllowed ? "Internet: ON" : "Blocked",
+                    GamingBtnText = c.GamingMode ? "Gaming: ON" : "Gaming: OFF"
+                };
             }).ToList();
         }
 
@@ -2898,9 +2913,25 @@ namespace CryoNet.Views
             if (!ok) MessageBox.Show(this, msg, "CryoNet ICS Repair", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
 
-        private void BtnRefreshClients_Click(object sender, RoutedEventArgs e) => RefreshHotspotClients();
+        private async void BtnRefreshClients_Click(object sender, RoutedEventArgs e)
+        {
+            BtnRefreshHotspotClients.IsEnabled = false;
+            BtnRefreshHotspotClients.Content = "Refreshing...";
+            PnlClientsLoading.Visibility = Visibility.Visible;
+            TxtNoClients.Visibility = Visibility.Collapsed;
+            try
+            {
+                await RefreshHotspotStateAsync();
+            }
+            finally
+            {
+                PnlClientsLoading.Visibility = Visibility.Collapsed;
+                BtnRefreshHotspotClients.Content = LocalizationService.Get("Apps_Refresh");
+                BtnRefreshHotspotClients.IsEnabled = true;
+            }
+        }
 
-        private void BtnToggleClientInternet_Click(object sender, RoutedEventArgs e)
+        private async void BtnToggleClientInternet_Click(object sender, RoutedEventArgs e)
         {
             if (sender is not Button btn || btn.Tag is not string ip) return;
             var s = SettingsService.Instance.Current;
@@ -2911,11 +2942,11 @@ namespace CryoNet.Views
             {
                 s.HotspotClients[ip] = rule;
                 SettingsService.Instance.Save(notify: false);
-                RefreshHotspotClients();
+                await RefreshHotspotClientsAsync();
             }
         }
 
-        private void BtnToggleClientGaming_Click(object sender, RoutedEventArgs e)
+        private async void BtnToggleClientGaming_Click(object sender, RoutedEventArgs e)
         {
             if (sender is not Button btn || btn.Tag is not string ip) return;
             var s = SettingsService.Instance.Current;
@@ -2926,7 +2957,7 @@ namespace CryoNet.Views
             {
                 s.HotspotClients[ip] = rule;
                 SettingsService.Instance.Save(notify: false);
-                RefreshHotspotClients();
+                await RefreshHotspotClientsAsync();
             }
         }
 
