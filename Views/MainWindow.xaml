@@ -2224,6 +2224,50 @@
                                 </StackPanel>
                             </Expander>
                         </Border>
+
+                        <Border Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1" CornerRadius="4" Padding="10" Margin="0,8,0,0">
+                            <Expander x:Name="ExpSavedHotspotDevices" Header="Saved Devices (Offline / Known)" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="11.5" FontWeight="SemiBold" IsExpanded="False">
+                                <StackPanel Margin="0,6,0,0">
+                                    <DockPanel Margin="0,0,0,4">
+                                        <TextBlock x:Name="TxtNoSavedHotspotDevices" Text="No saved hotspot devices yet." Foreground="{DynamicResource TextMutedBrush}" FontSize="10" DockPanel.Dock="Left" VerticalAlignment="Center"/>
+                                        <Button Content="Forget All" Style="{StaticResource DangerBtn}" Padding="6,2" FontSize="9" Click="BtnClearSavedHotspotDevices_Click" DockPanel.Dock="Right" HorizontalAlignment="Right"/>
+                                    </DockPanel>
+                                    <ItemsControl x:Name="LstSavedHotspotDevices">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Border Background="{DynamicResource InsetBackgroundBrush}" CornerRadius="3" Padding="8,5" Margin="0,0,0,4">
+                                                    <DockPanel>
+                                                        <StackPanel DockPanel.Dock="Left">
+                                                            <StackPanel Orientation="Horizontal">
+                                                                <TextBlock Text="{Binding DisplayTitle}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                                                <Button Content="✎" Style="{StaticResource SecondaryBtn}" Padding="4,0" FontSize="9" Margin="6,0,0,0" Tag="{Binding RuleKey}" Click="BtnRenameSavedClient_Click" ToolTip="Rename saved device"/>
+                                                            </StackPanel>
+                                                            <TextBlock Text="{Binding Subtitle}" Foreground="{DynamicResource TextMutedBrush}" FontSize="9.5"/>
+                                                        </StackPanel>
+                                                        <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                                            <Button Content="{Binding InternetBtnText}" Padding="7,2" FontSize="9.5" Tag="{Binding RuleKey}" Click="BtnToggleSavedClientInternet_Click" Margin="0,0,4,0">
+                                                                <Button.Style>
+                                                                    <Style TargetType="Button" BasedOn="{StaticResource SecondaryBtn}">
+                                                                        <Style.Triggers>
+                                                                            <DataTrigger Binding="{Binding InternetBtnText}" Value="Blocked">
+                                                                                <Setter Property="Background" Value="#DC2626"/>
+                                                                                <Setter Property="BorderBrush" Value="#EF4444"/>
+                                                                                <Setter Property="Foreground" Value="White"/>
+                                                                            </DataTrigger>
+                                                                        </Style.Triggers>
+                                                                    </Style>
+                                                                </Button.Style>
+                                                            </Button>
+                                                            <Button Content="Forget" Style="{StaticResource DangerBtn}" Padding="7,2" FontSize="9.5" Tag="{Binding RuleKey}" Click="BtnForgetSavedClient_Click" ToolTip="Remove saved rules &amp; nickname for this device"/>
+                                                        </StackPanel>
+                                                    </DockPanel>
+                                                </Border>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+                            </Expander>
+                        </Border>
                     </StackPanel>
                 </ScrollViewer>
 

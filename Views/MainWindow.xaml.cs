@@ -173,6 +173,14 @@ namespace CryoNet.Views
         public string LimitKbps { get; init; } = "0";
     }
 
+    public sealed class SavedHotspotDeviceRowVm
+    {
+        public string RuleKey { get; init; } = "";
+        public string DisplayTitle { get; init; } = "";
+        public string Subtitle { get; init; } = "";
+        public string InternetBtnText { get; init; } = "";
+    }
+
     public sealed class LanDeviceRowVm
     {
         public string MacAddress { get; init; } = "";
@@ -2873,6 +2881,7 @@ namespace CryoNet.Views
             _lastWinrtClients = st.ConnectedClients;
             await RefreshHotspotClientsAsync(st.ConnectedClients, st.IsRunning);
             RefreshHotspotActivityUi();
+            RefreshSavedHotspotDevicesUi();
         }
 
         private async Task RefreshHotspotClientsAsync(IReadOnlyList<(string Mac, string Host)>? winrtClients = null, bool? hotspotRunning = null)
@@ -3319,6 +3328,88 @@ namespace CryoNet.Views
         {
             HotspotService.ClearActivityLog();
             RefreshHotspotActivityUi();
+        }
+
+        private void RefreshSavedHotspotDevicesUi()
+        {
+            var rules = SettingsService.Instance.Current.HotspotClients;
+            var rows = rules.Select(kv =>
+            {
+                var r = kv.Value;
+                string title = !string.IsNullOrWhiteSpace(r.CustomName) ? r.CustomName
+                    : (!string.IsNullOrWhiteSpace(r.MacAddress) ? r.MacAddress : kv.Key);
+                var parts = new List<string>();
+                if (!string.IsNullOrWhiteSpace(r.MacAddress)) parts.Add(r.MacAddress);
+                if (!string.IsNullOrWhiteSpace(r.IpAddress)) parts.Add(r.IpAddress);
+                if (r.DownloadLimitKbps > 0 || r.UploadLimitKbps > 0)
+                    parts.Add($"Cap ↓{r.DownloadLimitKbps / 1000.0:0.##}/↑{r.UploadLimitKbps / 1000.0:0.##}M");
+                if (r.SessionQuotaMb > 0)
+                    parts.Add(r.SessionQuotaMb >= 1000 ? $"Quota {r.SessionQuotaMb / 1000}G" : $"Quota {r.SessionQuotaMb}M");
+                if (r.GamingMode) parts.Add("Gaming");
+                return new SavedHotspotDeviceRowVm
+                {
+                    RuleKey = kv.Key,
+                    DisplayTitle = title,
+                    Subtitle = parts.Count > 0 ? string.Join(" · ", parts) : kv.Key,
+                    InternetBtnText = r.InternetAllowed ? "Internet: ON" : "Blocked"
+                };
+            }).ToList();
+            TxtNoSavedHotspotDevices.Visibility = rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+            LstSavedHotspotDevices.ItemsSource = rows;
+        }
+
+        private async void BtnRenameSavedClient_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is not Button btn || btn.Tag is not string key) return;
+            if (!SettingsService.Instance.Current.HotspotClients.TryGetValue(key, out var rule)) return;
+            string? entered = PromptClientNickname(rule.CustomName);
+            if (entered == null) return;
+            rule.CustomName = entered.Trim();
+            SettingsService.Instance.Save(notify: false);
+            RefreshSavedHotspotDevicesUi();
+            if (_hotspotRunning) await RefreshHotspotClientsAsync();
+        }
+
+        private async void BtnToggleSavedClientInternet_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is not Button btn || btn.Tag is not string key) return;
+            if (!SettingsService.Instance.Current.HotspotClients.TryGetValue(key, out var rule)) return;
+            rule.InternetAllowed = !rule.InternetAllowed;
+            HotspotService.ApplyClientRule(rule);
+            SettingsService.Instance.Save(notify: false);
+            RefreshSavedHotspotDevicesUi();
+            if (_hotspotRunning) await RefreshHotspotClientsAsync();
+        }
+
+        private async void BtnForgetSavedClient_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is not Button btn || btn.Tag is not string key) return;
+            var s = SettingsService.Instance.Current;
+            if (s.HotspotClients.TryGetValue(key, out var rule))
+            {
+                rule.InternetAllowed = true;
+                rule.GamingMode = false;
+                HotspotService.ApplyClientRule(rule);
+                s.HotspotClients.Remove(key);
+                SettingsService.Instance.Save(notify: false);
+            }
+            RefreshSavedHotspotDevicesUi();
+            if (_hotspotRunning) await RefreshHotspotClientsAsync();
+        }
+
+        private async void BtnClearSavedHotspotDevices_Click(object sender, RoutedEventArgs e)
+        {
+            var s = SettingsService.Instance.Current;
+            foreach (var r in s.HotspotClients.Values)
+            {
+                r.InternetAllowed = true;
+                r.GamingMode = false;
+                HotspotService.ApplyClientRule(r);
+            }
+            s.HotspotClients.Clear();
+            SettingsService.Instance.Save(notify: false);
+            RefreshSavedHotspotDevicesUi();
+            if (_hotspotRunning) await RefreshHotspotClientsAsync();
         }
 
         private async void BtnResetHotspotStats_Click(object sender, RoutedEventArgs e)
@@ -3928,6 +4019,7 @@ namespace CryoNet.Views
             {
                 _hotspotAutoRefreshTimer?.Stop();
                 LstHotspotActivity.ItemsSource = null;
+                LstSavedHotspotDevices.ItemsSource = null;
             }
             if (TabSettings.IsChecked == true)
             {
@@ -5895,6 +5987,7 @@ namespace CryoNet.Views
                 LstDisplayDnsCache.ItemsSource = null;
                 LstStatsEntities.ItemsSource = null;
                 LstHotspotActivity.ItemsSource = null;
+                LstSavedHotspotDevices.ItemsSource = null;
                 AppIconCacheService.Clear();
             }
             catch { }
