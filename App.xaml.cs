@@ -1135,6 +1135,12 @@ namespace CryoNet
             }
         }
 
+        public void ShowTrayNotification(string title, string message, bool isWarning = false)
+        {
+            if (!SettingsService.Instance.Current.TrayAlertsEnabled) return;
+            Dispatcher.BeginInvoke(() => _tray?.ShowNotification(title, message, isWarning));
+        }
+
         public void ShowMainWindow()
         {
             if (_exiting) return;

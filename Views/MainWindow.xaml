@@ -2403,7 +2403,8 @@
                                     </StackPanel>
                                 </Grid>
 
-                                <CheckBox x:Name="ChkNetTalk" Style="{StaticResource CryoToggleSwitch}" Content="{DynamicResource Set_NetTalk}" Checked="CfpsBehavior_Changed" Unchecked="CfpsBehavior_Changed" Margin="0,0,0,10"/>
+                                <CheckBox x:Name="ChkNetTalk" Style="{StaticResource CryoToggleSwitch}" Content="{DynamicResource Set_NetTalk}" Checked="CfpsBehavior_Changed" Unchecked="CfpsBehavior_Changed" Margin="0,0,0,8"/>
+                                <CheckBox x:Name="ChkTrayAlerts" Style="{StaticResource CryoToggleSwitch}" Content="Tray Toast Alerts (Hotspot joins, blocks &amp; quotas)" Checked="CfpsBehavior_Changed" Unchecked="CfpsBehavior_Changed" Margin="0,0,0,10"/>
 
                                 <Grid Margin="0,0,0,7">
                                     <Grid.ColumnDefinitions>

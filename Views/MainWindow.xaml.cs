@@ -390,6 +390,7 @@ namespace CryoNet.Views
             ChkMicroDvrEnabled.IsChecked = s.MicroDvrEnabled;
             ChkBurstGuardEnabled.IsChecked = s.BurstGuardEnabled;
             ChkNightlyMaxDl.IsChecked = s.NightlyMaxDlEnabled;
+            ChkTrayAlerts.IsChecked = s.TrayAlertsEnabled;
             SelectTag(CmbConnectionMedium, s.ConnectionMedium);
             TxtMtuStatus.Text = $"Recommended MTU ({s.ConnectionMedium}): {CfosPlusEngineService.GetRecommendedMtu(s.ConnectionMedium)} bytes";
             ApplySimpleProUi(s.SimpleUiMode);
@@ -2878,6 +2879,7 @@ namespace CryoNet.Views
                 foreach (var exp in expiredRules) HotspotService.ApplyClientRule(exp);
                 SettingsService.Instance.Save(notify: false);
                 TxtFooterStatus.Text = $"{expiredRules.Count} device timer(s) expired — access blocked";
+                App.CurrentApp?.ShowTrayNotification("CryoNet Hotspot", TxtFooterStatus.Text, isWarning: true);
             }
 
             var clients = await HotspotService.GetConnectedClientsAsync(savedRules, winrtClients ?? _lastWinrtClients);
@@ -2891,10 +2893,12 @@ namespace CryoNet.Views
                     foreach (var br in newlyBlocked) HotspotService.ApplyClientRule(br);
                     SettingsService.Instance.Save(notify: false);
                     TxtFooterStatus.Text = $"Guest Guard / Max limit auto-blocked: {string.Join(", ", newlyJoined)}";
+                    App.CurrentApp?.ShowTrayNotification("CryoNet Hotspot Guard", TxtFooterStatus.Text, isWarning: true);
                 }
                 else if (newlyJoined.Count > 0)
                 {
                     TxtFooterStatus.Text = $"Hotspot device joined: {string.Join(", ", newlyJoined)}";
+                    App.CurrentApp?.ShowTrayNotification("CryoNet Hotspot", TxtFooterStatus.Text);
                 }
             }
             if (isRunning && clients.Count > 0)
@@ -2917,6 +2921,7 @@ namespace CryoNet.Views
                 HotspotForwardShaper.Instance.ApplyClientLimits(savedRules, clients.Select(c => c.IpAddress));
                 SettingsService.Instance.Save(notify: false);
                 TxtFooterStatus.Text = $"{quotaExceeded.Count} device(s) hit data quota — access blocked";
+                App.CurrentApp?.ShowTrayNotification("CryoNet Hotspot Quota", TxtFooterStatus.Text, isWarning: true);
                 foreach (var q in quotaExceeded)
                 {
                     var match = clients.FirstOrDefault(c => c.IpAddress == q.IpAddress);
@@ -4166,6 +4171,7 @@ namespace CryoNet.Views
             s.OverlayAutoClickThrough = ChkOverlayAutoClick.IsChecked == true;
             s.OverlayHideOnFullscreen = ChkOverlayHideFs.IsChecked == true;
             s.NetTalkEnabled = ChkNetTalk.IsChecked == true;
+            s.TrayAlertsEnabled = ChkTrayAlerts.IsChecked == true;
             s.AutoDnsRefreshEnabled = ChkAutoDnsRefresh.IsChecked == true;
             s.AutoGamingProfileEnabled = ChkAutoGaming.IsChecked == true;
             s.SuppressBgUpdatesInGame = ChkSuppressBgGame.IsChecked == true;
