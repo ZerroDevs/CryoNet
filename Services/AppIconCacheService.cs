@@ -40,6 +40,8 @@ namespace CryoNet.Services
             return Cache.GetOrAdd(exePath, ExtractSmallIcon);
         }
 
+        public static void Clear() => Cache.Clear();
+
         public static void PruneIfOversized(int maxEntries = 128)
         {
             if (Cache.Count <= maxEntries) return;

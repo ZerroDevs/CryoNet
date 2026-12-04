@@ -2399,7 +2399,7 @@ namespace CryoNet.Views
             if (statsSvc == null) return;
             TxtHistoryPlaceholder.Visibility = string.IsNullOrEmpty(TxtHistorySearch.Text) ? Visibility.Visible : Visibility.Collapsed;
             var rows = statsSvc.GetHistorySnapshot(CurrentStatsRange(), TxtHistorySearch.Text);
-            var mapped = rows.Select(h => new ConnHistoryRowVm
+            var mapped = rows.Take(100).Select(h => new ConnHistoryRowVm
             {
                 Title = $"{h.AppName} → {h.RemoteAddr}:{h.RemotePort}",
                 Subtitle = $"{h.Protocol} · {h.PortDescription} · {h.Zone}",
@@ -2416,7 +2416,7 @@ namespace CryoNet.Views
             if (statsSvc == null) return;
             TxtLogPlaceholder.Visibility = string.IsNullOrEmpty(TxtLogSearch.Text) ? Visibility.Visible : Visibility.Collapsed;
             var logs = statsSvc.GetLogsSnapshot(TxtLogSearch.Text);
-            var mapped = logs.Select(l => new ConnLogRowVm
+            var mapped = logs.Take(100).Select(l => new ConnLogRowVm
             {
                 TimeDisplay = l.TimeDisplay,
                 EventLabel = l.EventType.ToString().ToUpperInvariant(),
@@ -5867,6 +5867,39 @@ namespace CryoNet.Views
             SettingsService.Instance.Save();
         }
 
+        private void ReleaseHeavyVisualsOnHide()
+        {
+            try
+            {
+                _activeAppsObs.Clear();
+                _blockedAppsObs.Clear();
+                LstConnHistory.ItemsSource = null;
+                LstConnLog.ItemsSource = null;
+                LstDisplayDnsCache.ItemsSource = null;
+                LstStatsEntities.ItemsSource = null;
+                LstHotspotActivity.ItemsSource = null;
+                AppIconCacheService.Clear();
+            }
+            catch { }
+        }
+
+        private void RestoreActiveTabOnShow()
+        {
+            if (TabApps.IsChecked == true) Dispatcher.BeginInvoke(new Action(RefreshAppsList));
+            else if (TabStats.IsChecked == true) Dispatcher.BeginInvoke(new Action(RenderStatsAndHistory));
+            else if (TabHotspot.IsChecked == true) _ = RefreshHotspotStateAsync();
+            else if (TabRules.IsChecked == true) Dispatcher.BeginInvoke(new Action(RefreshRulesLists));
+        }
+
+        protected override void OnPropertyChanged(DependencyPropertyChangedEventArgs e)
+        {
+            base.OnPropertyChanged(e);
+            if (e.Property == IsVisibleProperty && e.NewValue is true && IsLoaded)
+            {
+                RestoreActiveTabOnShow();
+            }
+        }
+
         protected override void OnClosing(System.ComponentModel.CancelEventArgs e)
         {
             if (Width >= 600 && Height >= 480)
@@ -5879,7 +5912,8 @@ namespace CryoNet.Views
             {
                 e.Cancel = true;
                 Hide();
-                MemoryTrimService.ScheduleTrim(MemoryTrimService.DefaultDelayMs, skipIfRecentlyTrimmed: true);
+                ReleaseHeavyVisualsOnHide();
+                MemoryTrimService.ScheduleTrim(1200, skipIfRecentlyTrimmed: false);
                 return;
             }
             base.OnClosing(e);

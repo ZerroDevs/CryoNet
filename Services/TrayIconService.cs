@@ -46,6 +46,7 @@ namespace CryoNet.Services
         private readonly double[] _sparkUp = new double[16];
         private Window? _menuHostWindow;
         private ContextMenu? _contextMenu;
+        private string _lastRenderKey = "";
 
         public event Action? OpenRequested;
         public event Action? FlyoutRequested;
@@ -234,6 +235,15 @@ namespace CryoNet.Services
                 AddIcon(tooltip, _dynamicIcon != IntPtr.Zero ? _dynamicIcon : _fallbackIcon);
                 if (!_added) return;
             }
+
+            string renderKey = mode == TrayBadgeMode.MiniSparkline
+                ? ""
+                : $"{(int)mode}|{dynamicIconEnabled}|{FormatCompactRate(downBps)}|{FormatCompactRate(upBps)}|{pingMs}|{tooltip}";
+            if (!string.IsNullOrEmpty(renderKey) && string.Equals(renderKey, _lastRenderKey, StringComparison.Ordinal))
+            {
+                return;
+            }
+            _lastRenderKey = renderKey;
 
             IntPtr nextDynamic = IntPtr.Zero;
             if (dynamicIconEnabled && mode != TrayBadgeMode.ClassicIcon)

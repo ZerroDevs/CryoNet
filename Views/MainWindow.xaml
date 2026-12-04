@@ -1593,10 +1593,17 @@
                                 <TextBlock x:Name="TxtHistoryPlaceholder" Text="Filter by app, IP, or port..." Foreground="{DynamicResource TextMutedBrush}" FontSize="10.5" IsHitTestVisible="False" VerticalAlignment="Center" Margin="9,0,0,0"/>
                             </Grid>
                         </DockPanel>
-                        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
-                            <StackPanel>
-                                <TextBlock x:Name="TxtEmptyHistory" Text="{DynamicResource Empty_History}" Foreground="{DynamicResource TextMutedBrush}" FontSize="10.5" Visibility="Collapsed" Margin="0,6,0,0"/>
-                                <ItemsControl x:Name="LstConnHistory">
+                        <Grid Grid.Row="1">
+                            <TextBlock x:Name="TxtEmptyHistory" Text="{DynamicResource Empty_History}" Foreground="{DynamicResource TextMutedBrush}" FontSize="10.5" Visibility="Collapsed" Margin="0,6,0,0"/>
+                            <ItemsControl x:Name="LstConnHistory" VirtualizingStackPanel.IsVirtualizing="True" VirtualizingStackPanel.VirtualizationMode="Recycling" ScrollViewer.CanContentScroll="True">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate><VirtualizingStackPanel/></ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.Template>
+                                    <ControlTemplate TargetType="ItemsControl">
+                                        <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False"><ItemsPresenter/></ScrollViewer>
+                                    </ControlTemplate>
+                                </ItemsControl.Template>
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
                                         <Border Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1" CornerRadius="3" Padding="8,5" Margin="0,0,0,4">
@@ -1614,8 +1621,7 @@
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
-                            </StackPanel>
-                        </ScrollViewer>
+                        </Grid>
                     </Grid>
 
                     <!-- 4D. 24x7 ISP Congestion & Traffic Heatmap -->
@@ -1691,10 +1697,17 @@
                                 <TextBlock x:Name="TxtLogPlaceholder" Text="Search log events, apps, or endpoints..." Foreground="{DynamicResource TextMutedBrush}" FontSize="10.5" IsHitTestVisible="False" VerticalAlignment="Center" Margin="9,0,0,0"/>
                             </Grid>
                         </DockPanel>
-                        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
-                            <StackPanel>
-                                <TextBlock x:Name="TxtEmptyLog" Text="{DynamicResource Empty_Log}" Foreground="{DynamicResource TextMutedBrush}" FontSize="10.5" Visibility="Collapsed" Margin="0,6,0,0"/>
-                                <ItemsControl x:Name="LstConnLog">
+                        <Grid Grid.Row="1">
+                            <TextBlock x:Name="TxtEmptyLog" Text="{DynamicResource Empty_Log}" Foreground="{DynamicResource TextMutedBrush}" FontSize="10.5" Visibility="Collapsed" Margin="0,6,0,0"/>
+                            <ItemsControl x:Name="LstConnLog" VirtualizingStackPanel.IsVirtualizing="True" VirtualizingStackPanel.VirtualizationMode="Recycling" ScrollViewer.CanContentScroll="True">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate><VirtualizingStackPanel/></ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.Template>
+                                    <ControlTemplate TargetType="ItemsControl">
+                                        <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False"><ItemsPresenter/></ScrollViewer>
+                                    </ControlTemplate>
+                                </ItemsControl.Template>
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
                                         <Border Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1" CornerRadius="3" Padding="8,4" Margin="0,0,0,3">
@@ -1710,8 +1723,7 @@
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
-                            </StackPanel>
-                        </ScrollViewer>
+                        </Grid>
                     </Grid>
                 </Grid>
 
@@ -1821,7 +1833,15 @@
                                     <Button Content="Refresh DNS Cache" Style="{StaticResource SecondaryBtn}" Padding="7,2" FontSize="9.5" DockPanel.Dock="Right" Click="BtnRefreshDisplayDns_Click"/>
                                     <TextBlock Text="{DynamicResource Dns_LiveCacheTitle}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="10.5" FontWeight="SemiBold" VerticalAlignment="Center"/>
                                 </DockPanel>
-                                <ItemsControl x:Name="LstDisplayDnsCache">
+                                <ItemsControl x:Name="LstDisplayDnsCache" MaxHeight="180" VirtualizingStackPanel.IsVirtualizing="True" VirtualizingStackPanel.VirtualizationMode="Recycling" ScrollViewer.CanContentScroll="True">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate><VirtualizingStackPanel/></ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                    <ItemsControl.Template>
+                                        <ControlTemplate TargetType="ItemsControl">
+                                            <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False"><ItemsPresenter/></ScrollViewer>
+                                        </ControlTemplate>
+                                    </ItemsControl.Template>
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate>
                                             <TextBlock Text="{Binding}" Foreground="{DynamicResource TextMutedBrush}" FontFamily="Consolas" FontSize="9" TextTrimming="CharacterEllipsis"/>

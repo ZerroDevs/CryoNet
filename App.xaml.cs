@@ -103,6 +103,13 @@ namespace CryoNet
             };
 
             base.OnStartup(e);
+            try
+            {
+                System.Windows.Media.Animation.Timeline.DesiredFrameRateProperty.OverrideMetadata(
+                    typeof(System.Windows.Media.Animation.Timeline),
+                    new FrameworkPropertyMetadata { DefaultValue = 30 });
+            }
+            catch { }
             if (HandleCliArgs(e.Args))
             {
                 return;
@@ -459,7 +466,13 @@ namespace CryoNet
                 _tickCount++;
                 int tick = _tickCount;
                 var s = SettingsService.Instance.Current;
-                bool mainVisible = _mainWindow?.IsVisible ?? false;
+                bool mainVisible = _mainWindow?.IsVisible == true && _mainWindow.WindowState != WindowState.Minimized;
+                bool uiActive = mainVisible || (_overlay?.IsVisible == true) || (_miniDock?.IsVisible == true) || (_flyout?.IsVisible == true);
+                var desiredInterval = TimeSpan.FromSeconds(uiActive ? 1 : 3);
+                if (_sampleTimer != null && _sampleTimer.Interval != desiredInterval)
+                {
+                    _sampleTimer.Interval = desiredInterval;
+                }
 
                 // Fire ping probe independently on background so ICMP latency/timeout never stalls NIC/app sampling.
                 if (tick % 2 == 1 && Interlocked.CompareExchange(ref _pingInFlight, 1, 0) == 0)
@@ -506,8 +519,8 @@ namespace CryoNet
                     });
                 }
 
-                bool needDetailedApps = mainVisible || StatsService.IsLoggingEnabled || s.Quotas.Count > 0 || s.BlockerAskMode || s.ForegroundBoostEnabled || tick % 3 == 1;
-                bool refreshWifiAndAdapters = tick == 1 || tick % 5 == 1;
+                bool needDetailedApps = uiActive || StatsService.IsLoggingEnabled || s.Quotas.Count > 0 || s.BlockerAskMode || s.ForegroundBoostEnabled || s.WinDivertEnabled;
+                bool refreshWifiAndAdapters = uiActive ? (tick == 1 || tick % 5 == 1) : (tick == 1 || tick % 15 == 1);
                 var rulesSnapshot = new Dictionary<string, AppNetworkRule>(s.AppRules, StringComparer.OrdinalIgnoreCase);
 
                 await Task.Run(() =>
@@ -1002,7 +1015,10 @@ namespace CryoNet
                     s.DynamicTrayIcon,
                     s.TrayBadgeMode,
                     LatestSnapshot.PingMs);
-                TelemetryUpdated?.Invoke(LatestSnapshot, LatestWifi);
+                if (uiActive)
+                {
+                    TelemetryUpdated?.Invoke(LatestSnapshot, LatestWifi);
+                }
                 if (_flyout != null && _flyout.IsVisible)
                 {
                     _flyout.UpdateTelemetry(LatestSnapshot, LatestApps, s, FocusMode);
