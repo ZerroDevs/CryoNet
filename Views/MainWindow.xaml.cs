@@ -3008,11 +3008,25 @@ namespace CryoNet.Views
             s.HotspotClients[ip] = rule;
             SettingsService.Instance.Save(notify: false);
 
+            if (limitKbps > 0 && !WinDivertShaperService.IsDriverAvailable)
+            {
+                TxtFooterStatus.Text = "Installing WinDivert packet shaper for per-device speed limit...";
+                var dl = await WinDivertShaperService.DownloadAndInstallDriverAsync();
+                if (!dl.Ok)
+                {
+                    MessageBox.Show(this, $"WinDivert driver failed to install:\n{dl.Detail}", "CryoNet Hotspot Limit", MessageBoxButton.OK, MessageBoxImage.Warning);
+                }
+            }
+
             bool shaped = HotspotForwardShaper.Instance.ApplyClientLimits(s.HotspotClients);
+            if (limitKbps > 0 && !shaped && !FirewallAndQosService.IsElevated())
+            {
+                MessageBox.Show(this, "Per-device speed limits require running CryoNet as Administrator.", "CryoNet Hotspot Limit", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
             TxtFooterStatus.Text = limitKbps > 0
                 ? (shaped
                     ? $"Device {ip} capped at {limitKbps / 1000} Mbps"
-                    : $"Saved {ip} cap ({limitKbps / 1000} Mbps) — install WinDivert in Settings to enforce")
+                    : $"Saved {ip} cap ({limitKbps / 1000} Mbps) — WinDivert shaper inactive")
                 : $"Device {ip} speed limit removed";
             await RefreshHotspotClientsAsync();
         }

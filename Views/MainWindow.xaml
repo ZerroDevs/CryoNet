@@ -2050,7 +2050,7 @@
                                                         <TextBlock Text="{Binding EndpointLabel}" Foreground="{DynamicResource TextMutedBrush}" FontSize="9.5"/>
                                                     </StackPanel>
                                                     <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" HorizontalAlignment="Right" VerticalAlignment="Center">
-                                                        <ComboBox Width="92" Padding="6,2" FontSize="9.5" Margin="0,0,4,0" Tag="{Binding IpAddress}" SelectedValuePath="Tag" SelectedValue="{Binding LimitKbps, Mode=OneWay}" SelectionChanged="CmbClientLimit_SelectionChanged" ToolTip="Per-device download &amp; upload cap (WinDivert)">
+                                                        <ComboBox Style="{StaticResource CryoComboBox}" Width="94" FontSize="9.5" Margin="0,0,4,0" Tag="{Binding IpAddress}" SelectedValuePath="Tag" SelectedValue="{Binding LimitKbps, Mode=OneWay}" SelectionChanged="CmbClientLimit_SelectionChanged" ToolTip="Per-device download &amp; upload cap (WinDivert)">
                                                             <ComboBoxItem Content="No Limit" Tag="0"/>
                                                             <ComboBoxItem Content="1 Mbps" Tag="1000"/>
                                                             <ComboBoxItem Content="2 Mbps" Tag="2000"/>

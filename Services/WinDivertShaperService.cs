@@ -340,12 +340,14 @@ namespace CryoNet.Services
         private CancellationTokenSource? _cts;
         private Task? _loopTask;
         private IntPtr _handle = IntPtr.Zero;
+        private string _activeFilter = "";
 
         public bool IsRunning => _handle != IntPtr.Zero && _loopTask is { IsCompleted: false };
 
         public bool ApplyClientLimits(IReadOnlyDictionary<string, HotspotClientRule>? rules)
         {
             _ipLimits.Clear();
+            var ipClauses = new List<string>();
             if (rules != null)
             {
                 foreach (var kv in rules)
@@ -358,6 +360,8 @@ namespace CryoNet.Services
                         byte[] b = ip.GetAddressBytes();
                         uint key = ((uint)b[0] << 24) | ((uint)b[1] << 16) | ((uint)b[2] << 8) | b[3];
                         _ipLimits[key] = (r.DownloadLimitKbps, r.UploadLimitKbps);
+                        string ipStr = ip.ToString();
+                        ipClauses.Add($"ip.DstAddr == {ipStr} or ip.SrcAddr == {ipStr}");
                     }
                 }
             }
@@ -368,24 +372,29 @@ namespace CryoNet.Services
                 return true;
             }
 
-            return EnsureStarted();
+            ipClauses.Sort(StringComparer.Ordinal);
+            string filter = $"ip and ({string.Join(" or ", ipClauses)})";
+            return EnsureStarted(filter);
         }
 
-        private bool EnsureStarted()
+        private bool EnsureStarted(string filter)
         {
-            if (IsRunning) return true;
+            if (IsRunning && string.Equals(_activeFilter, filter, StringComparison.Ordinal)) return true;
+            if (IsRunning) Stop();
             if (!WinDivertShaperService.IsDriverAvailable || !FirewallAndQosService.IsElevated()) return false;
             try
             {
                 if (File.Exists(Path.Combine(WinDivertShaperService.DriverDirectory, "WinDivert.dll")))
                     WinDivertShaperService.SetDllDirectoryW(WinDivertShaperService.DriverDirectory);
 
-                _handle = WinDivertShaperService.WinDivertOpen("ip", WinDivertShaperService.LayerNetworkForward, 0, 0);
+                // Windows ICS (ipnat.sys) NATs hotspot packets on LayerNetwork (0) on the Wi-Fi Direct adapter
+                _handle = WinDivertShaperService.WinDivertOpen(filter, 0, 0, 0);
                 if (_handle == IntPtr.Zero || _handle == new IntPtr(-1))
                 {
                     _handle = IntPtr.Zero;
                     return false;
                 }
+                _activeFilter = filter;
                 _cts = new CancellationTokenSource();
                 _loopTask = Task.Run(() => PacketLoop(_cts.Token), _cts.Token);
                 return true;
@@ -445,6 +454,7 @@ namespace CryoNet.Services
             }
             _cts?.Dispose();
             _cts = null;
+            _activeFilter = "";
             _buckets.Clear();
         }
 
