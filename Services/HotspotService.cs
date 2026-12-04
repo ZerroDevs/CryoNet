@@ -244,23 +244,50 @@ try {
             string safePwd = password.Replace("'", "''");
             string ps = $@"
 $ErrorActionPreference = 'Stop'
-[Windows.Networking.Connectivity.NetworkInformation, Windows.Networking.Connectivity, ContentType=WindowsRuntime] | Out-Null
-[Windows.Networking.NetworkOperators.NetworkOperatorTetheringManager, Windows.Networking.NetworkOperators, ContentType=WindowsRuntime] | Out-Null
-$mAsTask1 = ([System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object {{ $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1' }})[0]
-$mAsTask0 = ([System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object {{ $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncAction' }})[0]
+try {{
+    Add-Type -AssemblyName System.Runtime.WindowsRuntime | Out-Null
+    [Windows.Networking.Connectivity.NetworkInformation, Windows.Networking.Connectivity, ContentType=WindowsRuntime] | Out-Null
+    [Windows.Networking.NetworkOperators.NetworkOperatorTetheringManager, Windows.Networking.NetworkOperators, ContentType=WindowsRuntime] | Out-Null
+    $mAsTask1 = ([System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object {{ $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1' }})[0]
+    $mAsTask0 = ([System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object {{ $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncAction' }})[0]
 
-$profile = [Windows.Networking.Connectivity.NetworkInformation]::GetInternetConnectionProfile()
-if (-not $profile) {{ throw 'No active internet connection to share.' }}
-$mgr = [Windows.Networking.NetworkOperators.NetworkOperatorTetheringManager]::CreateFromConnectionProfile($profile)
-$cfg = $mgr.GetCurrentAccessPointConfiguration()
-$cfg.Ssid = '{safeSsid}'
-$cfg.Passphrase = '{safePwd}'
-$cfg.Band = [Windows.Networking.NetworkOperators.TetheringWiFiBand]::{bandName}
-$opCfg = $mgr.ConfigureAccessPointAsync($cfg)
-$mAsTask0.Invoke($null, @($opCfg)).GetAwaiter().GetResult()
-$opStart = $mgr.StartTetheringAsync()
-$res = $mAsTask1.MakeGenericMethod([Windows.Networking.NetworkOperators.NetworkOperatorTetheringOperationResult]).Invoke($null, @($opStart)).GetAwaiter().GetResult()
-$res.Status.ToString()
+    $profile = [Windows.Networking.Connectivity.NetworkInformation]::GetInternetConnectionProfile()
+    if (-not $profile) {{ throw 'No active internet connection to share.' }}
+    $mgr = [Windows.Networking.NetworkOperators.NetworkOperatorTetheringManager]::CreateFromConnectionProfile($profile)
+
+    for ($i = 0; $i -lt 15 -and $mgr.TetheringOperationalState.ToString() -eq 'InTransition'; $i++) {{
+        Start-Sleep -Milliseconds 300
+    }}
+    if ($mgr.TetheringOperationalState.ToString() -eq 'On') {{
+        $opPreStop = $mgr.StopTetheringAsync()
+        $mAsTask1.MakeGenericMethod([Windows.Networking.NetworkOperators.NetworkOperatorTetheringOperationResult]).Invoke($null, @($opPreStop)).GetAwaiter().GetResult() | Out-Null
+        for ($i = 0; $i -lt 12 -and $mgr.TetheringOperationalState.ToString() -ne 'Off'; $i++) {{
+            Start-Sleep -Milliseconds 250
+        }}
+    }}
+
+    $cfg = $mgr.GetCurrentAccessPointConfiguration()
+    $cfg.Ssid = '{safeSsid}'
+    $cfg.Passphrase = '{safePwd}'
+    $cfg.Band = [Windows.Networking.NetworkOperators.TetheringWiFiBand]::{bandName}
+    $opCfg = $mgr.ConfigureAccessPointAsync($cfg)
+    $mAsTask0.Invoke($null, @($opCfg)).GetAwaiter().GetResult()
+
+    $opStart = $mgr.StartTetheringAsync()
+    $res = $mAsTask1.MakeGenericMethod([Windows.Networking.NetworkOperators.NetworkOperatorTetheringOperationResult]).Invoke($null, @($opStart)).GetAwaiter().GetResult()
+    if ($res.Status.ToString() -ne 'Success') {{
+        Start-Sleep -Milliseconds 800
+        $opStart2 = $mgr.StartTetheringAsync()
+        $res = $mAsTask1.MakeGenericMethod([Windows.Networking.NetworkOperators.NetworkOperatorTetheringOperationResult]).Invoke($null, @($opStart2)).GetAwaiter().GetResult()
+    }}
+    if ($res.Status.ToString() -eq 'Success') {{
+        'Success'
+    }} else {{
+        ""$($res.Status): $($res.AdditionalErrorMessage)""
+    }}
+}} catch {{
+    ""ERR: $($_.Exception.Message)""
+}}
 ";
             return await Task.Run(() =>
             {
@@ -290,14 +317,19 @@ $res.Status.ToString()
         {
             string ps = @"
 $ErrorActionPreference = 'SilentlyContinue'
+Add-Type -AssemblyName System.Runtime.WindowsRuntime | Out-Null
 [Windows.Networking.Connectivity.NetworkInformation, Windows.Networking.Connectivity, ContentType=WindowsRuntime] | Out-Null
 [Windows.Networking.NetworkOperators.NetworkOperatorTetheringManager, Windows.Networking.NetworkOperators, ContentType=WindowsRuntime] | Out-Null
 $mAsTask1 = ([System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object { $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1' })[0]
 $profile = [Windows.Networking.Connectivity.NetworkInformation]::GetInternetConnectionProfile()
 if (-not $profile) { exit 1 }
 $mgr = [Windows.Networking.NetworkOperators.NetworkOperatorTetheringManager]::CreateFromConnectionProfile($profile)
+if ($mgr.TetheringOperationalState.ToString() -eq 'Off') { 'Success'; exit 0 }
 $opStop = $mgr.StopTetheringAsync()
 $res = $mAsTask1.MakeGenericMethod([Windows.Networking.NetworkOperators.NetworkOperatorTetheringOperationResult]).Invoke($null, @($opStop)).GetAwaiter().GetResult()
+for ($i = 0; $i -lt 12 -and $mgr.TetheringOperationalState.ToString() -ne 'Off'; $i++) {
+    Start-Sleep -Milliseconds 250
+}
 $res.Status.ToString()
 ";
             return await Task.Run(() =>
@@ -853,9 +885,12 @@ $res.Status.ToString()
                     CreateNoWindow = true
                 });
                 if (proc == null) return "";
+                var errTask = proc.StandardError.ReadToEndAsync();
                 string stdout = proc.StandardOutput.ReadToEnd();
-                proc.WaitForExit(12000);
-                return stdout;
+                proc.WaitForExit(15000);
+                string stderr = "";
+                try { if (errTask.Wait(500)) stderr = errTask.Result; } catch { }
+                return string.IsNullOrWhiteSpace(stdout) ? stderr : stdout;
             }
             catch
             {
