@@ -335,14 +335,19 @@ namespace CryoNet.Services
     {
         public static HotspotForwardShaper Instance { get; } = new();
 
-        private readonly ConcurrentDictionary<uint, (int DlKbps, int UlKbps)> _ipLimits = new();
+        private readonly ConcurrentDictionary<uint, (int DlKbps, int UlKbps, bool Blocked)> _ipLimits = new();
         private readonly ConcurrentDictionary<(uint Ip, bool IsDl), WinDivertShaperService.TokenBucket> _buckets = new();
         private CancellationTokenSource? _cts;
-        private Task? _loopTask;
-        private IntPtr _handle = IntPtr.Zero;
+        private Task? _loopTaskFwd;
+        private Task? _loopTaskNet;
+        private IntPtr _handleFwd = IntPtr.Zero;
+        private IntPtr _handleNet = IntPtr.Zero;
         private string _activeFilter = "";
+        public int LastWin32Error { get; private set; }
 
-        public bool IsRunning => _handle != IntPtr.Zero && _loopTask is { IsCompleted: false };
+        public bool IsRunning =>
+            (_handleFwd != IntPtr.Zero && _loopTaskFwd is { IsCompleted: false }) ||
+            (_handleNet != IntPtr.Zero && _loopTaskNet is { IsCompleted: false });
 
         public bool ApplyClientLimits(IReadOnlyDictionary<string, HotspotClientRule>? rules)
         {
@@ -353,13 +358,15 @@ namespace CryoNet.Services
                 foreach (var kv in rules)
                 {
                     var r = kv.Value;
-                    if (r == null || (r.DownloadLimitKbps <= 0 && r.UploadLimitKbps <= 0)) continue;
+                    if (r == null) continue;
+                    bool blocked = !r.InternetAllowed;
+                    if (!blocked && r.DownloadLimitKbps <= 0 && r.UploadLimitKbps <= 0) continue;
                     if (IPAddress.TryParse(r.IpAddress, out var ip) &&
                         ip.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork)
                     {
                         byte[] b = ip.GetAddressBytes();
                         uint key = ((uint)b[0] << 24) | ((uint)b[1] << 16) | ((uint)b[2] << 8) | b[3];
-                        _ipLimits[key] = (r.DownloadLimitKbps, r.UploadLimitKbps);
+                        _ipLimits[key] = (r.DownloadLimitKbps, r.UploadLimitKbps, blocked);
                         string ipStr = ip.ToString();
                         ipClauses.Add($"ip.DstAddr == {ipStr} or ip.SrcAddr == {ipStr}");
                     }
@@ -387,48 +394,81 @@ namespace CryoNet.Services
                 if (File.Exists(Path.Combine(WinDivertShaperService.DriverDirectory, "WinDivert.dll")))
                     WinDivertShaperService.SetDllDirectoryW(WinDivertShaperService.DriverDirectory);
 
-                // Windows ICS (ipnat.sys) NATs hotspot packets on LayerNetwork (0) on the Wi-Fi Direct adapter
-                _handle = WinDivertShaperService.WinDivertOpen(filter, 0, 0, 0);
-                if (_handle == IntPtr.Zero || _handle == new IntPtr(-1))
+                LastWin32Error = 0;
+                _cts = new CancellationTokenSource();
+
+                // Open both LayerNetworkForward (1, prio 100) and LayerNetwork (0, prio 101)
+                // so ICS traffic is caught on all Windows 10/11 builds without colliding with priority 0.
+                IntPtr hFwd = WinDivertShaperService.WinDivertOpen(filter, WinDivertShaperService.LayerNetworkForward, 100, 0);
+                if (hFwd != IntPtr.Zero && hFwd != new IntPtr(-1))
                 {
-                    _handle = IntPtr.Zero;
+                    _handleFwd = hFwd;
+                    _loopTaskFwd = Task.Run(() => PacketLoop(_handleFwd, _cts.Token), _cts.Token);
+                }
+                else
+                {
+                    LastWin32Error = Marshal.GetLastWin32Error();
+                }
+
+                IntPtr hNet = WinDivertShaperService.WinDivertOpen(filter, 0, 101, 0);
+                if (hNet != IntPtr.Zero && hNet != new IntPtr(-1))
+                {
+                    _handleNet = hNet;
+                    _loopTaskNet = Task.Run(() => PacketLoop(_handleNet, _cts.Token), _cts.Token);
+                }
+                else if (LastWin32Error == 0)
+                {
+                    LastWin32Error = Marshal.GetLastWin32Error();
+                }
+
+                if (_handleFwd == IntPtr.Zero && _handleNet == IntPtr.Zero)
+                {
+                    _cts.Dispose();
+                    _cts = null;
                     return false;
                 }
+
                 _activeFilter = filter;
-                _cts = new CancellationTokenSource();
-                _loopTask = Task.Run(() => PacketLoop(_cts.Token), _cts.Token);
                 return true;
             }
             catch
             {
-                _handle = IntPtr.Zero;
+                Stop();
                 return false;
             }
         }
 
-        private void PacketLoop(CancellationToken ct)
+        private void PacketLoop(IntPtr handle, CancellationToken ct)
         {
             byte[] buf = new byte[65536];
             var addr = new WinDivertShaperService.WinDivertAddr { Data = new byte[64] };
-            while (!ct.IsCancellationRequested && _handle != IntPtr.Zero)
+            while (!ct.IsCancellationRequested && handle != IntPtr.Zero)
             {
                 try
                 {
-                    if (!WinDivertShaperService.WinDivertRecvAddr(_handle, buf, (uint)buf.Length, out uint len, ref addr)) break;
+                    if (!WinDivertShaperService.WinDivertRecvAddr(handle, buf, (uint)buf.Length, out uint len, ref addr)) break;
                     if (ExtractIpv4Addresses(buf, (int)len, out uint srcIp, out uint dstIp))
                     {
-                        if (_ipLimits.TryGetValue(dstIp, out var dlRule) && dlRule.DlKbps > 0)
+                        if (_ipLimits.TryGetValue(dstIp, out var dlRule))
                         {
-                            var bucket = _buckets.GetOrAdd((dstIp, true), _ => new WinDivertShaperService.TokenBucket());
-                            if (!bucket.ConsumeOrDrop((int)len, dlRule.DlKbps * 128L)) continue;
+                            if (dlRule.Blocked) continue;
+                            if (dlRule.DlKbps > 0)
+                            {
+                                var bucket = _buckets.GetOrAdd((dstIp, true), _ => new WinDivertShaperService.TokenBucket());
+                                if (!bucket.ConsumeOrDrop((int)len, dlRule.DlKbps * 128L)) continue;
+                            }
                         }
-                        if (_ipLimits.TryGetValue(srcIp, out var ulRule) && ulRule.UlKbps > 0)
+                        if (_ipLimits.TryGetValue(srcIp, out var ulRule))
                         {
-                            var bucket = _buckets.GetOrAdd((srcIp, false), _ => new WinDivertShaperService.TokenBucket());
-                            if (!bucket.ConsumeOrDrop((int)len, ulRule.UlKbps * 128L)) continue;
+                            if (ulRule.Blocked) continue;
+                            if (ulRule.UlKbps > 0)
+                            {
+                                var bucket = _buckets.GetOrAdd((srcIp, false), _ => new WinDivertShaperService.TokenBucket());
+                                if (!bucket.ConsumeOrDrop((int)len, ulRule.UlKbps * 128L)) continue;
+                            }
                         }
                     }
-                    WinDivertShaperService.WinDivertSendAddr(_handle, buf, len, out _, ref addr);
+                    WinDivertShaperService.WinDivertSendAddr(handle, buf, len, out _, ref addr);
                 }
                 catch { break; }
             }
@@ -447,10 +487,15 @@ namespace CryoNet.Services
         public void Stop()
         {
             _cts?.Cancel();
-            if (_handle != IntPtr.Zero)
+            if (_handleFwd != IntPtr.Zero)
             {
-                try { WinDivertShaperService.WinDivertClose(_handle); } catch { }
-                _handle = IntPtr.Zero;
+                try { WinDivertShaperService.WinDivertClose(_handleFwd); } catch { }
+                _handleFwd = IntPtr.Zero;
+            }
+            if (_handleNet != IntPtr.Zero)
+            {
+                try { WinDivertShaperService.WinDivertClose(_handleNet); } catch { }
+                _handleNet = IntPtr.Zero;
             }
             _cts?.Dispose();
             _cts = null;

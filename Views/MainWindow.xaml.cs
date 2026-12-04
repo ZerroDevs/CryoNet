@@ -2989,6 +2989,11 @@ namespace CryoNet.Views
             {
                 s.HotspotClients[ip] = rule;
                 SettingsService.Instance.Save(notify: false);
+                if (!rule.InternetAllowed && !WinDivertShaperService.IsDriverAvailable)
+                {
+                    await WinDivertShaperService.DownloadAndInstallDriverAsync();
+                }
+                HotspotForwardShaper.Instance.ApplyClientLimits(s.HotspotClients);
                 await RefreshHotspotClientsAsync();
             }
         }
@@ -3025,8 +3030,8 @@ namespace CryoNet.Views
             }
             TxtFooterStatus.Text = limitKbps > 0
                 ? (shaped
-                    ? $"Device {ip} capped at {limitKbps / 1000} Mbps"
-                    : $"Saved {ip} cap ({limitKbps / 1000} Mbps) — WinDivert shaper inactive")
+                    ? $"Device {ip} capped at {limitKbps / 1000} Mbps (WinDivert active)"
+                    : $"Saved {ip} cap ({limitKbps / 1000} Mbps) — WinDivert err {HotspotForwardShaper.Instance.LastWin32Error}")
                 : $"Device {ip} speed limit removed";
             await RefreshHotspotClientsAsync();
         }
@@ -3042,6 +3047,11 @@ namespace CryoNet.Views
             {
                 s.HotspotClients[ip] = rule;
                 SettingsService.Instance.Save(notify: false);
+                if (!rule.InternetAllowed && !WinDivertShaperService.IsDriverAvailable)
+                {
+                    await WinDivertShaperService.DownloadAndInstallDriverAsync();
+                }
+                HotspotForwardShaper.Instance.ApplyClientLimits(s.HotspotClients);
                 await RefreshHotspotClientsAsync();
             }
         }

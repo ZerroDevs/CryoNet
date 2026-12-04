@@ -2059,7 +2059,19 @@
                                                             <ComboBoxItem Content="25 Mbps" Tag="25000"/>
                                                             <ComboBoxItem Content="50 Mbps" Tag="50000"/>
                                                         </ComboBox>
-                                                        <Button Content="{Binding InternetBtnText}" Style="{StaticResource SecondaryBtn}" Padding="7,2" FontSize="9.5" Tag="{Binding IpAddress}" Click="BtnToggleClientInternet_Click" Margin="0,0,4,0"/>
+                                                        <Button Content="{Binding InternetBtnText}" Padding="7,2" FontSize="9.5" Tag="{Binding IpAddress}" Click="BtnToggleClientInternet_Click" Margin="0,0,4,0">
+                                                            <Button.Style>
+                                                                <Style TargetType="Button" BasedOn="{StaticResource SecondaryBtn}">
+                                                                    <Style.Triggers>
+                                                                        <DataTrigger Binding="{Binding InternetBtnText}" Value="Blocked">
+                                                                            <Setter Property="Background" Value="#DC2626"/>
+                                                                            <Setter Property="BorderBrush" Value="#EF4444"/>
+                                                                            <Setter Property="Foreground" Value="White"/>
+                                                                        </DataTrigger>
+                                                                    </Style.Triggers>
+                                                                </Style>
+                                                            </Button.Style>
+                                                        </Button>
                                                         <Button Content="{Binding GamingBtnText}" Style="{StaticResource SecondaryBtn}" Padding="7,2" FontSize="9.5" Tag="{Binding IpAddress}" Click="BtnToggleClientGaming_Click"/>
                                                     </StackPanel>
                                                 </DockPanel>
