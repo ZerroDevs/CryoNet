@@ -2008,8 +2008,16 @@
 
                                     <StackPanel Orientation="Horizontal">
                                         <Button x:Name="BtnToggleHotspot" Content="{DynamicResource Hs_Start}" Style="{StaticResource PrimaryBtn}" Click="BtnToggleHotspot_Click" Padding="12,5" Margin="0,0,6,0"/>
-                                        <Button Content="Repair ICS (cFosICS)" Style="{StaticResource SecondaryBtn}" Click="BtnRepairIcs_Click" Padding="10,5" ToolTip="Restart Windows ICS (SharedAccess + icssvc)"/>
+                                        <Button x:Name="BtnRepairIcs" Content="Repair ICS (cFosICS)" Style="{StaticResource SecondaryBtn}" Click="BtnRepairIcs_Click" Padding="10,5" ToolTip="Restart Windows ICS (SharedAccess + icssvc)"/>
                                     </StackPanel>
+
+                                    <Border x:Name="PnlHotspotProgress" Visibility="Collapsed" Background="{DynamicResource InsetBackgroundBrush}" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1" CornerRadius="4" Padding="8,6" Margin="0,8,0,0">
+                                        <StackPanel>
+                                            <ProgressBar IsIndeterminate="True" Height="4" Margin="0,0,0,5"/>
+                                            <TextBlock x:Name="TxtHotspotProgressStep" Text="Preparing..." Foreground="{DynamicResource TextPrimaryBrush}" FontSize="10.5" FontWeight="SemiBold"/>
+                                            <TextBlock x:Name="TxtHotspotProgressNext" Text="" Foreground="{DynamicResource TextMutedBrush}" FontSize="9.5" Margin="0,1,0,0"/>
+                                        </StackPanel>
+                                    </Border>
                                 </StackPanel>
 
                                 <Border Grid.Column="1" Background="White" CornerRadius="4" Padding="5" VerticalAlignment="Top">

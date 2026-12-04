@@ -2873,11 +2873,36 @@ namespace CryoNet.Views
         private async void BtnToggleHotspot_Click(object sender, RoutedEventArgs e)
         {
             BtnToggleHotspot.IsEnabled = false;
+            BtnRepairIcs.IsEnabled = false;
+            bool stopping = _hotspotRunning;
+            HotspotDot.Fill = new SolidColorBrush(Color.FromRgb(0xF5, 0x9E, 0x0B));
+            TxtHotspotState.Text = stopping ? "Turning off Hotspot..." : "Starting Hotspot...";
+            BtnToggleHotspot.Content = stopping ? "Stopping..." : "Starting...";
+            TxtHotspotProgressStep.Text = stopping
+                ? "Preparing hotspot shutdown..."
+                : "Preparing hotspot configuration...";
+            TxtHotspotProgressNext.Text = stopping
+                ? "Preparing: Stop Wi-Fi Direct access point"
+                : "Preparing: Validate internet connection & SSID";
+            PnlHotspotProgress.Visibility = Visibility.Visible;
+
+            void OnProgress(string payload)
+            {
+                var parts = payload.Split('|', 2);
+                string step = parts[0].Trim();
+                string next = parts.Length > 1 ? parts[1].Trim() : "";
+                Dispatcher.InvokeAsync(() =>
+                {
+                    if (!string.IsNullOrWhiteSpace(step)) TxtHotspotProgressStep.Text = step;
+                    TxtHotspotProgressNext.Text = next;
+                });
+            }
+
             try
             {
-                if (_hotspotRunning)
+                if (stopping)
                 {
-                    await HotspotService.StopHotspotAsync();
+                    await HotspotService.StopHotspotAsync(OnProgress);
                     TxtFooterStatus.Text = "Hotspot stopped";
                 }
                 else
@@ -2888,7 +2913,8 @@ namespace CryoNet.Views
                         s.HotspotPassword,
                         s.HotspotBand,
                         s.HotspotDnsId,
-                        s.HotspotAdBlockEnabled);
+                        s.HotspotAdBlockEnabled,
+                        OnProgress);
                     TxtFooterStatus.Text = msg;
                     if (!ok) MessageBox.Show(this, msg, "CryoNet Hotspot", MessageBoxButton.OK, MessageBoxImage.Warning);
                 }
@@ -2897,6 +2923,8 @@ namespace CryoNet.Views
             }
             finally
             {
+                PnlHotspotProgress.Visibility = Visibility.Collapsed;
+                BtnRepairIcs.IsEnabled = true;
                 BtnToggleHotspot.IsEnabled = true;
             }
         }

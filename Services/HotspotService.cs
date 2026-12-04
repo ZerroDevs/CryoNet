@@ -225,7 +225,8 @@ try {
             string password,
             HotspotBand band,
             string hotspotDnsId,
-            bool adBlockEnabled)
+            bool adBlockEnabled,
+            Action<string>? onProgress = null)
         {
             if (string.IsNullOrWhiteSpace(ssid)) ssid = "CryoNet-Hotspot";
             if (string.IsNullOrWhiteSpace(password) || password.Length < 8)
@@ -245,6 +246,7 @@ try {
             string ps = $@"
 $ErrorActionPreference = 'Stop'
 try {{
+    'STEP:Checking internet connection & Windows Runtime...|Preparing: Configure hotspot SSID & band'
     Add-Type -AssemblyName System.Runtime.WindowsRuntime | Out-Null
     [Windows.Networking.Connectivity.NetworkInformation, Windows.Networking.Connectivity, ContentType=WindowsRuntime] | Out-Null
     [Windows.Networking.NetworkOperators.NetworkOperatorTetheringManager, Windows.Networking.NetworkOperators, ContentType=WindowsRuntime] | Out-Null
@@ -255,10 +257,14 @@ try {{
     if (-not $profile) {{ throw 'No active internet connection to share.' }}
     $mgr = [Windows.Networking.NetworkOperators.NetworkOperatorTetheringManager]::CreateFromConnectionProfile($profile)
 
-    for ($i = 0; $i -lt 15 -and $mgr.TetheringOperationalState.ToString() -eq 'InTransition'; $i++) {{
-        Start-Sleep -Milliseconds 300
+    if ($mgr.TetheringOperationalState.ToString() -eq 'InTransition') {{
+        'STEP:Waiting for previous hotspot transition to finish...|Preparing: Apply SSID & password'
+        for ($i = 0; $i -lt 15 -and $mgr.TetheringOperationalState.ToString() -eq 'InTransition'; $i++) {{
+            Start-Sleep -Milliseconds 300
+        }}
     }}
     if ($mgr.TetheringOperationalState.ToString() -eq 'On') {{
+        'STEP:Stopping previous hotspot session...|Preparing: Reconfigure SSID & password'
         $opPreStop = $mgr.StopTetheringAsync()
         $mAsTask1.MakeGenericMethod([Windows.Networking.NetworkOperators.NetworkOperatorTetheringOperationResult]).Invoke($null, @($opPreStop)).GetAwaiter().GetResult() | Out-Null
         for ($i = 0; $i -lt 12 -and $mgr.TetheringOperationalState.ToString() -ne 'Off'; $i++) {{
@@ -266,6 +272,7 @@ try {{
         }}
     }}
 
+    'STEP:Configuring SSID, password & band ({bandName})...|Preparing: Start Wi-Fi Direct access point'
     $cfg = $mgr.GetCurrentAccessPointConfiguration()
     $cfg.Ssid = '{safeSsid}'
     $cfg.Passphrase = '{safePwd}'
@@ -273,9 +280,11 @@ try {{
     $opCfg = $mgr.ConfigureAccessPointAsync($cfg)
     $mAsTask0.Invoke($null, @($opCfg)).GetAwaiter().GetResult()
 
+    'STEP:Starting Wi-Fi Direct access point...|Preparing: Apply DNS filter & refresh devices'
     $opStart = $mgr.StartTetheringAsync()
     $res = $mAsTask1.MakeGenericMethod([Windows.Networking.NetworkOperators.NetworkOperatorTetheringOperationResult]).Invoke($null, @($opStart)).GetAwaiter().GetResult()
     if ($res.Status.ToString() -ne 'Success') {{
+        'STEP:Retrying access point startup...|Preparing: Apply DNS filter & refresh devices'
         Start-Sleep -Milliseconds 800
         $opStart2 = $mgr.StartTetheringAsync()
         $res = $mAsTask1.MakeGenericMethod([Windows.Networking.NetworkOperators.NetworkOperatorTetheringOperationResult]).Invoke($null, @($opStart2)).GetAwaiter().GetResult()
@@ -291,8 +300,20 @@ try {{
 ";
             return await Task.Run(() =>
             {
-                string res = RunHiddenPowerShellCapture(ps);
-                bool ok = res.Contains("Success", StringComparison.OrdinalIgnoreCase);
+                string lastResult = "";
+                string res = RunHiddenPowerShellCapture(ps, line =>
+                {
+                    if (line.StartsWith("STEP:", StringComparison.Ordinal))
+                    {
+                        onProgress?.Invoke(line["STEP:".Length..]);
+                    }
+                    else if (!string.IsNullOrWhiteSpace(line))
+                    {
+                        lastResult = line;
+                    }
+                });
+                string finalOut = string.IsNullOrWhiteSpace(lastResult) ? res : lastResult;
+                bool ok = finalOut.Contains("Success", StringComparison.OrdinalIgnoreCase);
                 if (ok)
                 {
                     IsSessionActive = true;
@@ -303,20 +324,26 @@ try {{
                             string.Equals(p.Id, adBlockEnabled ? "adguard" : hotspotDnsId, StringComparison.OrdinalIgnoreCase));
                         if (dns != null && !string.IsNullOrEmpty(dns.Primary))
                         {
+                            onProgress?.Invoke($"Applying {dns.Name} DNS to Wi-Fi Direct adapter...|Preparing: Refresh hotspot status & device list");
                             // Apply AdGuard/selected DNS to Microsoft Wi-Fi Direct Virtual Adapter if present
                             FirewallAndQosService.RunElevatedPowerShell(
                                 $"Get-NetAdapter | Where-Object {{ $_.InterfaceDescription -like '*Wi-Fi Direct*' }} | ForEach-Object {{ netsh interface ipv4 set dns name=\"$($_.Name)\" static {dns.Primary} primary; if ('{dns.Secondary}') {{ netsh interface ipv4 add dns name=\"$($_.Name)\" {dns.Secondary} index=2 }} }} > $null 2>&1");
                         }
                     }
+                    onProgress?.Invoke("Finalizing startup & loading device list...|Hotspot active");
                 }
-                return (ok, ok ? "Hotspot active" : (string.IsNullOrWhiteSpace(res) ? "Failed to start hotspot" : res.Trim()));
+                return (ok, ok ? "Hotspot active" : (string.IsNullOrWhiteSpace(finalOut) ? "Failed to start hotspot" : finalOut.Trim()));
             }).ConfigureAwait(false);
         }
 
-        public static async Task<bool> StopHotspotAsync()
+        public static async Task<bool> StopHotspotAsync(Action<string>? onProgress = null)
         {
+            onProgress?.Invoke("Stopping per-device WinDivert shaper...|Preparing: Shut down Windows Mobile Hotspot");
+            HotspotForwardShaper.Instance.Stop();
+
             string ps = @"
 $ErrorActionPreference = 'SilentlyContinue'
+'STEP:Sending stop request to Windows Mobile Hotspot...|Preparing: Wait for Wi-Fi Direct adapter to turn off'
 Add-Type -AssemblyName System.Runtime.WindowsRuntime | Out-Null
 [Windows.Networking.Connectivity.NetworkInformation, Windows.Networking.Connectivity, ContentType=WindowsRuntime] | Out-Null
 [Windows.Networking.NetworkOperators.NetworkOperatorTetheringManager, Windows.Networking.NetworkOperators, ContentType=WindowsRuntime] | Out-Null
@@ -327,6 +354,7 @@ $mgr = [Windows.Networking.NetworkOperators.NetworkOperatorTetheringManager]::Cr
 if ($mgr.TetheringOperationalState.ToString() -eq 'Off') { 'Success'; exit 0 }
 $opStop = $mgr.StopTetheringAsync()
 $res = $mAsTask1.MakeGenericMethod([Windows.Networking.NetworkOperators.NetworkOperatorTetheringOperationResult]).Invoke($null, @($opStop)).GetAwaiter().GetResult()
+'STEP:Waiting for Wi-Fi Direct adapter to power down...|Preparing: Clear session & refresh status'
 for ($i = 0; $i -lt 12 -and $mgr.TetheringOperationalState.ToString() -ne 'Off'; $i++) {
     Start-Sleep -Milliseconds 250
 }
@@ -334,11 +362,23 @@ $res.Status.ToString()
 ";
             return await Task.Run(() =>
             {
-                string outStr = RunHiddenPowerShellCapture(ps);
+                string lastResult = "";
+                string outStr = RunHiddenPowerShellCapture(ps, line =>
+                {
+                    if (line.StartsWith("STEP:", StringComparison.Ordinal))
+                    {
+                        onProgress?.Invoke(line["STEP:".Length..]);
+                    }
+                    else if (!string.IsNullOrWhiteSpace(line))
+                    {
+                        lastResult = line;
+                    }
+                });
                 _startedUtc = null;
                 IsSessionActive = false;
-                HotspotForwardShaper.Instance.Stop();
-                return outStr.Contains("Success", StringComparison.OrdinalIgnoreCase);
+                onProgress?.Invoke("Clearing session & refreshing hotspot status...|Hotspot stopped");
+                string finalOut = string.IsNullOrWhiteSpace(lastResult) ? outStr : lastResult;
+                return finalOut.Contains("Success", StringComparison.OrdinalIgnoreCase);
             }).ConfigureAwait(false);
         }
 
@@ -868,7 +908,7 @@ $res.Status.ToString()
             }
         }
 
-        private static string RunHiddenPowerShellCapture(string script)
+        private static string RunHiddenPowerShellCapture(string script, Action<string>? onLine = null)
         {
             string temp = Path.Combine(Path.GetTempPath(), "CryoNet", $"hs_{Guid.NewGuid():N}.ps1");
             Directory.CreateDirectory(Path.GetDirectoryName(temp)!);
@@ -886,11 +926,27 @@ $res.Status.ToString()
                 });
                 if (proc == null) return "";
                 var errTask = proc.StandardError.ReadToEndAsync();
-                string stdout = proc.StandardOutput.ReadToEnd();
+                if (onLine != null)
+                {
+                    var sb = new StringBuilder();
+                    proc.OutputDataReceived += (_, e) =>
+                    {
+                        if (e.Data == null) return;
+                        sb.AppendLine(e.Data);
+                        onLine(e.Data);
+                    };
+                    proc.BeginOutputReadLine();
+                    proc.WaitForExit(15000);
+                    string stdout = sb.ToString();
+                    string stderr = "";
+                    try { if (errTask.Wait(500)) stderr = errTask.Result; } catch { }
+                    return string.IsNullOrWhiteSpace(stdout) ? stderr : stdout;
+                }
+                string outStr = proc.StandardOutput.ReadToEnd();
                 proc.WaitForExit(15000);
-                string stderr = "";
-                try { if (errTask.Wait(500)) stderr = errTask.Result; } catch { }
-                return string.IsNullOrWhiteSpace(stdout) ? stderr : stdout;
+                string errStr = "";
+                try { if (errTask.Wait(500)) errStr = errTask.Result; } catch { }
+                return string.IsNullOrWhiteSpace(outStr) ? errStr : outStr;
             }
             catch
             {
