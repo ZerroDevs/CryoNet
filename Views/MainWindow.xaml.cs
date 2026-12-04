@@ -2894,11 +2894,25 @@ namespace CryoNet.Views
         private void SetSidebarCollapsed(bool collapsed)
         {
             ColSidebar.Width = new GridLength(collapsed ? 60 : 196);
-            ImgSidebarLogo.Visibility = collapsed ? Visibility.Collapsed : Visibility.Visible;
+            PnlSidebarHeader.Padding = collapsed ? new Thickness(7, 0, 6, 0) : new Thickness(10, 0, 10, 0);
+            ImgSidebarLogo.Visibility = Visibility.Visible;
+            ImgSidebarLogo.Width = collapsed ? 16 : 22;
+            ImgSidebarLogo.Height = collapsed ? 16 : 22;
+            ImgSidebarLogo.Margin = collapsed ? new Thickness(0, 0, 2, 0) : new Thickness(2, 0, 8, 0);
             PnlSidebarBrand.Visibility = collapsed ? Visibility.Collapsed : Visibility.Visible;
-            PnlSidebarTelemetry.Visibility = collapsed ? Visibility.Collapsed : Visibility.Visible;
-            Grid.SetColumn(BtnToggleSidebar, collapsed ? 0 : 1);
-            BtnToggleSidebar.HorizontalAlignment = collapsed ? HorizontalAlignment.Center : HorizontalAlignment.Right;
+
+            // Keep Live Guard telemetry visible in compact mini-card mode
+            PnlSidebarTelemetry.Visibility = Visibility.Visible;
+            PnlSidebarTelemetry.Padding = collapsed ? new Thickness(4, 6, 4, 6) : new Thickness(10, 8, 10, 8);
+            PnlSidebarTelemetry.Margin = collapsed ? new Thickness(5, 6, 5, 10) : new Thickness(8, 6, 8, 10);
+            TxtRailShield.Visibility = collapsed ? Visibility.Collapsed : Visibility.Visible;
+            TxtRailDlLabel.Visibility = collapsed ? Visibility.Collapsed : Visibility.Visible;
+            TxtRailUlLabel.Visibility = collapsed ? Visibility.Collapsed : Visibility.Visible;
+            TxtRailPing.FontSize = collapsed ? 9.5 : 10;
+            TxtRailDown.FontSize = collapsed ? 9 : 10.5;
+            TxtRailUp.FontSize = collapsed ? 9 : 10.5;
+            TxtRailDown.HorizontalAlignment = collapsed ? HorizontalAlignment.Center : HorizontalAlignment.Right;
+            TxtRailUp.HorizontalAlignment = collapsed ? HorizontalAlignment.Center : HorizontalAlignment.Right;
         }
 
         private void BtnToggleSidebar_Click(object sender, RoutedEventArgs e)

@@ -37,7 +37,7 @@
                     </Grid.RowDefinitions>
 
                     <!-- Brand Header -->
-                    <Border Grid.Row="0" Padding="10,0,10,0" MouseLeftButtonDown="TitleBar_MouseLeftButtonDown" Background="Transparent">
+                    <Border x:Name="PnlSidebarHeader" Grid.Row="0" Padding="10,0,10,0" MouseLeftButtonDown="TitleBar_MouseLeftButtonDown" Background="Transparent">
                         <Grid VerticalAlignment="Center">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*"/>
@@ -72,16 +72,16 @@
                     <Border x:Name="PnlSidebarTelemetry" Grid.Row="2" Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1" CornerRadius="8" Padding="10,8" Margin="8,6,8,10">
                         <StackPanel>
                             <DockPanel Margin="0,0,0,5">
-                                <Ellipse x:Name="DotRailShield" Width="7" Height="7" Fill="{DynamicResource SuccessBrush}" DockPanel.Dock="Left" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                <Ellipse x:Name="DotRailShield" Width="7" Height="7" Fill="{DynamicResource SuccessBrush}" DockPanel.Dock="Left" VerticalAlignment="Center" Margin="0,0,5,0"/>
                                 <TextBlock x:Name="TxtRailShield" Text="Live Guard" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="10" FontWeight="SemiBold" VerticalAlignment="Center"/>
                                 <TextBlock x:Name="TxtRailPing" Text="-- ms" Foreground="{DynamicResource SuccessBrush}" FontSize="10" FontWeight="Bold" DockPanel.Dock="Right" HorizontalAlignment="Right"/>
                             </DockPanel>
                             <DockPanel Margin="0,0,0,2">
-                                <TextBlock Text="↓ DL" Foreground="{DynamicResource TextMutedBrush}" FontSize="9.5"/>
+                                <TextBlock x:Name="TxtRailDlLabel" Text="↓ DL" Foreground="{DynamicResource TextMutedBrush}" FontSize="9.5"/>
                                 <TextBlock x:Name="TxtRailDown" Text="0 B/s" Foreground="{DynamicResource DownloadBrush}" FontSize="10.5" FontWeight="SemiBold" HorizontalAlignment="Right" DockPanel.Dock="Right"/>
                             </DockPanel>
                             <DockPanel>
-                                <TextBlock Text="↑ UL" Foreground="{DynamicResource TextMutedBrush}" FontSize="9.5"/>
+                                <TextBlock x:Name="TxtRailUlLabel" Text="↑ UL" Foreground="{DynamicResource TextMutedBrush}" FontSize="9.5"/>
                                 <TextBlock x:Name="TxtRailUp" Text="0 B/s" Foreground="{DynamicResource UploadBrush}" FontSize="10.5" FontWeight="SemiBold" HorizontalAlignment="Right" DockPanel.Dock="Right"/>
                             </DockPanel>
                         </StackPanel>
