@@ -1,0 +1,255 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Net;
+using System.Net.Http;
+using System.Text;
+using System.Text.Json;
+using System.Threading;
+using System.Threading.Tasks;
+using CryoNet.Models;
+
+namespace CryoNet.Services
+{
+    public sealed class RemoteAdminService : IDisposable
+    {
+        private HttpListener? _listener;
+        private CancellationTokenSource? _cts;
+        private Func<object>? _statusProvider;
+        private Func<object>? _appsProvider;
+        private Func<NetSettings>? _settingsProvider;
+        private Action<AppNetworkRule>? _applyRuleCallback;
+
+        public bool IsRunning => _listener?.IsListening ?? false;
+        public string LastError { get; private set; } = "";
+
+        public void ConfigureCallbacks(
+            Func<object> statusProvider,
+            Func<object> appsProvider,
+            Func<NetSettings> settingsProvider,
+            Action<AppNetworkRule> applyRuleCallback)
+        {
+            _statusProvider = statusProvider;
+            _appsProvider = appsProvider;
+            _settingsProvider = settingsProvider;
+            _applyRuleCallback = applyRuleCallback;
+        }
+
+        public bool Start(int port, string token)
+        {
+            Stop();
+            LastError = "";
+            if (port < 1024 || port > 65535) port = 9845;
+
+            try
+            {
+                _listener = new HttpListener();
+                _listener.Prefixes.Add($"http://+:{port}/");
+                _listener.Start();
+            }
+            catch
+            {
+                try { _listener?.Close(); } catch { }
+                try
+                {
+                    _listener = new HttpListener();
+                    _listener.Prefixes.Add($"http://localhost:{port}/");
+                    _listener.Prefixes.Add($"http://127.0.0.1:{port}/");
+                    _listener.Start();
+                }
+                catch (Exception ex)
+                {
+                    LastError = ex.Message;
+                    Stop();
+                    return false;
+                }
+            }
+
+            _cts = new CancellationTokenSource();
+            _ = Task.Run(() => ListenLoopAsync(_listener, token, _cts.Token));
+            return true;
+        }
+
+        public void Stop()
+        {
+            try { _cts?.Cancel(); } catch { }
+            try { _listener?.Stop(); _listener?.Close(); } catch { }
+            _cts = null;
+            _listener = null;
+        }
+
+        private async Task ListenLoopAsync(HttpListener listener, string requiredToken, CancellationToken ct)
+        {
+            while (!ct.IsCancellationRequested && listener.IsListening)
+            {
+                try
+                {
+                    var ctx = await listener.GetContextAsync();
+                    _ = Task.Run(() => HandleRequestAsync(ctx, requiredToken), ct);
+                }
+                catch
+                {
+                    break;
+                }
+            }
+        }
+
+        private async Task HandleRequestAsync(HttpListenerContext ctx, string requiredToken)
+        {
+            try
+            {
+                if (!string.IsNullOrEmpty(requiredToken))
+                {
+                    string reqPath = ctx.Request.Url?.AbsolutePath?.TrimEnd('/').ToLowerInvariant() ?? "";
+                    bool isPhoneShell = ctx.Request.HttpMethod == "GET" && (reqPath == "" || reqPath == "/index.htm" || reqPath == "/index.html" || reqPath == "/phone");
+                    if (!isPhoneShell)
+                    {
+                        string? supplied = ctx.Request.Headers["X-CryoNet-Token"] ?? ctx.Request.QueryString["token"];
+                        if (!string.Equals(supplied, requiredToken, StringComparison.Ordinal))
+                        {
+                            ctx.Response.StatusCode = 401;
+                            await WriteJsonAsync(ctx.Response, new { error = "Unauthorized" });
+                            return;
+                        }
+                    }
+                }
+
+                string path = ctx.Request.Url?.AbsolutePath?.TrimEnd('/').ToLowerInvariant() ?? "";
+                if (ctx.Request.HttpMethod == "GET" && (path == "" || path == "/index.htm" || path == "/index.html" || path == "/phone"))
+                {
+                    await WriteHtmlAsync(ctx.Response, BuildPhoneSkinHtml(requiredToken));
+                    return;
+                }
+
+                if (ctx.Request.HttpMethod == "GET" && path == "/api/status")
+                {
+                    object payload = _statusProvider?.Invoke() ?? new { ok = true };
+                    await WriteJsonAsync(ctx.Response, payload);
+                    return;
+                }
+
+                if (ctx.Request.HttpMethod == "GET" && path == "/api/apps")
+                {
+                    object payload = _appsProvider?.Invoke() ?? Array.Empty<object>();
+                    await WriteJsonAsync(ctx.Response, payload);
+                    return;
+                }
+
+                if (ctx.Request.HttpMethod == "GET" && path == "/api/rules")
+                {
+                    var s = _settingsProvider?.Invoke();
+                    await WriteJsonAsync(ctx.Response, new
+                    {
+                        appRules = s?.AppRules.Values.ToList() ?? new List<AppNetworkRule>(),
+                        filters = s?.CustomFilters ?? new List<CustomFilterRule>(),
+                        quotas = s?.Quotas ?? new List<QuotaRule>(),
+                        schedules = s?.Schedules ?? new List<RuleScheduleEntry>()
+                    });
+                    return;
+                }
+
+                if (ctx.Request.HttpMethod == "POST" && path == "/api/rules/set")
+                {
+                    using var reader = new StreamReader(ctx.Request.InputStream, Encoding.UTF8);
+                    string body = await reader.ReadToEndAsync();
+                    var rule = JsonSerializer.Deserialize<AppNetworkRule>(body, new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+                    if (rule != null && !string.IsNullOrWhiteSpace(rule.ExePath))
+                    {
+                        _applyRuleCallback?.Invoke(rule);
+                        await WriteJsonAsync(ctx.Response, new { ok = true, exe = rule.ExePath, action = rule.Action.ToString() });
+                        return;
+                    }
+                    ctx.Response.StatusCode = 400;
+                    await WriteJsonAsync(ctx.Response, new { error = "Invalid rule payload" });
+                    return;
+                }
+
+                ctx.Response.StatusCode = 404;
+                await WriteJsonAsync(ctx.Response, new { error = "Not found" });
+            }
+            catch (Exception ex)
+            {
+                try
+                {
+                    ctx.Response.StatusCode = 500;
+                    await WriteJsonAsync(ctx.Response, new { error = ex.Message });
+                }
+                catch { }
+            }
+        }
+
+        private static async Task WriteHtmlAsync(HttpListenerResponse resp, string html)
+        {
+            byte[] bytes = Encoding.UTF8.GetBytes(html);
+            resp.ContentType = "text/html; charset=utf-8";
+            resp.ContentLength64 = bytes.Length;
+            await resp.OutputStream.WriteAsync(bytes);
+            resp.Close();
+        }
+
+        internal static string BuildPhoneSkinHtml(string hasToken)
+        {
+            string tokPrompt = string.IsNullOrEmpty(hasToken) ? "" : "const t=localStorage.getItem('cryonet_tok')||prompt('Enter CryoNet Token:')||'';if(t)localStorage.setItem('cryonet_tok',t);";
+            string html = """
+            <!DOCTYPE html>
+            <html><head><meta name="viewport" content="width=device-width,initial-scale=1"/>
+            <title>CryoNet Mobile Monitor</title>
+            <style>
+            body{margin:0;padding:16px;background:#141414;color:#eee;font-family:Segoe UI,sans-serif}
+            .card{background:#1c1c1c;border:1px solid #2b88d8;border-radius:8px;padding:14px;margin-bottom:12px}
+            .grid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;text-align:center}
+            .val{font-size:18px;font-weight:700;margin-top:4px}.dl{color:#8dd0fa}.ul{color:#c6d85d}.pg{color:#4ade80}
+            .row{display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid #292929;font-size:13px}
+            button{background:#2b88d8;color:#fff;border:none;border-radius:4px;padding:4px 8px;margin-left:4px;cursor:pointer}
+            </style></head><body>
+            <div class="card"><h3 style="margin:0 0 10px">CryoNet Live Mobile Skin</h3>
+            <div class="grid">
+            <div><div>Download</div><div id="dl" class="val dl">0 B/s</div></div>
+            <div><div>Upload</div><div id="ul" class="val ul">0 B/s</div></div>
+            <div><div>Ping</div><div id="pg" class="val pg">-- ms</div></div>
+            </div></div>
+            <div class="card"><h4 style="margin:0 0 8px">Active Connections</h4><div id="apps">Loading...</div></div>
+            <script>
+            __TOKPROMPT__
+            function hdr(){const k=localStorage.getItem('cryonet_tok');return k?{'X-CryoNet-Token':k}:{}}
+            function fmt(b){return b<1024?b.toFixed(0)+' B/s':b<1048576?(b/1024).toFixed(1)+' KB/s':(b/1048576).toFixed(2)+' MB/s'}
+            async function setPrio(exe,p){await fetch('/api/rules/set',{method:'POST',headers:hdr(),body:JSON.stringify({exePath:exe,priority:p})})}
+            async function tick(){
+              try{
+                const s=await (await fetch('/api/status',{headers:hdr()})).json();
+                document.getElementById('dl').textContent=fmt(s.downloadBps||0);
+                document.getElementById('ul').textContent=fmt(s.uploadBps||0);
+                document.getElementById('pg').textContent=(s.pingMs||0)+' ms';
+                const apps=await (await fetch('/api/apps',{headers:hdr()})).json();
+                document.getElementById('apps').innerHTML=apps.slice(0,15).map(a=>`<div class="row"><div><b>${a.appName}</b><br/><small>↓${fmt(a.downloadBytesPerSec)} · ↑${fmt(a.uploadBytesPerSec)} · ${a.priority}</small></div><div><button onclick="setPrio('${a.exePath.replaceAll('\\','\\\\')}',1)">High</button><button onclick="setPrio('${a.exePath.replaceAll('\\','\\\\')}',2)">Low</button></div></div>`).join('');
+              }catch(e){}
+            }
+            tick();setInterval(tick,1500);
+            </script></body></html>
+            """;
+            return html.Replace("__TOKPROMPT__", tokPrompt);
+        }
+
+        private static async Task WriteJsonAsync(HttpListenerResponse resp, object payload)
+        {
+            byte[] bytes = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(payload, new JsonSerializerOptions { WriteIndented = true }));
+            resp.ContentType = "application/json; charset=utf-8";
+            resp.ContentLength64 = bytes.Length;
+            await resp.OutputStream.WriteAsync(bytes);
+            resp.Close();
+        }
+
+        public static async Task<string> FetchRemoteJsonAsync(string baseUrl, string endpoint, string token)
+        {
+            using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(5) };
+            using var req = new HttpRequestMessage(HttpMethod.Get, baseUrl.TrimEnd('/') + endpoint);
+            if (!string.IsNullOrEmpty(token)) req.Headers.TryAddWithoutValidation("X-CryoNet-Token", token);
+            using var resp = await http.SendAsync(req);
+            resp.EnsureSuccessStatusCode();
+            return await resp.Content.ReadAsStringAsync();
+        }
+
+        public void Dispose() => Stop();
+    }
+}

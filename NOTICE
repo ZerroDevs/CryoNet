@@ -1,0 +1,9 @@
+CryoNet
+Copyright 2026 ZeroNuxi - ZerroDevs
+
+This software was originally created and developed by ZeroNuxi under the ZerroDevs organization (https://github.com/ZerroDevs).
+Any redistribution, modification, or derivative work—including private, internal, or commercial software—must retain this attribution notice in its documentation and/or user interface credits.
+
+Third-Party Components:
+- ZXing.Net (Apache-2.0 License) - Wi-Fi QR Code encoding
+- Microsoft .NET 10 Desktop Runtime (MIT License)

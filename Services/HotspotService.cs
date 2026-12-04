@@ -1,0 +1,379 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Net;
+using System.Text;
+using System.Text.Json;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using CryoNet.Models;
+using ZXing;
+using ZXing.Common;
+using ZXing.QrCode;
+
+namespace CryoNet.Services
+{
+    /// <summary>
+    /// Connectify-inspired native Windows Hotspot, QR join code, connected client manager,
+    /// per-device firewall/gaming control, and hotspot DNS/ad-blocker service.
+    /// </summary>
+    public static class HotspotService
+    {
+        private static readonly IReadOnlyDictionary<string, string> OuiVendors =
+            new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["A4-5E-60"] = "Sony / PlayStation",
+                ["BC-60-A7"] = "Sony Interactive",
+                ["F8-46-1C"] = "Sony",
+                ["00-50-F2"] = "Microsoft Xbox",
+                ["7C-ED-8D"] = "Microsoft",
+                ["98-B6-E9"] = "Nintendo",
+                ["00-17-F2"] = "Apple",
+                ["A4-83-E7"] = "Apple",
+                ["F0-18-98"] = "Apple",
+                ["3C-22-FB"] = "Apple",
+                ["00-1A-11"] = "Google",
+                ["1C-5A-6B"] = "Samsung",
+                ["8C-77-12"] = "Samsung",
+                ["B0-72-BF"] = "Samsung",
+                ["D4-3B-04"] = "Intel",
+                ["00-21-6A"] = "Intel",
+                ["F8-B1-56"] = "Dell",
+                ["B0-83-FE"] = "Dell",
+                ["50-C7-BF"] = "TP-Link",
+                ["00-0C-29"] = "VMware"
+            };
+
+        private static DateTime? _startedUtc;
+
+        public static string BuildWifiQrPayload(string ssid, string password)
+        {
+            static string Esc(string v) => (v ?? "")
+                .Replace("\\", "\\\\")
+                .Replace(";", "\\;")
+                .Replace(",", "\\,")
+                .Replace(":", "\\:");
+            return string.IsNullOrEmpty(password)
+                ? $"WIFI:T:nopass;S:{Esc(ssid)};;"
+                : $"WIFI:T:WPA;S:{Esc(ssid)};P:{Esc(password)};;";
+        }
+
+        public static BitmapSource RenderWifiQrBitmap(string ssid, string password, int sizePx = 156)
+        {
+            string payload = BuildWifiQrPayload(ssid, password);
+            var writer = new QRCodeWriter();
+            var hints = new Dictionary<EncodeHintType, object> { [EncodeHintType.MARGIN] = 1 };
+            BitMatrix matrix = writer.encode(payload, BarcodeFormat.QR_CODE, sizePx, sizePx, hints);
+
+            int w = matrix.Width;
+            int h = matrix.Height;
+            byte[] pixels = new byte[w * h * 4];
+            for (int y = 0; y < h; y++)
+            {
+                for (int x = 0; x < w; x++)
+                {
+                    int idx = (y * w + x) * 4;
+                    bool black = matrix[x, y];
+                    byte c = black ? (byte)0x14 : (byte)0xFF;
+                    pixels[idx + 0] = c;
+                    pixels[idx + 1] = c;
+                    pixels[idx + 2] = c;
+                    pixels[idx + 3] = 255;
+                }
+            }
+
+            var bmp = BitmapSource.Create(w, h, 96, 96, PixelFormats.Bgra32, null, pixels, w * 4);
+            bmp.Freeze();
+            return bmp;
+        }
+
+        public static string LookupVendor(string macAddress)
+        {
+            if (string.IsNullOrWhiteSpace(macAddress)) return "Unknown";
+            string norm = macAddress.Trim().Replace(':', '-').ToUpperInvariant();
+            if (norm.Length >= 8 && OuiVendors.TryGetValue(norm[..8], out string? vendor))
+            {
+                return vendor;
+            }
+            return "Connected Device";
+        }
+
+        public static async Task<HotspotRuntimeStatus> QueryStatusAsync()
+        {
+            return await Task.Run(() =>
+            {
+                string ps = @"
+$ErrorActionPreference = 'SilentlyContinue'
+Add-Type -AssemblyName System.Runtime.WindowsRuntime | Out-Null
+[Windows.Networking.Connectivity.NetworkInformation, Windows.Networking.Connectivity, ContentType=WindowsRuntime] | Out-Null
+[Windows.Networking.NetworkOperators.NetworkOperatorTetheringManager, Windows.Networking.NetworkOperators, ContentType=WindowsRuntime] | Out-Null
+$asTask = ([System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object { $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1' })[0]
+$profile = [Windows.Networking.Connectivity.NetworkInformation]::GetInternetConnectionProfile()
+if (-not $profile) {
+  @{ state='NoInternet'; ssid=''; pwd=''; count=0; max=8; src='' } | ConvertTo-Json -Compress
+  exit 0
+}
+$mgr = [Windows.Networking.NetworkOperators.NetworkOperatorTetheringManager]::CreateFromConnectionProfile($profile)
+$cfg = $mgr.GetCurrentAccessPointConfiguration()
+@{
+  state = $mgr.TetheringOperationalState.ToString()
+  ssid = $cfg.Ssid
+  pwd = $cfg.Passphrase
+  count = [int]$mgr.ClientCount
+  max = [int]$mgr.MaxClientCount
+  src = $profile.ProfileName
+} | ConvertTo-Json -Compress
+";
+                string json = RunHiddenPowerShellCapture(ps);
+                try
+                {
+                    using var doc = JsonDocument.Parse(json);
+                    var r = doc.RootElement;
+                    string state = r.TryGetProperty("state", out var st) ? st.GetString() ?? "Off" : "Off";
+                    bool running = state.Equals("On", StringComparison.OrdinalIgnoreCase);
+                    if (running && !_startedUtc.HasValue) _startedUtc = DateTime.UtcNow;
+                    if (!running) _startedUtc = null;
+
+                    return new HotspotRuntimeStatus
+                    {
+                        IsRunning = running,
+                        StateLabel = state,
+                        Ssid = r.TryGetProperty("ssid", out var ss) ? ss.GetString() ?? "" : "",
+                        Password = r.TryGetProperty("pwd", out var pw) ? pw.GetString() ?? "" : "",
+                        ClientCount = r.TryGetProperty("count", out var ct) ? ct.GetInt32() : 0,
+                        MaxClientCount = r.TryGetProperty("max", out var mx) ? mx.GetInt32() : 8,
+                        SourceName = r.TryGetProperty("src", out var sr) ? sr.GetString() ?? "" : "",
+                        Uptime = _startedUtc.HasValue ? DateTime.UtcNow - _startedUtc.Value : TimeSpan.Zero
+                    };
+                }
+                catch
+                {
+                    return new HotspotRuntimeStatus { StateLabel = "Unavailable" };
+                }
+            }).ConfigureAwait(false);
+        }
+
+        public static async Task<(bool Ok, string Message)> StartHotspotAsync(
+            string ssid,
+            string password,
+            HotspotBand band,
+            string hotspotDnsId,
+            bool adBlockEnabled)
+        {
+            if (string.IsNullOrWhiteSpace(ssid)) ssid = "CryoNet-Hotspot";
+            if (string.IsNullOrWhiteSpace(password) || password.Length < 8)
+            {
+                return (false, "Password must be at least 8 characters.");
+            }
+
+            string bandName = band switch
+            {
+                HotspotBand.TwoFourGhz => "TwoPointFourGigahertz",
+                HotspotBand.FiveGhz => "FiveGigahertz",
+                _ => "Auto"
+            };
+
+            string safeSsid = ssid.Replace("'", "''");
+            string safePwd = password.Replace("'", "''");
+            string ps = $@"
+$ErrorActionPreference = 'Stop'
+[Windows.Networking.Connectivity.NetworkInformation, Windows.Networking.Connectivity, ContentType=WindowsRuntime] | Out-Null
+[Windows.Networking.NetworkOperators.NetworkOperatorTetheringManager, Windows.Networking.NetworkOperators, ContentType=WindowsRuntime] | Out-Null
+$mAsTask1 = ([System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object {{ $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1' }})[0]
+$mAsTask0 = ([System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object {{ $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncAction' }})[0]
+
+$profile = [Windows.Networking.Connectivity.NetworkInformation]::GetInternetConnectionProfile()
+if (-not $profile) {{ throw 'No active internet connection to share.' }}
+$mgr = [Windows.Networking.NetworkOperators.NetworkOperatorTetheringManager]::CreateFromConnectionProfile($profile)
+$cfg = $mgr.GetCurrentAccessPointConfiguration()
+$cfg.Ssid = '{safeSsid}'
+$cfg.Passphrase = '{safePwd}'
+$cfg.Band = [Windows.Networking.NetworkOperators.TetheringWiFiBand]::{bandName}
+$opCfg = $mgr.ConfigureAccessPointAsync($cfg)
+$mAsTask0.Invoke($null, @($opCfg)).GetAwaiter().GetResult()
+$opStart = $mgr.StartTetheringAsync()
+$res = $mAsTask1.MakeGenericMethod([Windows.Networking.NetworkOperators.NetworkOperatorTetheringOperationResult]).Invoke($null, @($opStart)).GetAwaiter().GetResult()
+$res.Status.ToString()
+";
+            return await Task.Run(() =>
+            {
+                string res = RunHiddenPowerShellCapture(ps);
+                bool ok = res.Contains("Success", StringComparison.OrdinalIgnoreCase);
+                if (ok)
+                {
+                    _startedUtc = DateTime.UtcNow;
+                    if (adBlockEnabled || !string.IsNullOrWhiteSpace(hotspotDnsId))
+                    {
+                        var dns = DnsService.Presets.FirstOrDefault(p =>
+                            string.Equals(p.Id, adBlockEnabled ? "adguard" : hotspotDnsId, StringComparison.OrdinalIgnoreCase));
+                        if (dns != null && !string.IsNullOrEmpty(dns.Primary))
+                        {
+                            // Apply AdGuard/selected DNS to Microsoft Wi-Fi Direct Virtual Adapter if present
+                            FirewallAndQosService.RunElevatedPowerShell(
+                                $"Get-NetAdapter | Where-Object {{ $_.InterfaceDescription -like '*Wi-Fi Direct*' }} | ForEach-Object {{ netsh interface ipv4 set dns name=\"$($_.Name)\" static {dns.Primary} primary; if ('{dns.Secondary}') {{ netsh interface ipv4 add dns name=\"$($_.Name)\" {dns.Secondary} index=2 }} }} > $null 2>&1");
+                        }
+                    }
+                }
+                return (ok, ok ? "Hotspot active" : (string.IsNullOrWhiteSpace(res) ? "Failed to start hotspot" : res.Trim()));
+            }).ConfigureAwait(false);
+        }
+
+        public static async Task<bool> StopHotspotAsync()
+        {
+            string ps = @"
+$ErrorActionPreference = 'SilentlyContinue'
+[Windows.Networking.Connectivity.NetworkInformation, Windows.Networking.Connectivity, ContentType=WindowsRuntime] | Out-Null
+[Windows.Networking.NetworkOperators.NetworkOperatorTetheringManager, Windows.Networking.NetworkOperators, ContentType=WindowsRuntime] | Out-Null
+$mAsTask1 = ([System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object { $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1' })[0]
+$profile = [Windows.Networking.Connectivity.NetworkInformation]::GetInternetConnectionProfile()
+if (-not $profile) { exit 1 }
+$mgr = [Windows.Networking.NetworkOperators.NetworkOperatorTetheringManager]::CreateFromConnectionProfile($profile)
+$opStop = $mgr.StopTetheringAsync()
+$res = $mAsTask1.MakeGenericMethod([Windows.Networking.NetworkOperators.NetworkOperatorTetheringOperationResult]).Invoke($null, @($opStop)).GetAwaiter().GetResult()
+$res.Status.ToString()
+";
+            return await Task.Run(() =>
+            {
+                string outStr = RunHiddenPowerShellCapture(ps);
+                _startedUtc = null;
+                return outStr.Contains("Success", StringComparison.OrdinalIgnoreCase);
+            }).ConfigureAwait(false);
+        }
+
+        public static List<HotspotClientInfo> GetConnectedClients(IReadOnlyDictionary<string, HotspotClientRule> savedRules)
+        {
+            var clients = new List<HotspotClientInfo>();
+            try
+            {
+                using var proc = Process.Start(new ProcessStartInfo
+                {
+                    FileName = "arp",
+                    Arguments = "-a",
+                    RedirectStandardOutput = true,
+                    UseShellExecute = false,
+                    CreateNoWindow = true
+                });
+                if (proc == null) return clients;
+                string output = proc.StandardOutput.ReadToEnd();
+                proc.WaitForExit(2000);
+                return ParseHotspotArpClients(output, savedRules);
+            }
+            catch
+            {
+                return clients;
+            }
+        }
+
+        internal static List<HotspotClientInfo> ParseHotspotArpClients(
+            string arpOutput,
+            IReadOnlyDictionary<string, HotspotClientRule> savedRules)
+        {
+            var list = new List<HotspotClientInfo>();
+            if (string.IsNullOrWhiteSpace(arpOutput)) return list;
+
+            foreach (string raw in arpOutput.Split('\n'))
+            {
+                string line = raw.Trim();
+                if (!line.StartsWith("192.168.137.", StringComparison.Ordinal)) continue;
+                string[] parts = line.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+                if (parts.Length < 3) continue;
+
+                string ip = parts[0];
+                string mac = parts[1];
+                string type = parts[2];
+                if (ip.EndsWith(".1", StringComparison.Ordinal) ||
+                    ip.EndsWith(".255", StringComparison.Ordinal) ||
+                    mac.Equals("ff-ff-ff-ff-ff-ff", StringComparison.OrdinalIgnoreCase) ||
+                    !type.Equals("dynamic", StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                savedRules.TryGetValue(ip, out var rule);
+                list.Add(new HotspotClientInfo
+                {
+                    IpAddress = ip,
+                    MacAddress = mac.ToUpperInvariant(),
+                    Vendor = LookupVendor(mac),
+                    HostName = ip,
+                    InternetAllowed = rule?.InternetAllowed ?? true,
+                    GamingMode = rule?.GamingMode ?? false
+                });
+            }
+
+            return list;
+        }
+
+        public static bool ApplyClientRule(HotspotClientRule rule)
+        {
+            if (string.IsNullOrWhiteSpace(rule.IpAddress)) return false;
+            string safeIp = rule.IpAddress.Trim();
+            string blockName = $"CryoNet_ClientBlock_{safeIp.Replace('.', '_')}";
+            string gameName = $"CryoNet_ClientGame_{safeIp.Replace('.', '_')}";
+
+            var sb = new StringBuilder();
+            sb.AppendLine($"netsh advfirewall firewall delete rule name=\"{blockName}\" > $null 2>&1");
+            sb.AppendLine($"netsh advfirewall firewall delete rule name=\"{gameName}\" > $null 2>&1");
+
+            if (!rule.InternetAllowed)
+            {
+                sb.AppendLine($"netsh advfirewall firewall add rule name=\"{blockName}\" dir=in action=block remoteip={safeIp} enable=yes | Out-Null");
+            }
+            else if (rule.GamingMode)
+            {
+                // Allow gaming/NAT traversal ports (Xbox Live / PSN / Nintendo / UPnP) cleanly for console client
+                sb.AppendLine($"netsh advfirewall firewall add rule name=\"{gameName}\" dir=in action=allow remoteip={safeIp} protocol=UDP enable=yes | Out-Null");
+            }
+
+            return FirewallAndQosService.RunElevatedPowerShell(sb.ToString());
+        }
+
+        public static Task<(bool Ok, string Message)> RepairIcsServiceAsync() => Task.Run(() =>
+        {
+            const string script = """
+                Stop-Service -Name 'SharedAccess' -Force -ErrorAction SilentlyContinue
+                Restart-Service -Name 'icssvc' -Force -ErrorAction SilentlyContinue
+                Start-Service -Name 'SharedAccess' -ErrorAction SilentlyContinue
+                """;
+            bool ok = FirewallAndQosService.RunElevatedPowerShell(script);
+            return ok
+                ? (true, "Windows ICS (SharedAccess + icssvc) restarted cleanly.")
+                : (false, "ICS repair cancelled or requires Administrator elevation.");
+        });
+
+        private static string RunHiddenPowerShellCapture(string script)
+        {
+            string temp = Path.Combine(Path.GetTempPath(), "CryoNet", $"hs_{Guid.NewGuid():N}.ps1");
+            Directory.CreateDirectory(Path.GetDirectoryName(temp)!);
+            File.WriteAllText(temp, script, Encoding.UTF8);
+            try
+            {
+                using var proc = Process.Start(new ProcessStartInfo
+                {
+                    FileName = "powershell.exe",
+                    Arguments = $"-NoProfile -ExecutionPolicy Bypass -File \"{temp}\"",
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true,
+                    UseShellExecute = false,
+                    CreateNoWindow = true
+                });
+                if (proc == null) return "";
+                string stdout = proc.StandardOutput.ReadToEnd();
+                proc.WaitForExit(12000);
+                return stdout;
+            }
+            catch
+            {
+                return "";
+            }
+            finally
+            {
+                try { File.Delete(temp); } catch { }
+            }
+        }
+    }
+}

@@ -1,0 +1,27 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <SolidColorBrush x:Key="WindowBorderBrush" Color="#2B88D8"/>
+    <SolidColorBrush x:Key="WindowBackgroundBrush" Color="#F5F3EF"/>
+    <SolidColorBrush x:Key="TitleBarBackgroundBrush" Color="#F5F3EF"/>
+    <SolidColorBrush x:Key="HeaderBackgroundBrush" Color="#EAE7E1"/>
+    <SolidColorBrush x:Key="CardBackgroundBrush" Color="#FFFFFF"/>
+    <SolidColorBrush x:Key="CardAltBackgroundBrush" Color="#F9F8F6"/>
+    <SolidColorBrush x:Key="InsetBackgroundBrush" Color="#ECE9E2"/>
+    <SolidColorBrush x:Key="ChartBackgroundBrush" Color="#EAE7E1"/>
+    <SolidColorBrush x:Key="InputBackgroundBrush" Color="#FFFFFF"/>
+    <SolidColorBrush x:Key="InputBorderBrush" Color="#CBD5E1"/>
+    <SolidColorBrush x:Key="HoverBackgroundBrush" Color="#E5E2DC"/>
+    <SolidColorBrush x:Key="DividerBrush" Color="#DDD8CE"/>
+    <SolidColorBrush x:Key="BorderStrongBrush" Color="#C5BFB3"/>
+    <SolidColorBrush x:Key="TextTitleBrush" Color="#1F2937"/>
+    <SolidColorBrush x:Key="TextPrimaryBrush" Color="#111827"/>
+    <SolidColorBrush x:Key="TextSecondaryBrush" Color="#4B5563"/>
+    <SolidColorBrush x:Key="TextMutedBrush" Color="#6B7280"/>
+    <SolidColorBrush x:Key="AccentBrush" Color="#2B88D8"/>
+    <SolidColorBrush x:Key="AccentTextBrush" Color="#1D4ED8"/>
+    <SolidColorBrush x:Key="AccentButtonTextBrush" Color="#FFFFFF"/>
+    <SolidColorBrush x:Key="DownloadBrush" Color="#0284C7"/>
+    <SolidColorBrush x:Key="UploadBrush" Color="#7C3AED"/>
+    <SolidColorBrush x:Key="SuccessBrush" Color="#16A34A"/>
+    <SolidColorBrush x:Key="DangerBrush" Color="#DC2626"/>
+</ResourceDictionary>
