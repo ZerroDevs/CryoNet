@@ -237,6 +237,7 @@ namespace CryoNet.Models
         public string MacAddress { get; init; } = "";
         public string Vendor { get; init; } = "";
         public string HostName { get; init; } = "";
+        public string CustomName { get; init; } = "";
         public bool InternetAllowed { get; set; } = true;
         public bool GamingMode { get; set; }
     }

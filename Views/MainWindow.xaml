@@ -1991,7 +1991,15 @@
                                         </Grid.ColumnDefinitions>
                                         <StackPanel Grid.Column="0">
                                             <TextBlock Text="Password (8+ chars)" Foreground="{DynamicResource TextMutedBrush}" FontSize="10" Margin="0,0,0,2"/>
-                                            <TextBox x:Name="TxtHotspotPassword" Background="{DynamicResource InputBackgroundBrush}" Foreground="{DynamicResource TextPrimaryBrush}" BorderBrush="{DynamicResource InputBorderBrush}" BorderThickness="1" Padding="7,4" FontSize="11" TextChanged="HotspotField_Changed"/>
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                </Grid.ColumnDefinitions>
+                                                <PasswordBox x:Name="PwdHotspotPassword" Grid.Column="0" Background="{DynamicResource InputBackgroundBrush}" Foreground="{DynamicResource TextPrimaryBrush}" BorderBrush="{DynamicResource InputBorderBrush}" BorderThickness="1" Padding="7,4" FontSize="11" PasswordChanged="HotspotPwd_Changed"/>
+                                                <TextBox x:Name="TxtHotspotPassword" Grid.Column="0" Visibility="Collapsed" Background="{DynamicResource InputBackgroundBrush}" Foreground="{DynamicResource TextPrimaryBrush}" BorderBrush="{DynamicResource InputBorderBrush}" BorderThickness="1" Padding="7,4" FontSize="11" TextChanged="HotspotField_Changed"/>
+                                                <Button x:Name="BtnToggleHotspotPwd" Grid.Column="1" Content="Show" Style="{StaticResource SecondaryBtn}" Padding="7,4" FontSize="9.5" Margin="4,0,0,0" Click="BtnToggleHotspotPwd_Click" ToolTip="Show or hide Hotspot password"/>
+                                            </Grid>
                                         </StackPanel>
                                         <StackPanel Grid.Column="2">
                                             <TextBlock Text="Band" Foreground="{DynamicResource TextMutedBrush}" FontSize="10" Margin="0,0,0,2"/>
@@ -2020,20 +2028,28 @@
                                     </Border>
                                 </StackPanel>
 
-                                <Border Grid.Column="1" Background="White" CornerRadius="4" Padding="5" VerticalAlignment="Top">
-                                    <StackPanel>
-                                        <Image x:Name="ImgHotspotQr" Width="116" Height="116" RenderOptions.BitmapScalingMode="NearestNeighbor"/>
-                                        <TextBlock Text="Scan to join" Foreground="#141414" FontSize="9.5" FontWeight="SemiBold" HorizontalAlignment="Center" Margin="0,3,0,0"/>
-                                    </StackPanel>
-                                </Border>
+                                <StackPanel Grid.Column="1" VerticalAlignment="Top">
+                                    <Border Background="White" CornerRadius="4" Padding="5">
+                                        <StackPanel>
+                                            <Image x:Name="ImgHotspotQr" Width="116" Height="116" RenderOptions.BitmapScalingMode="NearestNeighbor"/>
+                                            <TextBlock Text="Scan to join" Foreground="#141414" FontSize="9.5" FontWeight="SemiBold" HorizontalAlignment="Center" Margin="0,3,0,0"/>
+                                        </StackPanel>
+                                    </Border>
+                                    <Button x:Name="BtnCopyHotspotCreds" Content="Copy SSID &amp; Pass" Style="{StaticResource SecondaryBtn}" Padding="6,3" FontSize="9.5" Margin="0,5,0,0" Click="BtnCopyHotspotCreds_Click" ToolTip="Copy Hotspot SSID and password to clipboard"/>
+                                </StackPanel>
                             </Grid>
                         </Border>
 
                         <Border Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1" CornerRadius="4" Padding="10">
                             <StackPanel>
                                 <DockPanel Margin="0,0,0,6">
-                                    <TextBlock Text="{DynamicResource Hs_ClientsTitle}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12" FontWeight="SemiBold" DockPanel.Dock="Left"/>
-                                    <Button x:Name="BtnRefreshHotspotClients" Content="{DynamicResource Apps_Refresh}" Style="{StaticResource SecondaryBtn}" Padding="7,2" FontSize="10" Click="BtnRefreshClients_Click" DockPanel.Dock="Right" HorizontalAlignment="Right"/>
+                                    <TextBlock Text="{DynamicResource Hs_ClientsTitle}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12" FontWeight="SemiBold" DockPanel.Dock="Left" VerticalAlignment="Center"/>
+                                    <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                        <Border x:Name="PnlShaperBadge" Background="#1E293B" BorderBrush="#334155" BorderThickness="1" CornerRadius="3" Padding="6,2" Margin="0,0,6,0" VerticalAlignment="Center">
+                                            <TextBlock x:Name="TxtShaperBadge" Text="Shaper: Idle" Foreground="#94A3B8" FontSize="9.5" FontWeight="SemiBold"/>
+                                        </Border>
+                                        <Button x:Name="BtnRefreshHotspotClients" Content="{DynamicResource Apps_Refresh}" Style="{StaticResource SecondaryBtn}" Padding="7,2" FontSize="10" Click="BtnRefreshClients_Click"/>
+                                    </StackPanel>
                                 </DockPanel>
                                 <StackPanel x:Name="PnlClientsLoading" Orientation="Horizontal" Visibility="Collapsed" Margin="0,2,0,4">
                                     <ProgressBar IsIndeterminate="True" Width="70" Height="4" VerticalAlignment="Center" Margin="0,0,8,0"/>
@@ -2046,11 +2062,15 @@
                                             <Border Background="{DynamicResource InsetBackgroundBrush}" CornerRadius="3" Padding="8,5" Margin="0,0,0,4">
                                                 <DockPanel>
                                                     <StackPanel DockPanel.Dock="Left">
-                                                        <TextBlock Text="{Binding Vendor}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="11" FontWeight="SemiBold"/>
+                                                        <StackPanel Orientation="Horizontal">
+                                                            <TextBlock Text="{Binding Vendor}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                                            <Button Content="✎" Style="{StaticResource SecondaryBtn}" Padding="4,0" FontSize="9" Margin="6,0,0,0" Tag="{Binding RuleKey}" Click="BtnRenameClient_Click" ToolTip="Set custom device nickname"/>
+                                                        </StackPanel>
                                                         <TextBlock Text="{Binding EndpointLabel}" Foreground="{DynamicResource TextMutedBrush}" FontSize="9.5"/>
+                                                        <TextBlock Text="{Binding TrafficLabel}" Foreground="#38BDF8" FontSize="9.5" Visibility="{Binding TrafficVisibility}"/>
                                                     </StackPanel>
                                                     <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" HorizontalAlignment="Right" VerticalAlignment="Center">
-                                                        <ComboBox Style="{StaticResource CryoComboBox}" Width="94" FontSize="9.5" Margin="0,0,4,0" Tag="{Binding IpAddress}" SelectedValuePath="Tag" SelectedValue="{Binding LimitKbps, Mode=OneWay}" SelectionChanged="CmbClientLimit_SelectionChanged" ToolTip="Per-device download &amp; upload cap (WinDivert)">
+                                                        <ComboBox Style="{StaticResource CryoComboBox}" Width="94" FontSize="9.5" Margin="0,0,4,0" Tag="{Binding RuleKey}" SelectedValuePath="Tag" SelectedValue="{Binding LimitKbps, Mode=OneWay}" SelectionChanged="CmbClientLimit_SelectionChanged" ToolTip="Per-device download &amp; upload cap (WinDivert)">
                                                             <ComboBoxItem Content="No Limit" Tag="0"/>
                                                             <ComboBoxItem Content="1 Mbps" Tag="1000"/>
                                                             <ComboBoxItem Content="2 Mbps" Tag="2000"/>
@@ -2059,7 +2079,7 @@
                                                             <ComboBoxItem Content="25 Mbps" Tag="25000"/>
                                                             <ComboBoxItem Content="50 Mbps" Tag="50000"/>
                                                         </ComboBox>
-                                                        <Button Content="{Binding InternetBtnText}" Padding="7,2" FontSize="9.5" Tag="{Binding IpAddress}" Click="BtnToggleClientInternet_Click" Margin="0,0,4,0">
+                                                        <Button Content="{Binding InternetBtnText}" Padding="7,2" FontSize="9.5" Tag="{Binding RuleKey}" Click="BtnToggleClientInternet_Click" Margin="0,0,4,0">
                                                             <Button.Style>
                                                                 <Style TargetType="Button" BasedOn="{StaticResource SecondaryBtn}">
                                                                     <Style.Triggers>
@@ -2072,7 +2092,7 @@
                                                                 </Style>
                                                             </Button.Style>
                                                         </Button>
-                                                        <Button Content="{Binding GamingBtnText}" Style="{StaticResource SecondaryBtn}" Padding="7,2" FontSize="9.5" Tag="{Binding IpAddress}" Click="BtnToggleClientGaming_Click"/>
+                                                        <Button Content="{Binding GamingBtnText}" Style="{StaticResource SecondaryBtn}" Padding="7,2" FontSize="9.5" Tag="{Binding RuleKey}" Click="BtnToggleClientGaming_Click"/>
                                                     </StackPanel>
                                                 </DockPanel>
                                             </Border>

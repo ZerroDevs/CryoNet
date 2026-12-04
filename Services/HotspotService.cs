@@ -445,6 +445,7 @@ $res.Status.ToString()
                                 MacAddress = old.MacAddress,
                                 Vendor = old.Vendor,
                                 HostName = cleanHost,
+                                CustomName = old.CustomName,
                                 InternetAllowed = old.InternetAllowed,
                                 GamingMode = old.GamingMode
                             };
@@ -453,13 +454,14 @@ $res.Status.ToString()
                     }
                     arpMacToIp.TryGetValue(norm, out string? ip);
                     string ipVal = !string.IsNullOrWhiteSpace(ip) ? ip : (!string.IsNullOrWhiteSpace(rawIp) ? rawIp : "Connected");
-                    savedRules.TryGetValue(ipVal, out var rule);
+                    var rule = FindClientRule(savedRules, dashedMac, ipVal);
                     clients.Add(new HotspotClientInfo
                     {
                         IpAddress = ipVal,
                         MacAddress = dashedMac,
                         Vendor = LookupVendor(dashedMac),
                         HostName = !string.IsNullOrWhiteSpace(cleanHost) ? cleanHost : ipVal,
+                        CustomName = rule?.CustomName ?? "",
                         InternetAllowed = rule?.InternetAllowed ?? true,
                         GamingMode = rule?.GamingMode ?? false
                     });
@@ -530,6 +532,7 @@ $res.Status.ToString()
                         MacAddress = c.MacAddress,
                         Vendor = c.Vendor,
                         HostName = resolved,
+                        CustomName = c.CustomName,
                         InternetAllowed = c.InternetAllowed,
                         GamingMode = c.GamingMode
                     };
@@ -735,19 +738,42 @@ $res.Status.ToString()
                     continue;
                 }
 
-                savedRules.TryGetValue(ip, out var rule);
+                var rule = FindClientRule(savedRules, mac, ip);
                 list.Add(new HotspotClientInfo
                 {
                     IpAddress = ip,
                     MacAddress = mac.ToUpperInvariant(),
                     Vendor = LookupVendor(mac),
                     HostName = ip,
+                    CustomName = rule?.CustomName ?? "",
                     InternetAllowed = rule?.InternetAllowed ?? true,
                     GamingMode = rule?.GamingMode ?? false
                 });
             }
 
             return list;
+        }
+
+        public static HotspotClientRule? FindClientRule(
+            IReadOnlyDictionary<string, HotspotClientRule>? savedRules,
+            string macAddress,
+            string ipAddress)
+        {
+            if (savedRules == null || savedRules.Count == 0) return null;
+            string norm = LanGuardAndDnsTailService.NormalizeMac(macAddress);
+            if (norm.Length == 12)
+            {
+                if (savedRules.TryGetValue(norm, out var byKey)) return byKey;
+                foreach (var r in savedRules.Values)
+                {
+                    if (LanGuardAndDnsTailService.NormalizeMac(r.MacAddress) == norm) return r;
+                }
+            }
+            if (!string.IsNullOrWhiteSpace(ipAddress) && savedRules.TryGetValue(ipAddress, out var byIp))
+            {
+                return byIp;
+            }
+            return null;
         }
 
         public static bool ApplyClientRule(HotspotClientRule rule)
@@ -774,15 +800,18 @@ $res.Status.ToString()
             return FirewallAndQosService.RunElevatedPowerShell(sb.ToString());
         }
 
-        public static Task<(bool Ok, string Message)> RepairIcsServiceAsync() => Task.Run(() =>
+        public static Task<(bool Ok, string Message)> RepairIcsServiceAsync(Action<string>? onProgress = null) => Task.Run(() =>
         {
-            const string script = """
-                Stop-Service -Name 'SharedAccess' -Force -ErrorAction SilentlyContinue
-                Restart-Service -Name 'icssvc' -Force -ErrorAction SilentlyContinue
-                Start-Service -Name 'SharedAccess' -ErrorAction SilentlyContinue
-                """;
-            bool ok = FirewallAndQosService.RunElevatedPowerShell(script);
-            return ok
+            onProgress?.Invoke("Stopping Windows SharedAccess service...|Preparing: Restart Mobile Hotspot Service (icssvc)");
+            bool okStop = FirewallAndQosService.RunElevatedPowerShell("Stop-Service -Name 'SharedAccess' -Force -ErrorAction SilentlyContinue");
+            if (!okStop) return (false, "ICS repair cancelled or requires Administrator elevation.");
+
+            onProgress?.Invoke("Restarting Windows Mobile Hotspot Service (icssvc)...|Preparing: Start SharedAccess");
+            FirewallAndQosService.RunElevatedPowerShell("Restart-Service -Name 'icssvc' -Force -ErrorAction SilentlyContinue");
+
+            onProgress?.Invoke("Starting SharedAccess & refreshing Hotspot state...|ICS repair complete");
+            bool okStart = FirewallAndQosService.RunElevatedPowerShell("Start-Service -Name 'SharedAccess' -ErrorAction SilentlyContinue");
+            return okStart
                 ? (true, "Windows ICS (SharedAccess + icssvc) restarted cleanly.")
                 : (false, "ICS repair cancelled or requires Administrator elevation.");
         });

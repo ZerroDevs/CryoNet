@@ -917,6 +917,22 @@ namespace CryoNet.Tests
                 ipv4[16] = 1; ipv4[17] = 1; ipv4[18] = 1; ipv4[19] = 1;
                 AssertTrue(HotspotForwardShaper.ExtractIpv4Addresses(ipv4, ipv4.Length, out uint src, out uint dst));
                 AssertTrue(src == 0xC0A8893Bu && dst == 0x01010101u);
+                AssertTrue(HotspotForwardShaper.UIntToIp(src) == "192.168.137.59");
+
+                var rules = new Dictionary<string, HotspotClientRule>(StringComparer.OrdinalIgnoreCase)
+                {
+                    ["2AB5C39A4A0B"] = new HotspotClientRule
+                    {
+                        MacAddress = "2A-B5-C3-9A-4A-0B",
+                        IpAddress = "192.168.137.59",
+                        CustomName = "My iPhone",
+                        DownloadLimitKbps = 1000
+                    }
+                };
+                var sticky = HotspotService.FindClientRule(rules, "2A-B5-C3-9A-4A-0B", "192.168.137.104");
+                AssertTrue(sticky != null && sticky.CustomName == "My iPhone" && sticky.DownloadLimitKbps == 1000);
+                var byIp = HotspotService.FindClientRule(rules, "AA-BB-CC-DD-EE-FF", "192.168.137.59");
+                AssertTrue(byIp == null); // keyed by MAC, not IP
             });
 
             Console.WriteLine($"CHECKS={_checks} FAILURES={_failures}");

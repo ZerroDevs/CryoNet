@@ -335,7 +335,16 @@ namespace CryoNet.Services
     {
         public static HotspotForwardShaper Instance { get; } = new();
 
+        private sealed class DeviceTrafficCounter
+        {
+            public long DlBytes;
+            public long UlBytes;
+            public long LastDlBytes;
+            public long LastUlBytes;
+        }
+
         private readonly ConcurrentDictionary<uint, (int DlKbps, int UlKbps, bool Blocked)> _ipLimits = new();
+        private readonly ConcurrentDictionary<uint, DeviceTrafficCounter> _counters = new();
         private readonly ConcurrentDictionary<(uint Ip, bool IsDl), WinDivertShaperService.TokenBucket> _buckets = new();
         private CancellationTokenSource? _cts;
         private Task? _loopTaskFwd;
@@ -343,16 +352,29 @@ namespace CryoNet.Services
         private IntPtr _handleFwd = IntPtr.Zero;
         private IntPtr _handleNet = IntPtr.Zero;
         private string _activeFilter = "";
+        private DateTime _lastTrafficSnapshotUtc = DateTime.UtcNow;
         public int LastWin32Error { get; private set; }
+        public bool HasActiveLimits => !_ipLimits.IsEmpty;
 
         public bool IsRunning =>
             (_handleFwd != IntPtr.Zero && _loopTaskFwd is { IsCompleted: false }) ||
             (_handleNet != IntPtr.Zero && _loopTaskNet is { IsCompleted: false });
 
-        public bool ApplyClientLimits(IReadOnlyDictionary<string, HotspotClientRule>? rules)
+        internal static uint IpToUInt(IPAddress ip)
+        {
+            byte[] b = ip.GetAddressBytes();
+            return ((uint)b[0] << 24) | ((uint)b[1] << 16) | ((uint)b[2] << 8) | b[3];
+        }
+
+        internal static string UIntToIp(uint val) =>
+            $"{(val >> 24) & 0xFF}.{(val >> 16) & 0xFF}.{(val >> 8) & 0xFF}.{val & 0xFF}";
+
+        public bool ApplyClientLimits(
+            IReadOnlyDictionary<string, HotspotClientRule>? rules,
+            IEnumerable<string>? monitorIps = null)
         {
             _ipLimits.Clear();
-            var ipClauses = new List<string>();
+            var ipSet = new HashSet<string>(StringComparer.Ordinal);
             if (rules != null)
             {
                 foreach (var kv in rules)
@@ -364,30 +386,68 @@ namespace CryoNet.Services
                     if (IPAddress.TryParse(r.IpAddress, out var ip) &&
                         ip.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork)
                     {
-                        byte[] b = ip.GetAddressBytes();
-                        uint key = ((uint)b[0] << 24) | ((uint)b[1] << 16) | ((uint)b[2] << 8) | b[3];
+                        uint key = IpToUInt(ip);
                         _ipLimits[key] = (r.DownloadLimitKbps, r.UploadLimitKbps, blocked);
-                        string ipStr = ip.ToString();
-                        ipClauses.Add($"ip.DstAddr == {ipStr} or ip.SrcAddr == {ipStr}");
+                        _counters.GetOrAdd(key, _ => new DeviceTrafficCounter());
+                        ipSet.Add(ip.ToString());
                     }
                 }
             }
 
-            if (_ipLimits.IsEmpty)
+            if (monitorIps != null)
+            {
+                foreach (string rawIp in monitorIps)
+                {
+                    if (IPAddress.TryParse(rawIp, out var ip) &&
+                        ip.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork)
+                    {
+                        uint key = IpToUInt(ip);
+                        _counters.GetOrAdd(key, _ => new DeviceTrafficCounter());
+                        ipSet.Add(ip.ToString());
+                    }
+                }
+            }
+
+            if (ipSet.Count == 0)
             {
                 Stop();
                 return true;
             }
 
-            ipClauses.Sort(StringComparer.Ordinal);
+            var ipClauses = ipSet
+                .OrderBy(x => x, StringComparer.Ordinal)
+                .Select(ipStr => $"ip.DstAddr == {ipStr} or ip.SrcAddr == {ipStr}");
             string filter = $"ip and ({string.Join(" or ", ipClauses)})";
             return EnsureStarted(filter);
+        }
+
+        public Dictionary<string, (long DlBps, long UlBps, long SessionTotalBytes)> GetDeviceTrafficSnapshot()
+        {
+            var result = new Dictionary<string, (long, long, long)>(StringComparer.OrdinalIgnoreCase);
+            var now = DateTime.UtcNow;
+            double secs = Math.Max(0.25, (now - _lastTrafficSnapshotUtc).TotalSeconds);
+            _lastTrafficSnapshotUtc = now;
+
+            foreach (var kv in _counters)
+            {
+                var c = kv.Value;
+                long dl = Interlocked.Read(ref c.DlBytes);
+                long ul = Interlocked.Read(ref c.UlBytes);
+                long dlDelta = Math.Max(0, dl - c.LastDlBytes);
+                long ulDelta = Math.Max(0, ul - c.LastUlBytes);
+                c.LastDlBytes = dl;
+                c.LastUlBytes = ul;
+                long dlBps = (long)Math.Round(dlDelta / secs);
+                long ulBps = (long)Math.Round(ulDelta / secs);
+                result[UIntToIp(kv.Key)] = (dlBps, ulBps, dl + ul);
+            }
+            return result;
         }
 
         private bool EnsureStarted(string filter)
         {
             if (IsRunning && string.Equals(_activeFilter, filter, StringComparison.Ordinal)) return true;
-            if (IsRunning) Stop();
+            if (IsRunning) Stop(keepCounters: true);
             if (!WinDivertShaperService.IsDriverAvailable || !FirewallAndQosService.IsElevated()) return false;
             try
             {
@@ -397,13 +457,10 @@ namespace CryoNet.Services
                 LastWin32Error = 0;
                 _cts = new CancellationTokenSource();
 
-                // Open both LayerNetworkForward (1, prio 100) and LayerNetwork (0, prio 101)
-                // so ICS traffic is caught on all Windows 10/11 builds without colliding with priority 0.
                 IntPtr hFwd = WinDivertShaperService.WinDivertOpen(filter, WinDivertShaperService.LayerNetworkForward, 100, 0);
                 if (hFwd != IntPtr.Zero && hFwd != new IntPtr(-1))
                 {
                     _handleFwd = hFwd;
-                    _loopTaskFwd = Task.Run(() => PacketLoop(_handleFwd, _cts.Token), _cts.Token);
                 }
                 else
                 {
@@ -414,12 +471,16 @@ namespace CryoNet.Services
                 if (hNet != IntPtr.Zero && hNet != new IntPtr(-1))
                 {
                     _handleNet = hNet;
-                    _loopTaskNet = Task.Run(() => PacketLoop(_handleNet, _cts.Token), _cts.Token);
                 }
                 else if (LastWin32Error == 0)
                 {
                     LastWin32Error = Marshal.GetLastWin32Error();
                 }
+
+                if (_handleFwd != IntPtr.Zero)
+                    _loopTaskFwd = Task.Run(() => PacketLoop(_handleFwd, countTraffic: true, _cts.Token), _cts.Token);
+                if (_handleNet != IntPtr.Zero)
+                    _loopTaskNet = Task.Run(() => PacketLoop(_handleNet, countTraffic: _handleFwd == IntPtr.Zero, _cts.Token), _cts.Token);
 
                 if (_handleFwd == IntPtr.Zero && _handleNet == IntPtr.Zero)
                 {
@@ -438,7 +499,7 @@ namespace CryoNet.Services
             }
         }
 
-        private void PacketLoop(IntPtr handle, CancellationToken ct)
+        private void PacketLoop(IntPtr handle, bool countTraffic, CancellationToken ct)
         {
             byte[] buf = new byte[65536];
             var addr = new WinDivertShaperService.WinDivertAddr { Data = new byte[64] };
@@ -467,6 +528,11 @@ namespace CryoNet.Services
                                 if (!bucket.ConsumeOrDrop((int)len, ulRule.UlKbps * 128L)) continue;
                             }
                         }
+                        if (countTraffic)
+                        {
+                            if (_counters.TryGetValue(dstIp, out var dlC)) Interlocked.Add(ref dlC.DlBytes, len);
+                            if (_counters.TryGetValue(srcIp, out var ulC)) Interlocked.Add(ref ulC.UlBytes, len);
+                        }
                     }
                     WinDivertShaperService.WinDivertSendAddr(handle, buf, len, out _, ref addr);
                 }
@@ -484,7 +550,7 @@ namespace CryoNet.Services
             return true;
         }
 
-        public void Stop()
+        public void Stop(bool keepCounters = false)
         {
             _cts?.Cancel();
             if (_handleFwd != IntPtr.Zero)
@@ -501,6 +567,7 @@ namespace CryoNet.Services
             _cts = null;
             _activeFilter = "";
             _buckets.Clear();
+            if (!keepCounters) _counters.Clear();
         }
 
         public void Dispose() => Stop();

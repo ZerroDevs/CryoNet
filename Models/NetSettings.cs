@@ -208,7 +208,9 @@ namespace CryoNet.Models
 
     public sealed class HotspotClientRule
     {
+        public string MacAddress { get; set; } = "";
         public string IpAddress { get; set; } = "";
+        public string CustomName { get; set; } = "";
         public bool InternetAllowed { get; set; } = true;
         public bool GamingMode { get; set; } = false;
         public int DownloadLimitKbps { get; set; } = 0;

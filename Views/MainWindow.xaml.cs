@@ -155,9 +155,13 @@ namespace CryoNet.Views
 
     public sealed class HotspotClientRowVm
     {
+        public string RuleKey { get; init; } = "";
         public string IpAddress { get; init; } = "";
+        public string MacAddress { get; init; } = "";
         public string Vendor { get; init; } = "";
         public string EndpointLabel { get; init; } = "";
+        public string TrafficLabel { get; init; } = "";
+        public Visibility TrafficVisibility { get; init; } = Visibility.Collapsed;
         public string InternetBtnText { get; init; } = "";
         public string GamingBtnText { get; init; } = "";
         public string LimitKbps { get; init; } = "0";
@@ -200,7 +204,11 @@ namespace CryoNet.Views
         private int _spdHistoryIdx = -1;
         private int _lastProbedMtu;
         private bool _hotspotRunning;
+        private bool _hotspotBusy;
+        private bool _hotspotPwdVisible;
         private bool _loadingHotspotClients;
+        private System.Windows.Threading.DispatcherTimer? _hotspotAutoRefreshTimer;
+        private readonly Dictionary<string, (string Mac, string Ip)> _hotspotClientKeyMap = new(StringComparer.OrdinalIgnoreCase);
         private IReadOnlyList<(string Mac, string Host)>? _lastWinrtClients;
         private bool _applyingRule;
         private bool _isAppDropdownOpen;
@@ -394,6 +402,7 @@ namespace CryoNet.Views
 
             TxtHotspotSsid.Text = s.HotspotSsid;
             TxtHotspotPassword.Text = s.HotspotPassword;
+            PwdHotspotPassword.Password = s.HotspotPassword;
             SelectTag(CmbHotspotBand, s.HotspotBand.ToString());
             ChkHotspotAdBlock.IsChecked = s.HotspotAdBlockEnabled;
             ChkHotspotAutoStart.IsChecked = s.HotspotAutoStartOnBoot;
@@ -2798,6 +2807,26 @@ namespace CryoNet.Views
             RenderDnsList();
         }
 
+        private void StartHotspotAutoRefreshTimer()
+        {
+            if (_hotspotAutoRefreshTimer == null)
+            {
+                _hotspotAutoRefreshTimer = new System.Windows.Threading.DispatcherTimer
+                {
+                    Interval = TimeSpan.FromSeconds(5)
+                };
+                _hotspotAutoRefreshTimer.Tick += async (_, _) =>
+                {
+                    if (_hotspotBusy || PanelHotspot.Visibility != Visibility.Visible || !_hotspotRunning) return;
+                    _hotspotBusy = true;
+                    try { await RefreshHotspotStateAsync(); }
+                    catch { }
+                    finally { _hotspotBusy = false; }
+                };
+            }
+            if (!_hotspotAutoRefreshTimer.IsEnabled) _hotspotAutoRefreshTimer.Start();
+        }
+
         private async Task RefreshHotspotStateAsync()
         {
             var st = await HotspotService.QueryStatusAsync();
@@ -2814,23 +2843,47 @@ namespace CryoNet.Views
                 : LocalizationService.Get("Hs_Start");
             BtnToggleHotspot.Style = TryFindResource(st.IsRunning ? "DangerBtn" : "PrimaryBtn") as Style;
             _lastWinrtClients = st.ConnectedClients;
-            if (st.IsRunning)
-                HotspotForwardShaper.Instance.ApplyClientLimits(SettingsService.Instance.Current.HotspotClients);
-            else
-                HotspotForwardShaper.Instance.Stop();
-            await RefreshHotspotClientsAsync(st.ConnectedClients);
+            await RefreshHotspotClientsAsync(st.ConnectedClients, st.IsRunning);
         }
 
-        private async Task RefreshHotspotClientsAsync(IReadOnlyList<(string Mac, string Host)>? winrtClients = null)
+        private async Task RefreshHotspotClientsAsync(IReadOnlyList<(string Mac, string Host)>? winrtClients = null, bool? hotspotRunning = null)
         {
             var savedRules = SettingsService.Instance.Current.HotspotClients;
             var clients = await HotspotService.GetConnectedClientsAsync(savedRules, winrtClients ?? _lastWinrtClients);
+
+            bool isRunning = hotspotRunning ?? _hotspotRunning;
+            if (isRunning && clients.Count > 0)
+            {
+                HotspotForwardShaper.Instance.ApplyClientLimits(
+                    savedRules,
+                    clients.Select(c => c.IpAddress));
+            }
+            else if (!isRunning)
+            {
+                HotspotForwardShaper.Instance.Stop();
+            }
+            UpdateShaperStatusBadge(isRunning);
+
+            var trafficMap = HotspotForwardShaper.Instance.GetDeviceTrafficSnapshot();
             TxtNoClients.Visibility = clients.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
             _loadingHotspotClients = true;
             try
             {
+                _hotspotClientKeyMap.Clear();
                 LstHotspotClients.ItemsSource = clients.Select(c =>
                 {
+                    string normMac = LanGuardAndDnsTailService.NormalizeMac(c.MacAddress);
+                    string ruleKey = normMac.Length == 12 ? normMac : c.IpAddress;
+                    _hotspotClientKeyMap[ruleKey] = (c.MacAddress, c.IpAddress);
+
+                    var rule = HotspotService.FindClientRule(savedRules, c.MacAddress, c.IpAddress);
+                    if (rule != null && !string.IsNullOrWhiteSpace(c.IpAddress) && c.IpAddress != "Connected" && rule.IpAddress != c.IpAddress)
+                    {
+                        rule.IpAddress = c.IpAddress;
+                        if (string.IsNullOrWhiteSpace(rule.MacAddress)) rule.MacAddress = c.MacAddress;
+                    }
+
+                    bool hasCustom = !string.IsNullOrWhiteSpace(rule?.CustomName);
                     bool hasHost = !string.IsNullOrWhiteSpace(c.HostName)
                         && !c.HostName.Equals(c.IpAddress, StringComparison.OrdinalIgnoreCase)
                         && !c.HostName.Equals("Unknown", StringComparison.OrdinalIgnoreCase)
@@ -2838,17 +2891,32 @@ namespace CryoNet.Views
                     bool hasKnownVendor = !string.IsNullOrWhiteSpace(c.Vendor)
                         && !c.Vendor.Equals("Connected Device", StringComparison.OrdinalIgnoreCase)
                         && !c.Vendor.Equals("Unknown", StringComparison.OrdinalIgnoreCase);
-                    string title = hasHost
+
+                    string baseTitle = hasHost
                         ? (hasKnownVendor ? $"{c.HostName} · {c.Vendor}" : c.HostName)
                         : (hasKnownVendor ? c.Vendor : (HotspotService.IsRandomizedMac(c.MacAddress) ? "Mobile / Private MAC" : "Connected Device"));
-                    savedRules.TryGetValue(c.IpAddress, out var rule);
+                    string title = hasCustom ? $"{rule!.CustomName} ({baseTitle})" : baseTitle;
+
                     int capKbps = rule?.DownloadLimitKbps ?? 0;
                     string capSuffix = capKbps > 0 ? $" · Cap {capKbps / 1000} Mbps" : "";
+
+                    string trafficText = "";
+                    Visibility trafficVis = Visibility.Collapsed;
+                    if (trafficMap.TryGetValue(c.IpAddress, out var tf) && (tf.DlBps > 0 || tf.UlBps > 0 || tf.SessionTotalBytes > 0))
+                    {
+                        trafficText = $"↓ {FormatBytesRate(tf.DlBps)}  ↑ {FormatBytesRate(tf.UlBps)} · Session {FormatTotalBytes(tf.SessionTotalBytes)}";
+                        trafficVis = Visibility.Visible;
+                    }
+
                     return new HotspotClientRowVm
                     {
+                        RuleKey = ruleKey,
                         IpAddress = c.IpAddress,
+                        MacAddress = c.MacAddress,
                         Vendor = title,
                         EndpointLabel = $"{c.IpAddress} · {c.MacAddress}{capSuffix}",
+                        TrafficLabel = trafficText,
+                        TrafficVisibility = trafficVis,
                         InternetBtnText = c.InternetAllowed ? "Internet: ON" : "Blocked",
                         GamingBtnText = c.GamingMode ? "Gaming: ON" : "Gaming: OFF",
                         LimitKbps = capKbps.ToString()
@@ -2859,6 +2927,61 @@ namespace CryoNet.Views
             {
                 _loadingHotspotClients = false;
             }
+        }
+
+        private void UpdateShaperStatusBadge(bool hotspotRunning)
+        {
+            var shaper = HotspotForwardShaper.Instance;
+            if (!hotspotRunning)
+            {
+                TxtShaperBadge.Text = "Shaper: Idle";
+                TxtShaperBadge.Foreground = new SolidColorBrush(Color.FromRgb(0x94, 0xA3, 0xB8));
+                PnlShaperBadge.Background = new SolidColorBrush(Color.FromRgb(0x1E, 0x29, 0x3B));
+                PnlShaperBadge.BorderBrush = new SolidColorBrush(Color.FromRgb(0x33, 0x41, 0x55));
+                return;
+            }
+            if (shaper.IsRunning && shaper.HasActiveLimits)
+            {
+                TxtShaperBadge.Text = "Shaper: Active";
+                TxtShaperBadge.Foreground = new SolidColorBrush(Color.FromRgb(0x4A, 0xDE, 0x80));
+                PnlShaperBadge.Background = new SolidColorBrush(Color.FromRgb(0x14, 0x33, 0x22));
+                PnlShaperBadge.BorderBrush = new SolidColorBrush(Color.FromRgb(0x22, 0xC5, 0x5E));
+            }
+            else if (shaper.IsRunning)
+            {
+                TxtShaperBadge.Text = "Shaper: Monitoring";
+                TxtShaperBadge.Foreground = new SolidColorBrush(Color.FromRgb(0x38, 0xBD, 0xF8));
+                PnlShaperBadge.Background = new SolidColorBrush(Color.FromRgb(0x0F, 0x29, 0x3A));
+                PnlShaperBadge.BorderBrush = new SolidColorBrush(Color.FromRgb(0x02, 0x84, 0xC7));
+            }
+            else if (!FirewallAndQosService.IsElevated() && shaper.HasActiveLimits)
+            {
+                TxtShaperBadge.Text = "Shaper: Needs Admin";
+                TxtShaperBadge.Foreground = new SolidColorBrush(Color.FromRgb(0xFB, 0xBF, 0x24));
+                PnlShaperBadge.Background = new SolidColorBrush(Color.FromRgb(0x3B, 0x28, 0x10));
+                PnlShaperBadge.BorderBrush = new SolidColorBrush(Color.FromRgb(0xD9, 0x77, 0x06));
+            }
+            else
+            {
+                TxtShaperBadge.Text = WinDivertShaperService.IsDriverAvailable ? "Shaper: Ready" : "Shaper: No Driver";
+                TxtShaperBadge.Foreground = new SolidColorBrush(Color.FromRgb(0x94, 0xA3, 0xB8));
+                PnlShaperBadge.Background = new SolidColorBrush(Color.FromRgb(0x1E, 0x29, 0x3B));
+                PnlShaperBadge.BorderBrush = new SolidColorBrush(Color.FromRgb(0x33, 0x41, 0x55));
+            }
+        }
+
+        private static string FormatBytesRate(long bps)
+        {
+            if (bps < 1024) return $"{bps} B/s";
+            if (bps < 1024 * 1024) return $"{bps / 1024.0:F0} KB/s";
+            return $"{bps / (1024.0 * 1024.0):F2} MB/s";
+        }
+
+        private static string FormatTotalBytes(long bytes)
+        {
+            if (bytes < 1024 * 1024) return $"{bytes / 1024.0:F0} KB";
+            if (bytes < 1024L * 1024 * 1024) return $"{bytes / (1024.0 * 1024.0):F1} MB";
+            return $"{bytes / (1024.0 * 1024.0 * 1024.0):F2} GB";
         }
 
         private void RefreshHotspotQr()
@@ -2872,6 +2995,7 @@ namespace CryoNet.Views
 
         private async void BtnToggleHotspot_Click(object sender, RoutedEventArgs e)
         {
+            _hotspotBusy = true;
             BtnToggleHotspot.IsEnabled = false;
             BtnRepairIcs.IsEnabled = false;
             bool stopping = _hotspotRunning;
@@ -2926,6 +3050,7 @@ namespace CryoNet.Views
                 PnlHotspotProgress.Visibility = Visibility.Collapsed;
                 BtnRepairIcs.IsEnabled = true;
                 BtnToggleHotspot.IsEnabled = true;
+                _hotspotBusy = false;
             }
         }
 
@@ -2935,8 +3060,52 @@ namespace CryoNet.Views
             var s = SettingsService.Instance.Current;
             s.HotspotSsid = TxtHotspotSsid.Text;
             s.HotspotPassword = TxtHotspotPassword.Text;
+            if (PwdHotspotPassword.Password != s.HotspotPassword)
+                PwdHotspotPassword.Password = s.HotspotPassword;
             SettingsService.Instance.Save(notify: false);
             RefreshHotspotQr();
+        }
+
+        private void HotspotPwd_Changed(object sender, RoutedEventArgs e)
+        {
+            if (_loading || _hotspotPwdVisible) return;
+            var s = SettingsService.Instance.Current;
+            s.HotspotPassword = PwdHotspotPassword.Password;
+            if (TxtHotspotPassword.Text != s.HotspotPassword)
+                TxtHotspotPassword.Text = s.HotspotPassword;
+            SettingsService.Instance.Save(notify: false);
+            RefreshHotspotQr();
+        }
+
+        private void BtnToggleHotspotPwd_Click(object sender, RoutedEventArgs e)
+        {
+            _hotspotPwdVisible = !_hotspotPwdVisible;
+            if (_hotspotPwdVisible)
+            {
+                TxtHotspotPassword.Text = PwdHotspotPassword.Password;
+                PwdHotspotPassword.Visibility = Visibility.Collapsed;
+                TxtHotspotPassword.Visibility = Visibility.Visible;
+                BtnToggleHotspotPwd.Content = "Hide";
+            }
+            else
+            {
+                PwdHotspotPassword.Password = TxtHotspotPassword.Text;
+                TxtHotspotPassword.Visibility = Visibility.Collapsed;
+                PwdHotspotPassword.Visibility = Visibility.Visible;
+                BtnToggleHotspotPwd.Content = "Show";
+            }
+        }
+
+        private void BtnCopyHotspotCreds_Click(object sender, RoutedEventArgs e)
+        {
+            string ssid = TxtHotspotSsid.Text;
+            string pwd = _hotspotPwdVisible ? TxtHotspotPassword.Text : PwdHotspotPassword.Password;
+            try
+            {
+                Clipboard.SetText($"SSID: {ssid}\r\nPassword: {pwd}");
+                TxtFooterStatus.Text = $"Copied Hotspot credentials ({ssid}) to clipboard";
+            }
+            catch { }
         }
 
         private void HotspotSetting_Changed(object sender, RoutedEventArgs e)
@@ -2954,10 +3123,115 @@ namespace CryoNet.Views
 
         private async void BtnRepairIcs_Click(object sender, RoutedEventArgs e)
         {
+            _hotspotBusy = true;
+            BtnRepairIcs.IsEnabled = false;
+            BtnToggleHotspot.IsEnabled = false;
+            TxtHotspotProgressStep.Text = "Preparing Windows ICS service repair...";
+            TxtHotspotProgressNext.Text = "Preparing: Stop SharedAccess & restart icssvc";
+            PnlHotspotProgress.Visibility = Visibility.Visible;
             TxtFooterStatus.Text = "Restarting Windows ICS (SharedAccess + icssvc)...";
-            var (ok, msg) = await HotspotService.RepairIcsServiceAsync();
-            TxtFooterStatus.Text = msg;
-            if (!ok) MessageBox.Show(this, msg, "CryoNet ICS Repair", MessageBoxButton.OK, MessageBoxImage.Warning);
+
+            void OnProgress(string payload)
+            {
+                var parts = payload.Split('|', 2);
+                string step = parts[0].Trim();
+                string next = parts.Length > 1 ? parts[1].Trim() : "";
+                Dispatcher.InvokeAsync(() =>
+                {
+                    if (!string.IsNullOrWhiteSpace(step)) TxtHotspotProgressStep.Text = step;
+                    TxtHotspotProgressNext.Text = next;
+                });
+            }
+
+            try
+            {
+                var (ok, msg) = await HotspotService.RepairIcsServiceAsync(OnProgress);
+                TxtFooterStatus.Text = msg;
+                if (!ok) MessageBox.Show(this, msg, "CryoNet ICS Repair", MessageBoxButton.OK, MessageBoxImage.Warning);
+                await RefreshHotspotStateAsync();
+            }
+            finally
+            {
+                PnlHotspotProgress.Visibility = Visibility.Collapsed;
+                BtnRepairIcs.IsEnabled = true;
+                BtnToggleHotspot.IsEnabled = true;
+                _hotspotBusy = false;
+            }
+        }
+
+        private HotspotClientRule GetOrCreateStickyRule(string ruleKey)
+        {
+            var s = SettingsService.Instance.Current;
+            _hotspotClientKeyMap.TryGetValue(ruleKey, out var info);
+            string mac = info.Mac ?? "";
+            string ip = info.Ip ?? ruleKey;
+            var existing = HotspotService.FindClientRule(s.HotspotClients, mac, ip);
+            if (existing != null)
+            {
+                if (!string.IsNullOrWhiteSpace(ip) && ip != "Connected") existing.IpAddress = ip;
+                if (!string.IsNullOrWhiteSpace(mac)) existing.MacAddress = mac;
+                s.HotspotClients[ruleKey] = existing;
+                return existing;
+            }
+            var created = new HotspotClientRule { MacAddress = mac, IpAddress = ip };
+            s.HotspotClients[ruleKey] = created;
+            return created;
+        }
+
+        private async void BtnRenameClient_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is not Button btn || btn.Tag is not string ruleKey) return;
+            var rule = GetOrCreateStickyRule(ruleKey);
+            string? entered = PromptClientNickname(rule.CustomName);
+            if (entered == null) return;
+            rule.CustomName = entered.Trim();
+            SettingsService.Instance.Save(notify: false);
+            await RefreshHotspotClientsAsync();
+        }
+
+        private string? PromptClientNickname(string current)
+        {
+            var dlg = new Window
+            {
+                Title = "Device Nickname",
+                Width = 340,
+                Height = 145,
+                WindowStartupLocation = WindowStartupLocation.CenterOwner,
+                Owner = this,
+                ResizeMode = ResizeMode.NoResize,
+                Background = TryFindResource("PanelBackgroundBrush") as Brush ?? new SolidColorBrush(Color.FromRgb(0x11, 0x18, 0x27)),
+                WindowStyle = WindowStyle.ToolWindow
+            };
+            var root = new StackPanel { Margin = new Thickness(12) };
+            root.Children.Add(new TextBlock
+            {
+                Text = "Custom device nickname (leave blank to clear):",
+                Foreground = TryFindResource("TextPrimaryBrush") as Brush ?? Brushes.White,
+                FontSize = 11,
+                Margin = new Thickness(0, 0, 0, 6)
+            });
+            var tb = new TextBox
+            {
+                Text = current ?? "",
+                Padding = new Thickness(6, 4, 6, 4),
+                FontSize = 11.5,
+                Background = TryFindResource("InputBackgroundBrush") as Brush ?? new SolidColorBrush(Color.FromRgb(0x1E, 0x29, 0x3B)),
+                Foreground = TryFindResource("TextPrimaryBrush") as Brush ?? Brushes.White,
+                BorderBrush = TryFindResource("InputBorderBrush") as Brush ?? Brushes.Gray
+            };
+            root.Children.Add(tb);
+            var btns = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 10, 0, 0) };
+            string? result = null;
+            var btnOk = new Button { Content = "Save", Width = 70, Padding = new Thickness(8, 3, 8, 3), Margin = new Thickness(0, 0, 6, 0), IsDefault = true, Style = TryFindResource("PrimaryBtn") as Style };
+            var btnCancel = new Button { Content = "Cancel", Width = 70, Padding = new Thickness(8, 3, 8, 3), IsCancel = true, Style = TryFindResource("SecondaryBtn") as Style };
+            btnOk.Click += (_, _) => { result = tb.Text; dlg.DialogResult = true; };
+            btns.Children.Add(btnOk);
+            btns.Children.Add(btnCancel);
+            root.Children.Add(btns);
+            dlg.Content = root;
+            tb.Focus();
+            tb.SelectAll();
+            return dlg.ShowDialog() == true ? result : null;
         }
 
         private async void BtnRefreshClients_Click(object sender, RoutedEventArgs e)
@@ -2980,20 +3254,17 @@ namespace CryoNet.Views
 
         private async void BtnToggleClientInternet_Click(object sender, RoutedEventArgs e)
         {
-            if (sender is not Button btn || btn.Tag is not string ip) return;
+            if (sender is not Button btn || btn.Tag is not string ruleKey) return;
             var s = SettingsService.Instance.Current;
-            s.HotspotClients.TryGetValue(ip, out var rule);
-            rule ??= new HotspotClientRule { IpAddress = ip };
+            var rule = GetOrCreateStickyRule(ruleKey);
             rule.InternetAllowed = !rule.InternetAllowed;
             if (HotspotService.ApplyClientRule(rule))
             {
-                s.HotspotClients[ip] = rule;
                 SettingsService.Instance.Save(notify: false);
                 if (!rule.InternetAllowed && !WinDivertShaperService.IsDriverAvailable)
                 {
                     await WinDivertShaperService.DownloadAndInstallDriverAsync();
                 }
-                HotspotForwardShaper.Instance.ApplyClientLimits(s.HotspotClients);
                 await RefreshHotspotClientsAsync();
             }
         }
@@ -3001,16 +3272,14 @@ namespace CryoNet.Views
         private async void CmbClientLimit_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
             if (_loadingHotspotClients) return;
-            if (sender is not ComboBox cb || cb.Tag is not string ip || cb.SelectedValue is not string valStr) return;
+            if (sender is not ComboBox cb || cb.Tag is not string ruleKey || cb.SelectedValue is not string valStr) return;
             if (!int.TryParse(valStr, out int limitKbps)) return;
 
             var s = SettingsService.Instance.Current;
-            s.HotspotClients.TryGetValue(ip, out var rule);
-            if ((rule?.DownloadLimitKbps ?? 0) == limitKbps) return;
-            rule ??= new HotspotClientRule { IpAddress = ip };
+            var rule = GetOrCreateStickyRule(ruleKey);
+            if (rule.DownloadLimitKbps == limitKbps) return;
             rule.DownloadLimitKbps = limitKbps;
             rule.UploadLimitKbps = limitKbps;
-            s.HotspotClients[ip] = rule;
             SettingsService.Instance.Save(notify: false);
 
             if (limitKbps > 0 && !WinDivertShaperService.IsDriverAvailable)
@@ -3023,35 +3292,28 @@ namespace CryoNet.Views
                 }
             }
 
-            bool shaped = HotspotForwardShaper.Instance.ApplyClientLimits(s.HotspotClients);
+            await RefreshHotspotClientsAsync();
+            bool shaped = HotspotForwardShaper.Instance.IsRunning;
             if (limitKbps > 0 && !shaped && !FirewallAndQosService.IsElevated())
             {
                 MessageBox.Show(this, "Per-device speed limits require running CryoNet as Administrator.", "CryoNet Hotspot Limit", MessageBoxButton.OK, MessageBoxImage.Warning);
             }
+            string label = string.IsNullOrWhiteSpace(rule.IpAddress) ? ruleKey : rule.IpAddress;
             TxtFooterStatus.Text = limitKbps > 0
                 ? (shaped
-                    ? $"Device {ip} capped at {limitKbps / 1000} Mbps (WinDivert active)"
-                    : $"Saved {ip} cap ({limitKbps / 1000} Mbps) — WinDivert err {HotspotForwardShaper.Instance.LastWin32Error}")
-                : $"Device {ip} speed limit removed";
-            await RefreshHotspotClientsAsync();
+                    ? $"Device {label} capped at {limitKbps / 1000} Mbps (WinDivert active)"
+                    : $"Saved {label} cap ({limitKbps / 1000} Mbps) — WinDivert err {HotspotForwardShaper.Instance.LastWin32Error}")
+                : $"Device {label} speed limit removed";
         }
 
         private async void BtnToggleClientGaming_Click(object sender, RoutedEventArgs e)
         {
-            if (sender is not Button btn || btn.Tag is not string ip) return;
-            var s = SettingsService.Instance.Current;
-            s.HotspotClients.TryGetValue(ip, out var rule);
-            rule ??= new HotspotClientRule { IpAddress = ip };
+            if (sender is not Button btn || btn.Tag is not string ruleKey) return;
+            var rule = GetOrCreateStickyRule(ruleKey);
             rule.GamingMode = !rule.GamingMode;
             if (HotspotService.ApplyClientRule(rule))
             {
-                s.HotspotClients[ip] = rule;
                 SettingsService.Instance.Save(notify: false);
-                if (!rule.InternetAllowed && !WinDivertShaperService.IsDriverAvailable)
-                {
-                    await WinDivertShaperService.DownloadAndInstallDriverAsync();
-                }
-                HotspotForwardShaper.Instance.ApplyClientLimits(s.HotspotClients);
                 await RefreshHotspotClientsAsync();
             }
         }
@@ -3263,7 +3525,15 @@ namespace CryoNet.Views
             if (TabRules.IsChecked == true) Dispatcher.BeginInvoke(new Action(RefreshRulesLists));
             if (TabStats.IsChecked == true) Dispatcher.BeginInvoke(new Action(RenderStatsAndHistory));
             if (TabDns.IsChecked == true && App.CurrentApp != null) UpdateTelemetryUi(App.CurrentApp.LatestSnapshot, App.CurrentApp.LatestWifi);
-            if (TabHotspot.IsChecked == true) _ = RefreshHotspotStateAsync();
+            if (TabHotspot.IsChecked == true)
+            {
+                _ = RefreshHotspotStateAsync();
+                StartHotspotAutoRefreshTimer();
+            }
+            else
+            {
+                _hotspotAutoRefreshTimer?.Stop();
+            }
             if (TabSettings.IsChecked == true)
             {
                 RefreshSettingsHealthPills();
