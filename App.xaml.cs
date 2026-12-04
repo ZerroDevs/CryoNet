@@ -47,6 +47,7 @@ namespace CryoNet
         private bool _prevVpnUp;
         private bool _vpnKillEngaged;
 
+        public AppAutomationBundleService AutomationBundles { get; } = new();
         public GatewayWatchdogService GatewayWatchdog { get; } = new();
         public SpeedTestHistoryService SpeedTestHistory { get; } = new();
         public SecurityRadarService SecurityRadar { get; } = new();
@@ -488,6 +489,7 @@ namespace CryoNet
                     {
                         LatestAdapters = NetworkMonitorService.GetAdapters();
                         LatestWifi = PingAndWifiService.ReadWifiStatus();
+                        _pingWifi.RecordWifiSample(LatestWifi);
                     }
 
                     LatestSnapshot = _monitor.Sample(s.SelectedAdapterId, _pingMs, _jitterMs, _lossPct, _pingOk);
@@ -547,6 +549,25 @@ namespace CryoNet
                                 };
                                 _ = FirewallAndQosService.ApplyRuleAsync(tempRule, s, includeQos: true);
                             }
+                        }
+                    }
+
+                    if (tick % 3 == 1 && s.AutomationBundles.Count > 0)
+                    {
+                        var bundleEval = AutomationBundles.EvaluateActiveBundles(s, LatestApps);
+                        foreach (var appBoost in bundleEval.BoostApps)
+                        {
+                            var rBoost = new AppNetworkRule { ExePath = appBoost.ExePath, AppName = appBoost.AppName, Priority = NetPriorityLevel.Highest };
+                            _ = FirewallAndQosService.ApplyRuleAsync(rBoost, s, includeQos: true);
+                        }
+                        foreach (var (appCap, capKbps) in bundleEval.CapApps)
+                        {
+                            var rCap = new AppNetworkRule { ExePath = appCap.ExePath, AppName = appCap.AppName, Priority = NetPriorityLevel.Low, UploadThrottleKbps = capKbps };
+                            _ = FirewallAndQosService.ApplyRuleAsync(rCap, s, includeQos: true);
+                        }
+                        foreach (string restoreExe in bundleEval.RestoreExes)
+                        {
+                            if (!s.AppRules.ContainsKey(restoreExe)) _ = FirewallAndQosService.ClearTemporaryQosAsync(restoreExe);
                         }
                     }
 
@@ -674,6 +695,7 @@ namespace CryoNet
                                 SettingsService.Instance.Save(notify: false);
                                 _ = FirewallAndQosService.ApplyRuleAsync(r, s, includeQos: false);
                                 SecurityRadar.RecordEvent("tamper_" + r.ExePath, TimeSpan.FromMinutes(15), RadarSeverity.Critical, "Tamper Guard", $"{r.AppName} binary changed", $"SHA-256 mismatch detected at {r.ExePath}", r.ExePath);
+                                _ = WebhookAlertService.SendAlertAsync(s, "wh_tamper_" + r.ExePath, "Tamper Alert", $"{r.AppName} binary changed", $"SHA-256 mismatch at {r.ExePath}");
                                 if (s.AlertsEnabled) _tray?.ShowNotification("CryoNet Hash Guard Alert", $"{r.AppName} executable changed on disk — outbound blocked.", isWarning: true);
                                 _ = Dispatcher.BeginInvoke(() => RulesUpdatedExternally?.Invoke());
                             }
@@ -732,6 +754,7 @@ namespace CryoNet
                     if (s.AlertsEnabled && s.AlertOnOutage && LatestPingStats.CurrentOutageStreak >= 3 &&
                         StartupAndAlertService.CanEmitAlert("ping_outage", TimeSpan.FromMinutes(3), nowUtc))
                     {
+                        _ = WebhookAlertService.SendAlertAsync(s, "wh_outage", "ISP Outage", $"Ping timeout to {s.PingTarget}", $"{LatestPingStats.CurrentOutageStreak} consecutive ICMP timeouts.");
                         _tray?.ShowNotification("CryoNet Ping Outage", $"{LatestPingStats.CurrentOutageStreak} consecutive ping timeouts to {s.PingTarget}.", isWarning: true);
                     }
 
@@ -1000,6 +1023,8 @@ namespace CryoNet
 
             _mainWindow.Activate();
         }
+
+        public IReadOnlyList<WifiTelemetrySample> GetWifiHistory() => _pingWifi.GetWifiHistory();
 
         public void NotifyRulesUpdated() => RulesUpdatedExternally?.Invoke();
 

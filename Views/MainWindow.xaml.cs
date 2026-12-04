@@ -360,6 +360,8 @@ namespace CryoNet.Views
             ChkAlertOutage.IsChecked = s.AlertOnOutage;
             ChkAlertHotspot.IsChecked = s.AlertOnHotspotJoin;
             ChkAlertUpdate.IsChecked = s.AlertOnUpdate;
+            ChkWebhookAlerts.IsChecked = s.WebhookAlertsEnabled;
+            TxtWebhookUrl.Text = s.WebhookUrl;
             SelectTag(CmbLedMode, s.KeyboardLedMode.ToString());
             SelectTag(CmbTheme, s.Theme);
             SelectTag(CmbAccent, s.AccentPreset);
@@ -483,6 +485,7 @@ namespace CryoNet.Views
                 TxtWifiDetails.Text = wifi.IsConnected
                     ? $"SSID: {wifi.Ssid}  ·  Signal: {wifi.SignalPercent}%\nRadio: {wifi.RadioType}  ·  Channel: {wifi.Channel}\nSpeed: ↓ {wifi.ReceiveRateMbps} / ↑ {wifi.TransmitRateMbps}"
                     : LocalizationService.Get("Wifi_NotConnected");
+                RenderWifiHistoryChart();
             }
         }
 
@@ -2469,6 +2472,7 @@ namespace CryoNet.Views
             PnlRulesFiltersGroup.Visibility = showFilters ? Visibility.Visible : Visibility.Collapsed;
             PnlRulesQuotasGroup.Visibility = showQuotas ? Visibility.Visible : Visibility.Collapsed;
             PnlRulesPortsGroup.Visibility = showQuotas ? Visibility.Visible : Visibility.Collapsed;
+            if (showQuotas) RefreshAutomationBundlesUi();
             PnlRulesSecurityGroup.Visibility = showSec ? Visibility.Visible : Visibility.Collapsed;
             if (showSec) RefreshSecurityRadar();
         }
@@ -2827,8 +2831,182 @@ namespace CryoNet.Views
             s.AlertOnOutage = ChkAlertOutage.IsChecked == true;
             s.AlertOnHotspotJoin = ChkAlertHotspot.IsChecked == true;
             s.AlertOnUpdate = ChkAlertUpdate.IsChecked == true;
+            s.WebhookAlertsEnabled = ChkWebhookAlerts.IsChecked == true;
+            s.WebhookUrl = TxtWebhookUrl.Text.Trim();
             SettingsService.Instance.Save();
             RefreshSettingsHealthPills();
+        }
+
+        private void RenderWifiHistoryChart()
+        {
+            var hist = App.CurrentApp?.GetWifiHistory();
+            if (hist == null || hist.Count < 2) return;
+            double w = WifiHistoryCanvas.ActualWidth > 10 ? WifiHistoryCanvas.ActualWidth : 540;
+            double h = WifiHistoryCanvas.ActualHeight > 10 ? WifiHistoryCanvas.ActualHeight : 44;
+            LineWifiSignal.Points = BuildPoints(hist.Select(x => (double)x.SignalPercent).ToArray(), w, h, 100);
+            double maxRate = Math.Max(100, hist.Max(x => Math.Max(x.RxMbps, x.TxMbps)));
+            LineWifiRate.Points = BuildPoints(hist.Select(x => x.RxMbps).ToArray(), w, h, maxRate);
+        }
+
+        private void BtnCommandPalette_Click(object sender, RoutedEventArgs e) => OpenCommandPalette();
+
+        private void OpenCommandPalette()
+        {
+            var win = new CommandPaletteWindow { Owner = this };
+            if (win.ShowDialog() == true && !string.IsNullOrWhiteSpace(win.ExecutedCommandText))
+            {
+                _ = ExecutePaletteCommandAsync(win.ExecutedCommandText);
+            }
+        }
+
+        private async Task ExecutePaletteCommandAsync(string raw)
+        {
+            var cmd = CommandPaletteService.ParseCommand(raw);
+            var s = SettingsService.Instance.Current;
+            switch (cmd.Kind)
+            {
+                case PaletteActionKind.BlockApp:
+                case PaletteActionKind.AllowApp:
+                case PaletteActionKind.CapApp:
+                    var apps = App.CurrentApp?.LatestApps ?? Array.Empty<AppNetworkEntry>();
+                    var match = apps.FirstOrDefault(a => a.AppName.Contains(cmd.Target, StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(a.ExePath));
+                    if (match == null) { TxtFooterStatus.Text = $"Palette: app '{cmd.Target}' not active"; return; }
+                    if (!s.AppRules.TryGetValue(match.ExePath, out var rule))
+                    {
+                        rule = new AppNetworkRule { ExePath = match.ExePath, AppName = match.AppName };
+                        s.AppRules[match.ExePath] = rule;
+                    }
+                    if (cmd.Kind == PaletteActionKind.BlockApp) rule.Action = NetRuleAction.Block;
+                    else if (cmd.Kind == PaletteActionKind.AllowApp) rule.Action = NetRuleAction.Allow;
+                    else { rule.Action = NetRuleAction.Allow; rule.ThrottleKbps = cmd.NumericArg; rule.UploadThrottleKbps = cmd.NumericArg; }
+                    SettingsService.Instance.Save();
+                    await FirewallAndQosService.ApplyRuleAsync(rule, s, includeQos: cmd.Kind == PaletteActionKind.CapApp);
+                    TxtFooterStatus.Text = $"Palette: {cmd.Kind} -> {match.AppName}";
+                    break;
+                case PaletteActionKind.FocusMinutes:
+                    if (App.CurrentApp != null) await App.CurrentApp.ToggleFocusReserveAsync(cmd.NumericArg);
+                    TxtFooterStatus.Text = $"Palette: Focus {cmd.NumericArg}m toggled";
+                    break;
+                case PaletteActionKind.DnsPreset:
+                    var preset = DnsService.Presets.FirstOrDefault(p => p.Id.Contains(cmd.Target, StringComparison.OrdinalIgnoreCase) || p.Name.Contains(cmd.Target, StringComparison.OrdinalIgnoreCase));
+                    var nic = NetworkMonitorService.GetAdapters().FirstOrDefault(a => a.IsUp);
+                    if (preset != null && nic != null)
+                    {
+                        bool ok = await Task.Run(() => DnsService.ApplyPreset(nic.Name, preset, ChkEnableDoh.IsChecked == true));
+                        TxtFooterStatus.Text = ok ? $"Palette: DNS -> {preset.Name}" : "DNS change requires Admin";
+                    }
+                    break;
+                case PaletteActionKind.FreezeToggle:
+                    if (App.CurrentApp != null) await App.CurrentApp.ToggleKillSwitchAsync(cmd.BoolArg);
+                    BtnFreezeToggle.Content = LocalizationService.Get(s.KillSwitchActive ? "Tb_Unfreeze" : "Tb_Freeze");
+                    break;
+                case PaletteActionKind.ThemeSwitch:
+                    string th = cmd.Target switch
+                    {
+                        "nord" => "Nord",
+                        "dark" => "Dark",
+                        "cryotray" => "CryoTray",
+                        "cryoutils" => "CryoUtils",
+                        "midnight" => "Midnight",
+                        "warmpaper" => "WarmPaper",
+                        "light" => "Light",
+                        _ => "Nord"
+                    };
+                    s.Theme = th;
+                    SettingsService.Instance.Save();
+                    ThemeService.Apply(th, s.AccentPreset, s.BorderColorPreset);
+                    SelectTag(CmbTheme, th);
+                    TxtFooterStatus.Text = $"Palette: Theme -> {th}";
+                    break;
+                case PaletteActionKind.TraceHost:
+                    TabMonitor.IsChecked = true;
+                    TxtVisualTraceResult.Visibility = Visibility.Visible;
+                    var hops = await PingAndWifiService.RunVisualTracerouteAsync(cmd.Target);
+                    TxtVisualTraceResult.Text = string.Join(Environment.NewLine, hops.Select(h => $"{h.HopNumber,2}. {h.IpAddress,-15} | {h.AvgMs}ms"));
+                    break;
+                case PaletteActionKind.SwitchTab:
+                    if (cmd.Target.StartsWith("mon")) TabMonitor.IsChecked = true;
+                    else if (cmd.Target.StartsWith("gam")) TabGame.IsChecked = true;
+                    else if (cmd.Target.StartsWith("app")) TabApps.IsChecked = true;
+                    else if (cmd.Target.StartsWith("rul") || cmd.Target.StartsWith("fil")) TabRules.IsChecked = true;
+                    else if (cmd.Target.StartsWith("sta")) TabStats.IsChecked = true;
+                    else if (cmd.Target.StartsWith("dns") || cmd.Target.StartsWith("wif")) TabDns.IsChecked = true;
+                    else if (cmd.Target.StartsWith("hot")) TabHotspot.IsChecked = true;
+                    else if (cmd.Target.StartsWith("set")) TabSettings.IsChecked = true;
+                    break;
+            }
+        }
+
+        private async void BtnTestWebhook_Click(object sender, RoutedEventArgs e)
+        {
+            var s = SettingsService.Instance.Current;
+            s.WebhookUrl = TxtWebhookUrl.Text.Trim();
+            SettingsService.Instance.Save(notify: false);
+            var res = await WebhookAlertService.SendAlertAsync(s, "test_webhook", "Test Alert", "CryoNet Away-Mode Webhook Ready", "Test alert from CryoNet Settings.", bypassCooldown: true);
+            TxtFooterStatus.Text = res.Ok ? "Webhook test delivered ✓" : $"Webhook test failed: {res.Detail}";
+        }
+
+        private void BtnSeedBundles_Click(object sender, RoutedEventArgs e)
+        {
+            var s = SettingsService.Instance.Current;
+            foreach (var tpl in AppAutomationBundleService.CreateSeedTemplates())
+            {
+                if (!s.AutomationBundles.Any(b => b.TriggerProcess.Equals(tpl.TriggerProcess, StringComparison.OrdinalIgnoreCase)))
+                {
+                    s.AutomationBundles.Add(tpl);
+                }
+            }
+            SettingsService.Instance.Save();
+            RefreshAutomationBundlesUi();
+            TxtFooterStatus.Text = "Seeded OBS, CS2 & Zoom automation bundles";
+        }
+
+        private void BtnAddBundle_Click(object sender, RoutedEventArgs e)
+        {
+            var s = SettingsService.Instance.Current;
+            int cap = int.TryParse(TxtBundleCapKbps.Text, out int c) ? Math.Max(32, c) : 250;
+            s.AutomationBundles.Add(new AppAutomationBundle
+            {
+                Name = string.IsNullOrWhiteSpace(TxtBundleName.Text) ? "Custom Bundle" : TxtBundleName.Text.Trim(),
+                TriggerProcess = TxtBundleTrigger.Text.Trim(),
+                BoostExesCsv = TxtBundleBoost.Text.Trim(),
+                CapExesCsv = TxtBundleCap.Text.Trim(),
+                CapKbps = cap,
+                Enabled = true
+            });
+            SettingsService.Instance.Save();
+            RefreshAutomationBundlesUi();
+        }
+
+        private void BtnToggleBundle_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is not Button b || b.Tag is not string id) return;
+            var item = SettingsService.Instance.Current.AutomationBundles.FirstOrDefault(x => x.Id == id);
+            if (item == null) return;
+            item.Enabled = !item.Enabled;
+            SettingsService.Instance.Save();
+            RefreshAutomationBundlesUi();
+        }
+
+        private void BtnDeleteBundle_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is not Button b || b.Tag is not string id) return;
+            SettingsService.Instance.Current.AutomationBundles.RemoveAll(x => x.Id == id);
+            SettingsService.Instance.Save();
+            RefreshAutomationBundlesUi();
+        }
+
+        private void RefreshAutomationBundlesUi()
+        {
+            var list = SettingsService.Instance.Current.AutomationBundles;
+            LstAutomationBundles.ItemsSource = list.Select(b => new
+            {
+                b.Id,
+                Title = $"{b.Name} (Trigger: {b.TriggerProcess})",
+                Summary = $"Boost: {b.BoostExesCsv} · Cap ({b.CapKbps}K): {b.CapExesCsv}",
+                ToggleText = b.Enabled ? "Disable" : "Enable"
+            }).ToList();
+            TxtEmptyBundles.Visibility = list.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         }
 
         private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
@@ -2847,6 +3025,12 @@ namespace CryoNet.Views
                     Key.D8 or Key.NumPad8 => TabSettings,
                     _ => null
                 };
+                if (e.Key == Key.K)
+                {
+                    OpenCommandPalette();
+                    e.Handled = true;
+                    return;
+                }
                 if (targetTab != null)
                 {
                     targetTab.IsChecked = true;

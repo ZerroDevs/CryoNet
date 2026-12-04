@@ -215,6 +215,17 @@ namespace CryoNet.Models
         public bool Enabled { get; set; } = true;
     }
 
+    public sealed class AppAutomationBundle
+    {
+        public string Id { get; set; } = Guid.NewGuid().ToString("N")[..8];
+        public string Name { get; set; } = "";
+        public string TriggerProcess { get; set; } = ""; // e.g. obs64, cs2, zoom
+        public string BoostExesCsv { get; set; } = "";   // e.g. obs64,discord
+        public string CapExesCsv { get; set; } = "";     // e.g. steam,onedrive
+        public int CapKbps { get; set; } = 250;
+        public bool Enabled { get; set; } = true;
+    }
+
     public sealed class NetSettings
     {
         public string Theme { get; set; } = "Nord"; // Nord, Dark, CryoTray, CryoUtils, Midnight, WarmPaper, Light, System
@@ -334,5 +345,8 @@ namespace CryoNet.Models
         public List<NetPortPresetRule> PortPriorityRules { get; set; } = new();
         public List<IpBlocklistSource> IpBlocklists { get; set; } = new();
         public Dictionary<string, HotspotClientRule> HotspotClients { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+        public List<AppAutomationBundle> AutomationBundles { get; set; } = new();
+        public bool WebhookAlertsEnabled { get; set; } = false;
+        public string WebhookUrl { get; set; } = "";
     }
 }

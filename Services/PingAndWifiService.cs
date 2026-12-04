@@ -8,11 +8,19 @@ using CryoNet.Models;
 
 namespace CryoNet.Services
 {
+    public sealed class WifiTelemetrySample
+    {
+        public int SignalPercent { get; init; }
+        public double RxMbps { get; init; }
+        public double TxMbps { get; init; }
+    }
+
     public sealed class PingAndWifiService
     {
         private readonly object _gate = new();
         private readonly Queue<int> _samples = new();
         private readonly Queue<int> _longSamples = new();
+        private readonly Queue<WifiTelemetrySample> _wifiHistory = new();
         private int _sent;
         private int _received;
         private int _lost;
@@ -24,6 +32,33 @@ namespace CryoNet.Services
         private int _outages5Plus;
         private int _curOutageStreak;
         private int _longestOutageStreak;
+
+        public void RecordWifiSample(WifiStatusInfo wifi)
+        {
+            var sample = new WifiTelemetrySample
+            {
+                SignalPercent = wifi.IsConnected ? Math.Clamp(wifi.SignalPercent, 0, 100) : 0,
+                RxMbps = wifi.IsConnected ? ParseMbps(wifi.ReceiveRateMbps) : 0,
+                TxMbps = wifi.IsConnected ? ParseMbps(wifi.TransmitRateMbps) : 0
+            };
+            lock (_gate)
+            {
+                _wifiHistory.Enqueue(sample);
+                while (_wifiHistory.Count > 60) _wifiHistory.Dequeue();
+            }
+        }
+
+        public List<WifiTelemetrySample> GetWifiHistory()
+        {
+            lock (_gate) return _wifiHistory.ToList();
+        }
+
+        private static double ParseMbps(string text)
+        {
+            if (string.IsNullOrWhiteSpace(text)) return 0;
+            var num = new string(text.TakeWhile(c => char.IsDigit(c) || c == '.').ToArray());
+            return double.TryParse(num, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double v) ? v : 0;
+        }
 
         public async Task<(int PingMs, int JitterMs, int LossPercent, bool Reachable)> ProbePingAsync(string host)
         {

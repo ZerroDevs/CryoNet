@@ -674,6 +674,37 @@ namespace CryoNet.Tests
                 finally { try { Directory.Delete(tmpDir, true); } catch { } }
             });
 
+            Test("Wave 9: CommandPalette, AppAutomationBundles, Wi-Fi link history, and Webhook payload work", () =>
+            {
+                var p1 = CommandPaletteService.ParseCommand("cap steam 500");
+                AssertTrue(p1.Kind == PaletteActionKind.CapApp && p1.Target == "steam" && p1.NumericArg == 500);
+                var p2 = CommandPaletteService.ParseCommand("theme nord");
+                AssertTrue(p2.Kind == PaletteActionKind.ThemeSwitch && p2.Target == "nord");
+                AssertTrue(CommandPaletteService.FilterSuggestions("focus").Count >= 1);
+
+                var s = new NetSettings();
+                s.AutomationBundles.AddRange(AppAutomationBundleService.CreateSeedTemplates());
+                var bundleSvc = new AppAutomationBundleService();
+                var activeApps = new List<AppNetworkEntry>
+                {
+                    new() { AppName = "obs64", ExePath = @"C:\obs64.exe", ProcessId = 101 },
+                    new() { AppName = "discord", ExePath = @"C:\discord.exe", ProcessId = 102 },
+                    new() { AppName = "steam", ExePath = @"C:\steam.exe", ProcessId = 103 }
+                };
+                var evRun = bundleSvc.EvaluateActiveBundles(s, activeApps);
+                AssertTrue(evRun.BoostApps.Count == 2 && evRun.CapApps.Count == 1 && evRun.CapApps[0].CapKbps == 250);
+                var evExit = bundleSvc.EvaluateActiveBundles(s, new List<AppNetworkEntry> { activeApps[2] });
+                AssertTrue(evExit.RestoreExes.Count == 3);
+
+                var pw = new PingAndWifiService();
+                pw.RecordWifiSample(new WifiStatusInfo { IsConnected = true, SignalPercent = 82, ReceiveRateMbps = "866 Mbps", TransmitRateMbps = "433 Mbps" });
+                var wh = pw.GetWifiHistory();
+                AssertTrue(wh.Count == 1 && wh[0].SignalPercent == 82 && wh[0].RxMbps > 800);
+
+                string json = WebhookAlertService.BuildPayloadJson("ISP Outage", "WAN Timeout", "3 timeouts", DateTime.UtcNow);
+                AssertTrue(json.Contains("ISP Outage") && json.Contains("WAN Timeout"));
+            });
+
             Console.WriteLine($"CHECKS={_checks} FAILURES={_failures}");
             return _failures == 0 ? 0 : 1;
         }

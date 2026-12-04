@@ -182,4 +182,8 @@
     <sys:String x:Key="Mon_SpeedHistoryTitle">سجل اختبارات السرعة و Bufferbloat</sys:String>
     <sys:String x:Key="Stats_HeatmapTab">خريطة 24x7</sys:String>
     <sys:String x:Key="Stats_HeatmapDesc">خريطة استهلاك وازدحام الشبكة خلال 7 أيام × 24 ساعة (مرر على أي خلية للتفاصيل)</sys:String>
+    <sys:String x:Key="Rules_BundlesTitle">حزم الأتمتة الذكية للتطبيقات (تشغيل -&gt; أولوية + تحديد)</sys:String>
+    <sys:String x:Key="Wifi_HistoryTitle">مخطط إشارة Wi-Fi وسرعة الربط المباشرة</sys:String>
+    <sys:String x:Key="Set_WebhookAlerts">تنبيهات Webhook عن بُعد (Discord / رابط مخصص عند انقطاع الإنترنت أو التلاعب)</sys:String>
+    <sys:String x:Key="Set_WebhookTest">اختبار Webhook</sys:String>
 </ResourceDictionary>
