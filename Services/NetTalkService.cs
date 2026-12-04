@@ -33,7 +33,7 @@ namespace CryoNet.Services
                 _udp.Client.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.ReuseAddress, true);
                 _udp.Client.Bind(new IPEndPoint(IPAddress.Any, _port));
                 _udp.EnableBroadcast = true;
-                _udp.Ttl = 1; // cFosSpeed net_talk TTL=1 local subnet only
+                _udp.Ttl = 1; // net_talk TTL=1 local subnet only
                 _cts = new CancellationTokenSource();
                 _ = Task.Run(() => ReceiveLoopAsync(_udp, _cts.Token));
             }

@@ -18,7 +18,7 @@ using ZXing.QrCode;
 namespace CryoNet.Services
 {
     /// <summary>
-    /// Connectify-inspired native Windows Hotspot, QR join code, connected client manager,
+    /// Native Windows Hotspot, QR join code, connected client manager,
     /// per-device firewall/gaming control, and hotspot DNS/ad-blocker service.
     /// </summary>
     public static class HotspotService

@@ -65,7 +65,7 @@
                 </ScrollViewer>
             </Border>
 
-            <!-- NetLimiter & cFosSpeed Global Control Strip -->
+            <!-- Global Control Strip -->
             <Border Grid.Row="2" Background="{DynamicResource InsetBackgroundBrush}" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="0,0,0,1" Padding="12,5">
                 <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
@@ -213,7 +213,7 @@
                             </StackPanel>
                         </Border>
 
-                        <!-- cFosSpeed TCP Stack, RWIN & Path-MTU Optimizer -->
+                        <!-- TCP Stack, RWIN & Path-MTU Optimizer -->
                         <Border Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1" CornerRadius="4" Padding="10,8" Margin="0,0,0,10">
                             <DockPanel>
                                 <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center">
@@ -246,7 +246,7 @@
                     </StackPanel>
                 </ScrollViewer>
 
-                <!-- 1B. CFOSSPEED GAME ANALYZER (5-MIN TELEMETRY & BOTTLENECK DIAGNOSIS) + NET-TALK PEERS -->
+                <!-- 1B. GAME ANALYZER (5-MIN TELEMETRY & BOTTLENECK DIAGNOSIS) + NET-TALK PEERS -->
                 <ScrollViewer x:Name="PanelGame" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" Padding="14,12">
                     <StackPanel>
                         <Border x:Name="BannerGameDiag" Background="#162920" BorderBrush="#2E6B47" BorderThickness="1" CornerRadius="4" Padding="10,8" Margin="0,0,0,10">
@@ -356,7 +356,7 @@
                     </StackPanel>
                 </ScrollViewer>
 
-                <!-- 2. NETLIMITER APPS TREE + INFO VIEW & LIVE CHART DRAWER -->
+                <!-- 2. APPS TREE + INFO VIEW & LIVE CHART DRAWER -->
                 <Grid x:Name="PanelApps" Visibility="Collapsed" Margin="12,10,12,10">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*"/>
@@ -473,7 +473,7 @@
                         </ScrollViewer>
                     </Grid>
 
-                    <!-- Right: NetLimiter Info View Drawer + Live Selected Entity Chart -->
+                    <!-- Right: Info View Drawer + Live Selected Entity Chart -->
                     <Border Grid.Column="2" Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1" CornerRadius="4" Padding="10">
                         <Grid>
                             <Grid.RowDefinitions>
@@ -671,10 +671,10 @@
                             </StackPanel>
                         </Border>
 
-                        <!-- cFosSpeed Port-Range Prioritization Card -->
+                        <!-- Port-Range Prioritization Card -->
                         <Border Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1" CornerRadius="4" Padding="10" Margin="0,0,0,10">
                             <StackPanel>
-                                <TextBlock Text="Port &amp; L7 Protocol Prioritization (cFosSpeed Syntax: 80,443,1000:1010)" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12" FontWeight="SemiBold" Margin="0,0,0,8"/>
+                                <TextBlock Text="Port &amp; L7 Protocol Prioritization (Syntax: 80,443,1000:1010)" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12" FontWeight="SemiBold" Margin="0,0,0,8"/>
                                 <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
                                     <TextBox x:Name="TxtPortName" Background="{DynamicResource InputBackgroundBrush}" Foreground="{DynamicResource TextPrimaryBrush}" BorderBrush="{DynamicResource InputBorderBrush}" Width="110" Padding="6,4" FontSize="10.5" Text="VoIP / RTP" Margin="0,0,6,0"/>
                                     <TextBox x:Name="TxtPortSpec" Background="{DynamicResource InputBackgroundBrush}" Foreground="{DynamicResource TextPrimaryBrush}" BorderBrush="{DynamicResource InputBorderBrush}" Width="140" Padding="6,4" FontSize="10.5" Text="3478:3497,5060" Margin="0,0,6,0"/>
@@ -710,7 +710,7 @@
                             </StackPanel>
                         </Border>
 
-                        <!-- cFosSpeed IP Blocklist Loader (ipfilter.dat / ProtoWall) -->
+                        <!-- IP Blocklist Loader (ipfilter.dat / ProtoWall) -->
                         <Border Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1" CornerRadius="4" Padding="10">
                             <StackPanel>
                                 <DockPanel Margin="0,0,0,6">
@@ -971,7 +971,7 @@
                     </StackPanel>
                 </ScrollViewer>
 
-                <!-- 6. CONNECTIFY-INSPIRED HOTSPOT PANEL -->
+                <!-- 6. HOTSPOT PANEL -->
                 <ScrollViewer x:Name="PanelHotspot" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" Padding="14,12">
                     <StackPanel>
                         <Border Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource AccentBrush}" BorderThickness="1" CornerRadius="4" Padding="12" Margin="0,0,0,10">

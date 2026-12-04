@@ -10,7 +10,7 @@
 
 ## 2. Game Analyzer, Shaping & TCP Tuning
 - **5-Minute Game Analyzer**: 300-sample rolling ring for Ping/Jitter, Total CPU % vs Peak Single-Core %, GPU 3D % + RAM %, Internet BW, and auto-diagnosis banner.
-- **5-Tier Priority & Port Expressions**: DSCP QoS (`Highest=48`, `High=46`, `Normal=0`, `Low=8`, `Lowest=2`) + cFosSpeed port-range rules (`80,443,1000:1010`), `FG Boost` foreground window prioritization, and `Favor Ping`.
+- **5-Tier Priority & Port Expressions**: DSCP QoS (`Highest=48`, `High=46`, `Normal=0`, `Low=8`, `Lowest=2`), port-range rules (`80,443,1000:1010`), `FG Boost` foreground window prioritization, and `Favor Ping`.
 - **Windows TCP / RWIN / MTU Optimizer**: Reads & optimizes TCP Auto-Tuning (RWIN), Congestion Provider, ECN, RSC, probe Path-MTU (`ping -f -l`), and active DNS cache warming.
 - **Built-in `spd` Console & `--cmd` CLI**: Interactive diagnostic bar (`cons`, `pingstat`, `netstat`, `prio`, `mtu`, `trim`, `flush`, `icsrepair`, `calibrate`, `help`).
 - **Net-Talk (`UDP 889`) & Phone Web Skin**: LAN subnet peer sharing (`TTL=1`) and responsive mobile HTML5 Web UI (`/`) on configured Remote API port.
@@ -22,10 +22,10 @@
 - **Long-Term Stats, Connection History & Realtime Log**: Persistent `%APPDATA%\CryoNet\stats.json` hourly breakdown + top Apps/IPs/Ports + CSV log export.
 - **Permissions PIN, JSON Backup & Memory Trim**: SHA-256 rule lock, JSON Backup/Restore, Scroll-Lock LED indicator, and off-UI `MemoryTrimService`.
 
-## 4. DNS/DoH Benchmark & Connectify-Style PC Hotspot
+## 4. DNS/DoH Benchmark & PC Wi-Fi Hotspot
 - **1-Click DNS/DoH Switcher + Check All**: 9 presets + 5-probe multi-server latency & stability scoring + Windows 11 DoH templates.
 - **Wi-Fi Spectrum Recommender (`2.4 / 5 / 6 GHz`)**: Scans nearby BSSIDs and recommends the least-congested channel.
-- **PC Wi-Fi Hotspot**: SoftAP starter (Ethernet, Wi-Fi, VPN, USB tether), ZXing QR code join, ARP/MAC OUI client inspector, per-device Internet/Gaming toggles, Boot/Wake Auto-Start, and 1-click **Windows ICS Repair (`cFosICS`)**.
+- **PC Wi-Fi Hotspot**: SoftAP starter (Ethernet, Wi-Fi, VPN, USB tether), ZXing QR code join, ARP/MAC OUI client inspector, per-device Internet/Gaming toggles, Boot/Wake Auto-Start, and 1-click **Windows ICS Repair (`SharedAccess + icssvc`)**.
 
 ## 5. Self-Updater & Installers
 - **GitHub Releases Self-Updater**: `Stable`/`Beta` channels, `vX -> vY` upgrade with `%` progress, Cancel, SHA-256 verification, verified rollback backup/restore, and `Successfully updated from vX to vY!` completion banner.

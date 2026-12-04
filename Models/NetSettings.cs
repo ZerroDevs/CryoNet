@@ -191,7 +191,7 @@ namespace CryoNet.Models
         public string CustomDnsPrimary { get; set; } = "1.1.1.2";
         public string CustomDnsSecondary { get; set; } = "1.0.0.2";
 
-        // NetLimiter-style global traffic controls & security
+        // Global traffic controls & security
         public bool GlobalBlockerEnabled { get; set; } = true;
         public bool GlobalLimiterEnabled { get; set; } = true;
         public bool GlobalPriorityEnabled { get; set; } = true;
@@ -204,7 +204,7 @@ namespace CryoNet.Models
         public int RemoteAdminPort { get; set; } = 9845;
         public string RemoteAdminToken { get; set; } = "";
 
-        // cFosSpeed Traffic Shaping & Diagnostics toggles
+        // Traffic Shaping & Diagnostics toggles
         public bool FavorPingMode { get; set; } = false;
         public bool ForegroundBoostEnabled { get; set; } = false;
         public bool AutoDnsRefreshEnabled { get; set; } = false;

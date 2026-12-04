@@ -1455,7 +1455,7 @@ namespace CryoNet.Views
             if (TabHotspot.IsChecked == true) _ = RefreshHotspotStateAsync();
         }
 
-        // ==================== CFOSSPEED GAME ANALYZER, WIFI SPECTRUM, TCP & BACKUP ====================
+        // ==================== GAME ANALYZER, WIFI SPECTRUM, TCP & BACKUP ====================
 
         private void RenderGameAnalyzer()
         {
