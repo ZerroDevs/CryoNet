@@ -193,4 +193,7 @@
     <sys:String x:Key="Tb_Snooze15">Snooze 15m</sys:String>
     <sys:String x:Key="Mon_ProtocolShareTitle">Live Protocol Share (TCP / UDP / QUIC)</sys:String>
     <sys:String x:Key="Stats_ExportIspReport">ISP Report (HTML)</sys:String>
+    <sys:String x:Key="Mon_AutopilotBtn">Optimize Internet</sys:String>
+    <sys:String x:Key="Mon_ShapingQueueTitle">Live Shaping Queue (High / Normal / Low)</sys:String>
+    <sys:String x:Key="Dns_MediumMtuTitle">Connection Medium &amp; Auto-MTU Optimizer</sys:String>
 </ResourceDictionary>

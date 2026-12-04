@@ -368,6 +368,9 @@ namespace CryoNet.Views
             ChkWebhookLanIntruder.IsChecked = s.WebhookNotifyLanIntruder;
             ChkMicroDvrEnabled.IsChecked = s.MicroDvrEnabled;
             ChkBurstGuardEnabled.IsChecked = s.BurstGuardEnabled;
+            SelectTag(CmbConnectionMedium, s.ConnectionMedium);
+            TxtMtuStatus.Text = $"Recommended MTU ({s.ConnectionMedium}): {CfosPlusEngineService.GetRecommendedMtu(s.ConnectionMedium)} bytes";
+            ApplySimpleProUi(s.SimpleUiMode);
             SelectTag(CmbLedMode, s.KeyboardLedMode.ToString());
             SelectTag(CmbTheme, s.Theme);
             SelectTag(CmbAccent, s.AccentPreset);
@@ -582,6 +585,130 @@ namespace CryoNet.Views
 
             var sn = App.CurrentApp?.RuleSnooze;
             BtnSnoozeToggle.Content = sn?.IsActive == true ? $"Snooze {sn.GetRemainingLabel()}" : LocalizationService.Get("Tb_Snooze15");
+
+            var qd = CfosPlusEngineService.ComputeQueueDistribution(apps ?? Array.Empty<AppNetworkEntry>());
+            ColQueueHigh.Width = new GridLength(Math.Max(0.05, qd.HighPct), GridUnitType.Star);
+            ColQueueNormal.Width = new GridLength(Math.Max(0.05, qd.NormalPct), GridUnitType.Star);
+            ColQueueLow.Width = new GridLength(Math.Max(0.0, qd.LowPct), GridUnitType.Star);
+            TxtQueueSummary.Text = $"High {qd.HighPct}% · Normal {qd.NormalPct}% · Low {qd.LowPct}%";
+
+            var appRef = App.CurrentApp;
+            if (appRef != null)
+            {
+                var snap = appRef.LatestSnapshot;
+                var diag = CfosPlusEngineService.DiagnoseLatencyAndGrade(
+                    appRef.LatestPingStats.MinMs,
+                    snap.PingMs,
+                    snap.JitterMs,
+                    snap.LossPercent,
+                    appRef.GatewayWatchdog.CurrentState,
+                    appRef.GatewayWatchdog.LastGatewayMs,
+                    apps ?? Array.Empty<AppNetworkEntry>());
+                TxtHealthGradeBadge.Text = diag.GradeLabel;
+                TxtPingDiagnosis.Text = diag.DiagnosisText;
+                _suspectHogExe = diag.SuspectApp?.ExePath ?? "";
+                BtnCapSuspect.Visibility = !string.IsNullOrEmpty(_suspectHogExe) && diag.Grade is not ("A+" or "A")
+                    ? Visibility.Visible
+                    : Visibility.Collapsed;
+
+                if (appRef.WinDivert.IsRunning)
+                {
+                    var wt = appRef.WinDivert.GetTelemetrySnapshot();
+                    BtnPacketEnginePill.Content = $"Fast-Lane · {wt.FastLanePerSec} ACK/s";
+                }
+                else
+                {
+                    BtnPacketEnginePill.Content = WinDivertShaperService.IsDriverAvailable ? "WinDivert Ready" : "Windows QoS";
+                }
+            }
+        }
+
+        private string _suspectHogExe = "";
+
+        private void ApplySimpleProUi(bool simple)
+        {
+            BtnSimpleProMode.Content = simple ? "Simple" : "Pro";
+            var proVis = simple ? Visibility.Collapsed : Visibility.Visible;
+            TabGame.Visibility = proVis;
+            TabRules.Visibility = proVis;
+            if (simple && (TabGame.IsChecked == true || TabRules.IsChecked == true))
+            {
+                TabMonitor.IsChecked = true;
+            }
+        }
+
+        private void BtnSimpleProMode_Click(object sender, RoutedEventArgs e)
+        {
+            var s = SettingsService.Instance.Current;
+            s.SimpleUiMode = !s.SimpleUiMode;
+            SettingsService.Instance.Save(notify: false);
+            ApplySimpleProUi(s.SimpleUiMode);
+            TxtFooterStatus.Text = s.SimpleUiMode ? "Simple Mode active — clean essentials view" : "Pro Mode active — all advanced tools visible";
+        }
+
+        private async void BtnCapSuspect_Click(object sender, RoutedEventArgs e)
+        {
+            if (string.IsNullOrWhiteSpace(_suspectHogExe)) return;
+            var s = SettingsService.Instance.Current;
+            if (!s.AppRules.TryGetValue(_suspectHogExe, out var rule))
+            {
+                rule = new AppNetworkRule { ExePath = _suspectHogExe, AppName = System.IO.Path.GetFileNameWithoutExtension(_suspectHogExe) };
+                s.AppRules[_suspectHogExe] = rule;
+            }
+            rule.ThrottleKbps = 250;
+            rule.UploadThrottleKbps = 128;
+            SettingsService.Instance.Save();
+            await FirewallAndQosService.ApplyRuleAsync(rule, s, includeQos: true);
+            TxtFooterStatus.Text = $"Capped suspect hog {rule.AppName} to 250 KB/s";
+        }
+
+        private async void BtnAutopilotOptimize_Click(object sender, RoutedEventArgs e)
+        {
+            BtnAutopilotOptimize.IsEnabled = false;
+            try
+            {
+                var s = SettingsService.Instance.Current;
+                TxtFooterStatus.Text = "Autopilot: Discovering Path MTU...";
+                int mtu = await CfosPlusEngineService.DiscoverPathMtuAsync(s.PingTarget);
+                TxtMtuStatus.Text = $"Discovered optimal Path MTU: {mtu} bytes";
+
+                TxtFooterStatus.Text = "Autopilot: Running quick line calibration...";
+                var cal = await LineCalibrationService.RunCalibrationAsync(s.PingTarget);
+                if (cal.DownloadMbps > 0)
+                {
+                    s.CalibratedDownloadKbps = (int)Math.Round(cal.DownloadMbps * 1000);
+                    s.CalibratedUploadKbps = (int)Math.Round(cal.UploadMbps * 1000);
+                }
+                s.AdaptiveBufferbloatEnabled = true;
+                s.FavorPingMode = true;
+                s.ForegroundBoostEnabled = true;
+                if (WinDivertShaperService.IsDriverAvailable) s.WinDivertEnabled = true;
+                SettingsService.Instance.Save();
+                await FirewallAndQosService.ApplyFavorPingCeilingAsync(s);
+                TxtFooterStatus.Text = $"Autopilot ready: MTU {mtu} · Line {cal.DownloadMbps:0.#}/{cal.UploadMbps:0.#} Mbps · Bufferbloat Guard ON";
+            }
+            finally
+            {
+                BtnAutopilotOptimize.IsEnabled = true;
+            }
+        }
+
+        private void BtnPacketEnginePill_Click(object sender, RoutedEventArgs e)
+        {
+            TabSettings.IsChecked = true;
+            TxtSettingsSearch.Text = "WinDivert";
+        }
+
+        private async void BtnScenarioCard_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is not Button btn || btn.Tag is not string tag || !Enum.TryParse<ShapingProfile>(tag == "Calls" ? "Streaming" : tag, out var profile)) return;
+            var s = SettingsService.Instance.Current;
+            if (tag == "Gaming") { s.FavorPingMode = true; s.ForegroundBoostEnabled = true; s.AdaptiveBufferbloatEnabled = true; }
+            else if (tag == "Calls") { s.FavorPingMode = true; s.BurstGuardEnabled = true; ChkBurstGuardEnabled.IsChecked = true; }
+            else if (tag == "MaxDownload") { s.FavorPingMode = false; s.AdaptiveBufferbloatEnabled = false; }
+            await ShapingProfileService.ApplyProfileAndSyncAsync(s, profile);
+            SettingsService.Instance.Save();
+            TxtFooterStatus.Text = $"Scenario applied: {tag}";
         }
 
         private async void BtnSnoozeToggle_Click(object sender, RoutedEventArgs e)
@@ -1174,6 +1301,28 @@ namespace CryoNet.Views
             finally
             {
                 BtnInfoLookupRdap.IsEnabled = true;
+            }
+        }
+
+        private async void BtnInfoProbeEndpoint_Click(object sender, RoutedEventArgs e)
+        {
+            var app = _cachedApps.FirstOrDefault(a => string.Equals(a.ExePath, _selectedAppExe, StringComparison.OrdinalIgnoreCase));
+            var conn = (!string.IsNullOrEmpty(_selectedConnKey)
+                ? app?.Connections.FirstOrDefault(c => c.ConnectionKey == _selectedConnKey)
+                : app?.Connections.FirstOrDefault(c => c.RemotePort > 0));
+            if (conn == null || string.IsNullOrEmpty(conn.RemoteAddr)) return;
+
+            BtnInfoProbeEndpoint.IsEnabled = false;
+            TxtInfoRdap.Visibility = Visibility.Visible;
+            TxtInfoRdap.Text = $"Probing 5x RTT to {conn.RemoteAddr}...";
+            try
+            {
+                var res = await CfosPlusEngineService.ProbeEndpointAsync(conn.RemoteAddr);
+                TxtInfoRdap.Text = res.Summary;
+            }
+            finally
+            {
+                BtnInfoProbeEndpoint.IsEnabled = true;
             }
         }
 
@@ -4546,6 +4695,33 @@ namespace CryoNet.Views
             for (int i = 0; i < count; i++)
             {
                 CollectUiStrings(System.Windows.Media.VisualTreeHelper.GetChild(root, i), sb);
+            }
+        }
+
+        private async void BtnDiscoverMtu_Click(object sender, RoutedEventArgs e)
+        {
+            BtnDiscoverMtu.IsEnabled = false;
+            TxtMtuStatus.Text = "Probing non-fragmenting Path MTU...";
+            try
+            {
+                int mtu = await CfosPlusEngineService.DiscoverPathMtuAsync(SettingsService.Instance.Current.PingTarget);
+                TxtMtuStatus.Text = $"Optimal Path MTU: {mtu} bytes (zero IP fragmentation)";
+                TxtFooterStatus.Text = $"Path MTU detected: {mtu} bytes";
+            }
+            finally
+            {
+                BtnDiscoverMtu.IsEnabled = true;
+            }
+        }
+
+        private void CmbConnectionMedium_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (_loading) return;
+            if (CmbConnectionMedium.SelectedItem is ComboBoxItem item && item.Tag is string med)
+            {
+                SettingsService.Instance.Current.ConnectionMedium = med;
+                SettingsService.Instance.Save(notify: false);
+                TxtMtuStatus.Text = $"Recommended MTU ({med}): {CfosPlusEngineService.GetRecommendedMtu(med)} bytes";
             }
         }
 

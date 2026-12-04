@@ -115,6 +115,7 @@
                         </StackPanel>
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
                             <Button x:Name="BtnCommandPalette" Content="Ctrl+K" Style="{StaticResource SecondaryBtn}" Padding="7,3" FontSize="9.5" FontFamily="Consolas" Click="BtnCommandPalette_Click" Margin="0,0,5,0" ToolTip="Command Palette (Ctrl+K)"/>
+                            <Button x:Name="BtnSimpleProMode" Content="Pro" Style="{StaticResource SecondaryBtn}" Padding="7,3" FontSize="9.5" Click="BtnSimpleProMode_Click" Margin="0,0,5,0" ToolTip="Switch between Simple Mode (clean essentials) and Pro Mode (all tools)"/>
                             <Button x:Name="BtnPinLockBadge" Content="🔓" Style="{StaticResource SecondaryBtn}" Padding="7,3" FontSize="10" Click="BtnPinLockBadge_Click" Margin="0,0,5,0" ToolTip="Permissions PIN Lock"/>
                             <Button x:Name="BtnFocusToggle" Content="{DynamicResource Tb_Focus30}" Style="{StaticResource SecondaryBtn}" Padding="8,4" FontSize="10" Click="BtnFocusToggle_Click" Margin="0,0,5,0" ToolTip="30-min Timed Focus Bandwidth Reserve"/>
                             <Button x:Name="BtnSnoozeToggle" Content="{DynamicResource Tb_Snooze15}" Style="{StaticResource SecondaryBtn}" Padding="8,4" FontSize="10" Click="BtnSnoozeToggle_Click" Margin="0,0,5,0" ToolTip="15-min Temporary Rule Snooze (Pause blocks/caps)"/>
@@ -169,10 +170,21 @@
                                             <TextBlock x:Name="TxtHeroConnection" Text="Active Internet" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="13.5" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
                                             <TextBlock x:Name="TxtHeroSub" Text="Live monitoring active" Foreground="{DynamicResource TextMutedBrush}" FontSize="10.5" Margin="0,2,0,0" TextTrimming="CharacterEllipsis"/>
                                             <TextBlock x:Name="TxtWatchdogStatus" Text="Dual-Probe Watchdog: Probing Router &amp; WAN..." Foreground="{DynamicResource SuccessBrush}" FontSize="10" FontWeight="SemiBold" Margin="0,3,0,0" TextTrimming="CharacterEllipsis"/>
+                                            <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
+                                                <TextBlock x:Name="TxtPingDiagnosis" Text="Connection clean — low latency &amp; zero bufferbloat" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="10" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                                                <Button x:Name="BtnCapSuspect" Content="Cap 250K" Style="{StaticResource DangerBtn}" Padding="6,1" FontSize="9" Click="BtnCapSuspect_Click" Margin="6,0,0,0" Visibility="Collapsed"/>
+                                            </StackPanel>
                                         </StackPanel>
-                                        <Border Grid.Column="1" Background="{DynamicResource InsetBackgroundBrush}" BorderBrush="{DynamicResource BorderStrongBrush}" BorderThickness="1" CornerRadius="6" Padding="11,5" VerticalAlignment="Center" Margin="8,0,0,0">
-                                            <TextBlock x:Name="TxtHeroPingBadge" Text="-- ms" Foreground="{DynamicResource SuccessBrush}" FontSize="12" FontWeight="Bold" FontFamily="Consolas"/>
-                                        </Border>
+                                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,0,0">
+                                            <Button x:Name="BtnAutopilotOptimize" Content="{DynamicResource Mon_AutopilotBtn}" Style="{StaticResource PrimaryBtn}" Padding="9,5" FontSize="10" Click="BtnAutopilotOptimize_Click" Margin="0,0,6,0" ToolTip="1-Click Autopilot: Auto-MTU + Calibration + Best DoH DNS + Bufferbloat Guard"/>
+                                            <Button x:Name="BtnPacketEnginePill" Content="Windows QoS" Style="{StaticResource SecondaryBtn}" Padding="8,5" FontSize="9.5" Click="BtnPacketEnginePill_Click" Margin="0,0,6,0" ToolTip="Packet Engine Status (Click to arm/install WinDivert ACK Fast-Lane)"/>
+                                            <Border Background="{DynamicResource SuccessBannerBgBrush}" BorderBrush="{DynamicResource SuccessBannerBorderBrush}" BorderThickness="1" CornerRadius="6" Padding="9,5" Margin="0,0,6,0">
+                                                <TextBlock x:Name="TxtHealthGradeBadge" Text="A+ Gaming" Foreground="{DynamicResource SuccessBannerTextBrush}" FontSize="10.5" FontWeight="Bold"/>
+                                            </Border>
+                                            <Border Background="{DynamicResource InsetBackgroundBrush}" BorderBrush="{DynamicResource BorderStrongBrush}" BorderThickness="1" CornerRadius="6" Padding="11,5">
+                                                <TextBlock x:Name="TxtHeroPingBadge" Text="-- ms" Foreground="{DynamicResource SuccessBrush}" FontSize="12" FontWeight="Bold" FontFamily="Consolas"/>
+                                            </Border>
+                                        </StackPanel>
                                     </Grid>
                                 </Grid>
                             </Border>
@@ -294,6 +306,43 @@
                                             <Border Grid.Column="2" Background="{DynamicResource SuccessBrush}"/>
                                         </Grid>
                                     </Border>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- Live Shaping Queue Meter (High / Normal / Low) + 1-Click Scenario Cards -->
+                            <Border Style="{StaticResource BentoCard}" Margin="0,0,0,10">
+                                <StackPanel>
+                                    <DockPanel Margin="0,0,0,6">
+                                        <TextBlock x:Name="TxtQueueSummary" Text="High 0% · Normal 100% · Low 0%" Foreground="{DynamicResource TextMutedBrush}" FontSize="9.5" FontFamily="Consolas" DockPanel.Dock="Right"/>
+                                        <TextBlock Text="{DynamicResource Mon_ShapingQueueTitle}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="11.5" FontWeight="SemiBold"/>
+                                    </DockPanel>
+                                    <Border Background="{DynamicResource InsetBackgroundBrush}" CornerRadius="4" Height="8" ClipToBounds="True" Margin="0,0,0,10">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition x:Name="ColQueueHigh" Width="*"/>
+                                                <ColumnDefinition x:Name="ColQueueNormal" Width="*"/>
+                                                <ColumnDefinition x:Name="ColQueueLow" Width="0"/>
+                                            </Grid.ColumnDefinitions>
+                                            <Border Grid.Column="0" Background="{DynamicResource SuccessBrush}"/>
+                                            <Border Grid.Column="1" Background="{DynamicResource DownloadBrush}"/>
+                                            <Border Grid.Column="2" Background="{DynamicResource WarnBannerTextBrush}"/>
+                                        </Grid>
+                                    </Border>
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="6"/>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="6"/>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="6"/>
+                                            <ColumnDefinition Width="*"/>
+                                        </Grid.ColumnDefinitions>
+                                        <Button Grid.Column="0" Content="🎮 Gaming" Style="{StaticResource SecondaryBtn}" Padding="6,6" FontSize="10" Tag="Gaming" Click="BtnScenarioCard_Click" ToolTip="Prioritize game UDP + ACKs, enable Favor Ping &amp; Bufferbloat Guard"/>
+                                        <Button Grid.Column="2" Content="🎙 Calls" Style="{StaticResource SecondaryBtn}" Padding="6,6" FontSize="10" Tag="Calls" Click="BtnScenarioCard_Click" ToolTip="Protect Discord/Zoom/Teams voice &amp; cap background updaters"/>
+                                        <Button Grid.Column="4" Content="📺 Stream" Style="{StaticResource SecondaryBtn}" Padding="6,6" FontSize="10" Tag="Streaming" Click="BtnScenarioCard_Click" ToolTip="Prioritize OBS/upload stability &amp; smooth bitrate"/>
+                                        <Button Grid.Column="6" Content="⬇ Max DL" Style="{StaticResource SecondaryBtn}" Padding="6,6" FontSize="10" Tag="MaxDownload" Click="BtnScenarioCard_Click" ToolTip="Unlock full line speed for bulk downloads"/>
+                                    </Grid>
                                 </StackPanel>
                             </Border>
 
@@ -803,6 +852,7 @@
                                             <TextBlock x:Name="TxtInfoRdap" Text="" Foreground="{DynamicResource AccentTextBrush}" FontSize="9" TextWrapping="Wrap" Margin="0,4,0,0" Visibility="Collapsed"/>
                                             <WrapPanel Margin="0,5,0,0">
                                                 <Button x:Name="BtnInfoLookupRdap" Content="{DynamicResource Info_LookupRdap}" Style="{StaticResource SecondaryBtn}" Padding="6,2" FontSize="9" Click="BtnInfoLookupRdap_Click" Margin="0,0,4,0"/>
+                                                <Button x:Name="BtnInfoProbeEndpoint" Content="Probe RTT" Style="{StaticResource SecondaryBtn}" Padding="6,2" FontSize="9" Click="BtnInfoProbeEndpoint_Click" Margin="0,0,4,0" ToolTip="Measure 5-ping RTT, jitter, loss &amp; Geo/ASN for this remote IP"/>
                                                 <Button x:Name="BtnInfoBlockRemoteIp" Content="{DynamicResource Info_BlockRemoteIp}" Style="{StaticResource DangerBtn}" Padding="6,2" FontSize="9" Click="BtnInfoBlockRemoteIp_Click"/>
                                             </WrapPanel>
                                         </StackPanel>
@@ -1567,6 +1617,27 @@
                 <!-- 5. DNS BENCHMARK + WI-FI PANEL -->
                 <ScrollViewer x:Name="PanelDns" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="12,10">
                     <StackPanel>
+                        <!-- Connection Medium & Auto-MTU Optimizer -->
+                        <Border Style="{StaticResource BentoCard}" Margin="0,0,0,10">
+                            <StackPanel>
+                                <DockPanel Margin="0,0,0,6">
+                                    <Button x:Name="BtnDiscoverMtu" Content="Auto-Detect MTU" Style="{StaticResource PrimaryBtn}" Padding="9,3" FontSize="10" DockPanel.Dock="Right" Click="BtnDiscoverMtu_Click"/>
+                                    <TextBlock Text="{DynamicResource Dns_MediumMtuTitle}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                </DockPanel>
+                                <DockPanel>
+                                    <ComboBox x:Name="CmbConnectionMedium" Style="{StaticResource CryoComboBox}" Width="150" DockPanel.Dock="Left" SelectionChanged="CmbConnectionMedium_SelectionChanged" Margin="0,0,8,0">
+                                        <ComboBoxItem Tag="Auto" Content="Auto (1500 MTU)"/>
+                                        <ComboBoxItem Tag="Fiber" Content="Fiber / Ethernet (1500)"/>
+                                        <ComboBoxItem Tag="PPPoE" Content="DSL / PPPoE (1492)"/>
+                                        <ComboBoxItem Tag="Cable" Content="DOCSIS Cable (1500)"/>
+                                        <ComboBoxItem Tag="WiFi" Content="Wi-Fi (1500)"/>
+                                        <ComboBoxItem Tag="5G" Content="5G / LTE / VPN (1420)"/>
+                                    </ComboBox>
+                                    <TextBlock x:Name="TxtMtuStatus" Text="Recommended MTU: 1500 bytes (zero fragmentation)" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="10.5" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                                </DockPanel>
+                            </StackPanel>
+                        </Border>
+
                         <Border Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1" CornerRadius="4" Padding="10" Margin="0,0,0,10">
                             <StackPanel>
                                 <DockPanel Margin="0,0,0,6">

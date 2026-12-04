@@ -1,0 +1,301 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Linq;
+using System.Net.NetworkInformation;
+using System.Threading.Tasks;
+using CryoNet.Models;
+
+namespace CryoNet.Services
+{
+    public enum PacketQueueTier
+    {
+        High,
+        Normal,
+        Low
+    }
+
+    public sealed class QueueDistributionSnapshot
+    {
+        public int HighPct { get; init; }
+        public int NormalPct { get; init; }
+        public int LowPct { get; init; }
+        public int HighSockets { get; init; }
+        public int NormalSockets { get; init; }
+        public int LowSockets { get; init; }
+    }
+
+    public sealed class LatencyDiagnosisResult
+    {
+        public string Grade { get; init; } = "A+";
+        public string GradeLabel { get; init; } = "A+ Gaming Ready";
+        public string DiagnosisText { get; init; } = "Connection clean — low latency & zero bloat";
+        public AppNetworkEntry? SuspectApp { get; init; }
+    }
+
+    public sealed class EndpointProbeResult
+    {
+        public string IpAddress { get; init; } = "";
+        public int AvgMs { get; init; }
+        public int JitterMs { get; init; }
+        public int LossPct { get; init; }
+        public string GeoBadge { get; init; } = "";
+        public string Summary => LossPct >= 100
+            ? $"{IpAddress} ({GeoBadge}) · Timeout (100% loss)"
+            : $"{IpAddress} ({GeoBadge}) · RTT {AvgMs} ms · Jitter {JitterMs} ms · Loss {LossPct}%";
+    }
+
+    public sealed class CfosPlusEngineService
+    {
+        private DateTime _lastBloatTriggerUtc = DateTime.MinValue;
+        public bool IsBufferbloatCeilingActive { get; private set; }
+        public int ActiveCeilingKbps { get; private set; }
+
+        public static PacketQueueTier ClassifySocketTier(string appName, string protocol, int remotePort)
+        {
+            string app = (appName ?? "").Trim().ToLowerInvariant();
+            string proto = (protocol ?? "").Trim().ToUpperInvariant();
+
+            if (remotePort is 53 or 123 or >= 3478 and <= 3497 ||
+                app is "discord" or "teamspeak" or "ts3client_win64" or "zoom" or "cs2" or "valorant" or "fortniteclient-win64-shipping")
+            {
+                return PacketQueueTier.High;
+            }
+            if (proto == "UDP" && remotePort != 443 && remotePort > 1024 && remotePort < 65000 &&
+                !app.Contains("torrent") && !app.Contains("steam"))
+            {
+                return PacketQueueTier.High;
+            }
+            if (app.Contains("torrent") || app is "steam" or "onedrive" or "epicgameslauncher" or "battlenet" or "deliveryoptimization" ||
+                remotePort is >= 6881 and <= 6999)
+            {
+                return PacketQueueTier.Low;
+            }
+            return PacketQueueTier.Normal;
+        }
+
+        public static QueueDistributionSnapshot ComputeQueueDistribution(IReadOnlyList<AppNetworkEntry> apps)
+        {
+            int hi = 0, norm = 0, lo = 0;
+            foreach (var a in apps)
+            {
+                if (a.Connections != null && a.Connections.Count > 0)
+                {
+                    foreach (var c in a.Connections)
+                    {
+                        switch (ClassifySocketTier(a.AppName, c.Protocol, c.RemotePort))
+                        {
+                            case PacketQueueTier.High: hi++; break;
+                            case PacketQueueTier.Low: lo++; break;
+                            default: norm++; break;
+                        }
+                    }
+                }
+                else
+                {
+                    var tier = ClassifySocketTier(a.AppName, "TCP", 443);
+                    int cnt = Math.Max(1, a.TotalSockets);
+                    if (tier == PacketQueueTier.High) hi += cnt;
+                    else if (tier == PacketQueueTier.Low) lo += cnt;
+                    else norm += cnt;
+                }
+            }
+            int total = Math.Max(1, hi + norm + lo);
+            int hiPct = (int)Math.Round(hi * 100.0 / total);
+            int loPct = (int)Math.Round(lo * 100.0 / total);
+            int normPct = Math.Max(0, 100 - hiPct - loPct);
+            return new QueueDistributionSnapshot
+            {
+                HighPct = hiPct,
+                NormalPct = normPct,
+                LowPct = loPct,
+                HighSockets = hi,
+                NormalSockets = norm,
+                LowSockets = lo
+            };
+        }
+
+        public (bool Changed, int CeilingKbps) EvaluateBufferbloat(
+            NetSettings settings,
+            int idlePingMs,
+            int livePingMs,
+            double dlBps,
+            double ulBps,
+            DateTime nowUtc)
+        {
+            if (!settings.AdaptiveBufferbloatEnabled || settings.CalibratedDownloadKbps <= 0)
+            {
+                if (IsBufferbloatCeilingActive)
+                {
+                    IsBufferbloatCeilingActive = false;
+                    ActiveCeilingKbps = 0;
+                    return (true, 0);
+                }
+                return (false, 0);
+            }
+
+            bool heavyTraffic = dlBps + ulBps > 512 * 1024;
+            int baseline = idlePingMs > 0 ? idlePingMs : 20;
+            bool bloatSpike = heavyTraffic && livePingMs > 0 && (livePingMs - baseline) > 25;
+
+            if (bloatSpike)
+            {
+                _lastBloatTriggerUtc = nowUtc;
+                int cap = Math.Max(256, (int)Math.Round(settings.CalibratedDownloadKbps * 0.88));
+                if (!IsBufferbloatCeilingActive || ActiveCeilingKbps != cap)
+                {
+                    IsBufferbloatCeilingActive = true;
+                    ActiveCeilingKbps = cap;
+                    return (true, cap);
+                }
+                return (false, cap);
+            }
+
+            if (IsBufferbloatCeilingActive && (nowUtc - _lastBloatTriggerUtc).TotalSeconds >= 12)
+            {
+                IsBufferbloatCeilingActive = false;
+                ActiveCeilingKbps = 0;
+                return (true, 0);
+            }
+
+            return (false, ActiveCeilingKbps);
+        }
+
+        public static LatencyDiagnosisResult DiagnoseLatencyAndGrade(
+            int idlePingMs,
+            int livePingMs,
+            int jitterMs,
+            int lossPct,
+            WatchdogState wdState,
+            int gatewayPingMs,
+            IReadOnlyList<AppNetworkEntry> apps)
+        {
+            int baseline = idlePingMs > 0 ? idlePingMs : 22;
+            int delta = livePingMs > 0 ? Math.Max(0, livePingMs - baseline) : 0;
+            if (lossPct >= 5) delta = Math.Max(delta, 160);
+            else if (jitterMs >= 20) delta = Math.Max(delta, 40);
+
+            string grade = LineCalibrationService.GradeBufferbloat(delta);
+            string gradeLabel = grade switch
+            {
+                "A+" => "A+ Gaming Ready",
+                "A" => "A Low Latency",
+                "B" => "B Mild Bloat",
+                "C" => "C Moderate Lag",
+                "D" => "D Saturated",
+                _ => "F Severe Lag / Loss"
+            };
+
+            var topHog = apps
+                .Where(a => !string.IsNullOrWhiteSpace(a.ExePath) && a.TotalBytesPerSec > 256 * 1024)
+                .OrderByDescending(a => a.TotalBytesPerSec)
+                .FirstOrDefault();
+
+            string diag;
+            if (wdState == WatchdogState.LocalRouterLag)
+            {
+                diag = $"Local Wi-Fi / Router Hop 1 lag ({gatewayPingMs} ms) — move closer or use Ethernet";
+            }
+            else if (topHog != null && delta > 20)
+            {
+                diag = $"Lag likely from {topHog.AppName} ({NetworkMonitorService.FormatSpeed(topHog.TotalBytesPerSec, RateUnitMode.Auto)})";
+            }
+            else if (wdState == WatchdogState.IspUpstreamIssue)
+            {
+                diag = $"ISP upstream spike (Router {gatewayPingMs} ms healthy · WAN {(livePingMs > 0 ? $"{livePingMs} ms" : "Timeout")})";
+            }
+            else if (delta <= 15 && lossPct == 0)
+            {
+                diag = "Connection clean — low latency & zero bufferbloat";
+            }
+            else
+            {
+                diag = $"Ping +{delta} ms above baseline · Jitter {jitterMs} ms";
+            }
+
+            return new LatencyDiagnosisResult
+            {
+                Grade = grade,
+                GradeLabel = gradeLabel,
+                DiagnosisText = diag,
+                SuspectApp = topHog
+            };
+        }
+
+        public static int GetRecommendedMtu(string medium) => (medium ?? "Auto").Trim().ToLowerInvariant() switch
+        {
+            "pppoe" => 1492,
+            "5g" or "vpn" or "lte" => 1420,
+            _ => 1500
+        };
+
+        public static async Task<int> DiscoverPathMtuAsync(string targetHost = "1.1.1.1")
+        {
+            string host = string.IsNullOrWhiteSpace(targetHost) ? "1.1.1.1" : targetHost.Trim();
+            return await Task.Run(() =>
+            {
+                int low = 1200, high = 1472, bestPayload = 1464;
+                while (low <= high)
+                {
+                    int mid = (low + high) / 2;
+                    bool ok = TryNoFragmentPing(host, mid);
+                    if (ok)
+                    {
+                        bestPayload = mid;
+                        low = mid + 4;
+                    }
+                    else
+                    {
+                        high = mid - 4;
+                    }
+                }
+                return bestPayload + 28;
+            });
+        }
+
+        private static bool TryNoFragmentPing(string host, int payloadBytes)
+        {
+            try
+            {
+                using var p = new Ping();
+                var buf = new byte[payloadBytes];
+                var opts = new PingOptions(64, dontFragment: true);
+                var reply = p.Send(host, 900, buf, opts);
+                return reply?.Status == IPStatus.Success;
+            }
+            catch { return false; }
+        }
+
+        public static async Task<EndpointProbeResult> ProbeEndpointAsync(string ipAddress)
+        {
+            string ip = (ipAddress ?? "").Trim();
+            string geo = GeoAsnService.ResolveBadge(ip, NetZone.Internet);
+            return await Task.Run(() =>
+            {
+                var rtts = new List<int>();
+                int sent = 5, lost = 0;
+                using var p = new Ping();
+                for (int i = 0; i < sent; i++)
+                {
+                    try
+                    {
+                        var r = p.Send(ip, 1000);
+                        if (r?.Status == IPStatus.Success) rtts.Add((int)r.RoundtripTime);
+                        else lost++;
+                    }
+                    catch { lost++; }
+                }
+                int avg = rtts.Count > 0 ? (int)Math.Round(rtts.Average()) : 0;
+                int jitter = rtts.Count > 1 ? (int)Math.Round(rtts.Zip(rtts.Skip(1), (a, b) => Math.Abs(a - b)).Average()) : 0;
+                return new EndpointProbeResult
+                {
+                    IpAddress = ip,
+                    AvgMs = avg,
+                    JitterMs = jitter,
+                    LossPct = (int)Math.Round(lost * 100.0 / sent),
+                    GeoBadge = geo
+                };
+            });
+        }
+    }
+}

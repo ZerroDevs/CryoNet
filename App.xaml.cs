@@ -55,6 +55,7 @@ namespace CryoNet
         public GatewayWatchdogService GatewayWatchdog { get; } = new();
         public SpeedTestHistoryService SpeedTestHistory { get; } = new();
         public SecurityRadarService SecurityRadar { get; } = new();
+        public CfosPlusEngineService CfosPlusEngine { get; } = new();
         public RuleSnoozeService RuleSnooze { get; } = new();
         public FocusModeService FocusMode { get; } = new();
         public SmartLagShieldService SmartLagShield { get; } = new();
@@ -685,6 +686,22 @@ namespace CryoNet
                         foreach (var exe in bgEval.ExesToRestore)
                         {
                             _ = FirewallAndQosService.ClearTemporaryQosAsync(exe);
+                        }
+                    }
+
+                    if (tick % 2 == 1 && s.AdaptiveBufferbloatEnabled && !RuleSnooze.IsActive)
+                    {
+                        var bb = CfosPlusEngine.EvaluateBufferbloat(
+                            s,
+                            LatestPingStats.MinMs,
+                            _pingMs,
+                            LatestSnapshot.DownloadBytesPerSec,
+                            LatestSnapshot.UploadBytesPerSec,
+                            DateTime.UtcNow);
+                        if (bb.Changed)
+                        {
+                            int targetCap = bb.CeilingKbps > 0 ? bb.CeilingKbps : s.GlobalDownloadLimitKbps;
+                            _ = FirewallAndQosService.ApplyGlobalLimitAsync(targetCap, bb.CeilingKbps > 0 || s.GlobalLimiterEnabled);
                         }
                     }
 

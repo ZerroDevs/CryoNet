@@ -781,6 +781,43 @@ namespace CryoNet.Tests
                 AssertTrue(c3.Kind == PaletteActionKind.ExportIspReport);
             });
 
+            Test("Wave 12: WinDivert FastLane classifier, CfosPlus L7 tiering, AutoBufferbloat, HealthGrade, and MTU work", () =>
+            {
+                // Minimal 40-byte IPv4 + TCP pure ACK packet (version=4, ihl=5, proto=6, flags=0x10 ACK)
+                byte[] ackPkt = new byte[40];
+                ackPkt[0] = 0x45;
+                ackPkt[9] = 6;
+                ackPkt[22] = 0x01; ackPkt[23] = 0xBB; // dstPort 443
+                ackPkt[33] = 0x10; // ACK only
+                WinDivertShaperService.ClassifyPacket(ackPkt, ackPkt.Length, out int dstPort, out bool fastAck);
+                AssertTrue(dstPort == 443 && fastAck);
+
+                // Bulk PSH+ACK packet > 64 bytes should not be fast-laned
+                byte[] bulkPkt = new byte[200];
+                bulkPkt[0] = 0x45;
+                bulkPkt[9] = 6;
+                bulkPkt[22] = 0x01; bulkPkt[23] = 0xBB;
+                bulkPkt[33] = 0x18; // PSH+ACK
+                WinDivertShaperService.ClassifyPacket(bulkPkt, bulkPkt.Length, out _, out bool fastBulk);
+                AssertTrue(!fastBulk);
+
+                AssertTrue(CfosPlusEngineService.ClassifySocketTier("discord", "UDP", 50001) == PacketQueueTier.High);
+                AssertTrue(CfosPlusEngineService.ClassifySocketTier("steam", "TCP", 443) == PacketQueueTier.Low);
+
+                var eng = new CfosPlusEngineService();
+                var s = new NetSettings { AdaptiveBufferbloatEnabled = true, CalibratedDownloadKbps = 50_000 };
+                var t0 = DateTime.UtcNow;
+                var trig = eng.EvaluateBufferbloat(s, 20, 75, 2_000_000, 500_000, t0);
+                AssertTrue(trig.Changed && trig.CeilingKbps == 44_000 && eng.IsBufferbloatCeilingActive);
+                var rel = eng.EvaluateBufferbloat(s, 20, 22, 100_000, 10_000, t0.AddSeconds(15));
+                AssertTrue(rel.Changed && rel.CeilingKbps == 0 && !eng.IsBufferbloatCeilingActive);
+
+                var hogs = new List<AppNetworkEntry> { new() { AppName = "steam", ExePath = @"C:\steam.exe", DownloadBytesPerSec = 5_000_000 } };
+                var diag = CfosPlusEngineService.DiagnoseLatencyAndGrade(20, 95, 22, 0, WatchdogState.Healthy, 2, hogs);
+                AssertTrue(diag.Grade == "C" && diag.DiagnosisText.Contains("steam"));
+                AssertTrue(CfosPlusEngineService.GetRecommendedMtu("PPPoE") == 1492);
+            });
+
             Console.WriteLine($"CHECKS={_checks} FAILURES={_failures}");
             return _failures == 0 ? 0 : 1;
         }

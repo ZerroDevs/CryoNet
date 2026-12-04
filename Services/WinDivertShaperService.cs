@@ -28,6 +28,12 @@ namespace CryoNet.Services
         private CancellationTokenSource? _cts;
         private Task? _loopTask;
         private IntPtr _handle = IntPtr.Zero;
+        private long _fastLaneTotal;
+        private long _shapedTotal;
+        private long _droppedTotal;
+        private long _lastFastSnapshot;
+        private long _lastShapedSnapshot;
+        private DateTime _lastSnapshotUtc = DateTime.UtcNow;
 
         public bool IsRunning => _handle != IntPtr.Zero && _loopTask is { IsCompleted: false };
         public static string DriverDirectory => Path.Combine(
@@ -113,12 +119,18 @@ namespace CryoNet.Services
                 try
                 {
                     if (!WinDivertRecv(_handle, buf, (uint)buf.Length, out uint len, ref addr)) break;
-                    int dstPort = ExtractDestPort(buf, (int)len);
-                    if (dstPort > 0 && _localPortLimitKbps.TryGetValue(dstPort, out int kbps) && kbps > 0)
+                    ClassifyPacket(buf, (int)len, out int dstPort, out bool isFastLane);
+                    if (isFastLane)
                     {
+                        Interlocked.Increment(ref _fastLaneTotal);
+                    }
+                    else if (dstPort > 0 && _localPortLimitKbps.TryGetValue(dstPort, out int kbps) && kbps > 0)
+                    {
+                        Interlocked.Increment(ref _shapedTotal);
                         var bucket = _buckets.GetOrAdd(dstPort, _ => new TokenBucket());
                         if (!bucket.ConsumeOrDrop((int)len, kbps * 1024L))
                         {
+                            Interlocked.Increment(ref _droppedTotal);
                             // Drop excess RX packet so TCP shrinks receive window cleanly
                             continue;
                         }
@@ -126,6 +138,62 @@ namespace CryoNet.Services
                     WinDivertSend(_handle, buf, len, out _, ref addr);
                 }
                 catch { break; }
+            }
+        }
+
+        public (int FastLanePerSec, int ShapedPerSec, long DroppedTotal) GetTelemetrySnapshot()
+        {
+            var now = DateTime.UtcNow;
+            double secs = Math.Max(0.25, (now - _lastSnapshotUtc).TotalSeconds);
+            long fNow = Interlocked.Read(ref _fastLaneTotal);
+            long sNow = Interlocked.Read(ref _shapedTotal);
+            int fRate = (int)Math.Round(Math.Max(0, fNow - _lastFastSnapshot) / secs);
+            int sRate = (int)Math.Round(Math.Max(0, sNow - _lastShapedSnapshot) / secs);
+            _lastFastSnapshot = fNow;
+            _lastShapedSnapshot = sNow;
+            _lastSnapshotUtc = now;
+            return (fRate, sRate, Interlocked.Read(ref _droppedTotal));
+        }
+
+        internal static void ClassifyPacket(byte[] packet, int length, out int dstPort, out bool isFastLane)
+        {
+            dstPort = 0;
+            isFastLane = false;
+            if (packet == null || length < 20) return;
+
+            int version = (packet[0] >> 4) & 0xF;
+            int ipHeaderLen = version == 4 ? (packet[0] & 0xF) * 4 : (version == 6 ? 40 : 0);
+            if (ipHeaderLen <= 0 || length < ipHeaderLen) return;
+            byte proto = version == 4 ? packet[9] : packet[6];
+
+            // ICMP / ICMPv6 always fast-laned
+            if (proto == 1 || proto == 58)
+            {
+                isFastLane = true;
+                return;
+            }
+
+            if (length < ipHeaderLen + 4) return;
+            int srcPort = (packet[ipHeaderLen] << 8) | packet[ipHeaderLen + 1];
+            dstPort = (packet[ipHeaderLen + 2] << 8) | packet[ipHeaderLen + 3];
+
+            // DNS (53) & NTP (123) UDP fast-laned
+            if (proto == 17 && (dstPort == 53 || srcPort == 53 || dstPort == 123 || srcPort == 123))
+            {
+                isFastLane = true;
+                return;
+            }
+
+            // Pure TCP ACKs (<= 64B, no PSH/payload) & SYN/SYN-ACK fast-laned
+            if (proto == 6 && length >= ipHeaderLen + 14)
+            {
+                byte flags = packet[ipHeaderLen + 13];
+                bool isSyn = (flags & 0x02) != 0;
+                bool isAckOnly = (flags & 0x10) != 0 && (flags & 0x08) == 0 && length <= 64;
+                if (isSyn || isAckOnly)
+                {
+                    isFastLane = true;
+                }
             }
         }
 
