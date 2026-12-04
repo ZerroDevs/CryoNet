@@ -25,7 +25,7 @@ namespace CryoNet.Services
         internal const int LayerNetworkForward = 1;
         private const uint FlagDefault = 0;
         private const string WinDivertUrl = "https://github.com/basil00/WinDivert/releases/download/v2.2.2/WinDivert-2.2.2-A.zip";
-        private const string ExpectedZipSha256 = "06b34b09b574896c8738282940f92c92128f61d0f7e7eb9425db025144a0eb74";
+        private const string ExpectedZipSha256 = "63cb41763bb4b20f600b6de04e991a9c2be73279e317d4d82f237b150c5f3f15";
 
         private readonly ConcurrentDictionary<int, int> _localPortLimitKbps = new();
         private readonly ConcurrentDictionary<int, TokenBucket> _buckets = new();
