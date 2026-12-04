@@ -46,7 +46,11 @@ namespace CryoNet
         private readonly Dictionary<string, int> _dlBreachCounts = new(StringComparer.OrdinalIgnoreCase);
         private bool _prevVpnUp;
         private bool _vpnKillEngaged;
+        private WatchdogState _prevWatchdogState = WatchdogState.Healthy;
+        private int _lastGatewayPingMs;
+        private bool _lastGatewayOk;
 
+        public LagMicroDvrService LagMicroDvr { get; } = new();
         public AppAutomationBundleService AutomationBundles { get; } = new();
         public GatewayWatchdogService GatewayWatchdog { get; } = new();
         public SpeedTestHistoryService SpeedTestHistory { get; } = new();
@@ -474,7 +478,14 @@ namespace CryoNet
                         if (!string.IsNullOrWhiteSpace(gwIp))
                         {
                             var gw = await GatewayWatchdogService.ProbeGatewayAsync(gwIp);
-                            GatewayWatchdog.EvaluateDualProbe(gw.PingMs, gw.Ok, wMs, wOk, DateTime.UtcNow);
+                            _lastGatewayPingMs = gw.PingMs;
+                            _lastGatewayOk = gw.Ok;
+                            var wdState = GatewayWatchdog.EvaluateDualProbe(gw.PingMs, gw.Ok, wMs, wOk, DateTime.UtcNow);
+                            if (_prevWatchdogState == WatchdogState.IspUpstreamIssue && wdState == WatchdogState.Healthy && s.WebhookNotifyIspRestored)
+                            {
+                                _ = WebhookAlertService.SendAlertAsync(s, "wh_isp_restored", "ISP Restored", "WAN connectivity recovered", $"Router {gw.PingMs} ms · WAN {wMs} ms");
+                            }
+                            _prevWatchdogState = wdState;
                         }
                     });
                 }
@@ -498,6 +509,7 @@ namespace CryoNet
 
                     var apps = NetworkMonitorService.GetActiveApps(rulesSnapshot, s.Quotas, s.Schedules);
                     LatestApps = apps;
+                    LagMicroDvr.EvaluateAndRecord(s.MicroDvrEnabled, s.MicroDvrThresholdMs, _lastGatewayPingMs, _lastGatewayOk, _pingMs, _pingOk, LatestWifi.SignalPercent, apps);
                     LatestSlots = TrafficAnalysisSlotService.ComputeSnapshot(apps);
                     StatsService.IngestSample(apps, DateTime.UtcNow, 1.0);
 
@@ -700,6 +712,32 @@ namespace CryoNet
                                 _ = Dispatcher.BeginInvoke(() => RulesUpdatedExternally?.Invoke());
                             }
                         }
+                    }
+
+                    if (s.LanIntruderAlertEnabled && s.KnownLanMacs.Count > 0 && tick % 30 == 12)
+                    {
+                        _ = Task.Run(async () =>
+                        {
+                            try
+                            {
+                                var scanned = await HotspotService.ScanLanDevicesAsync(s.SelectedAdapterId);
+                                foreach (var d in LanGuardAndDnsTailService.FindUnknownMacs(s.KnownLanMacs, scanned))
+                                {
+                                    if (SecurityRadar.RecordEvent("lan_mac_" + d.MacAddress, TimeSpan.FromMinutes(30), RadarSeverity.Warning, "Unknown LAN MAC", $"{d.IpAddress} ({d.Vendor})", $"Untrusted MAC {d.MacAddress} joined LAN"))
+                                    {
+                                        if (s.WebhookNotifyLanIntruder)
+                                        {
+                                            _ = WebhookAlertService.SendAlertAsync(s, "wh_lan_" + d.MacAddress, "Unknown LAN MAC", $"{d.IpAddress} ({d.Vendor})", $"Untrusted MAC {d.MacAddress} detected on local network");
+                                        }
+                                        if (s.AlertsEnabled)
+                                        {
+                                            _tray?.ShowNotification("CryoNet LAN Intruder Alert", $"Unknown MAC {d.MacAddress} ({d.IpAddress}) joined your LAN.", isWarning: true);
+                                        }
+                                    }
+                                }
+                            }
+                            catch { }
+                        });
                     }
 
                     if (s.IspMonthlyCapGb > 0 && tick % 30 == 7)

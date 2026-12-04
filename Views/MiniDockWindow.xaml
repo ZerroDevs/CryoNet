@@ -42,6 +42,7 @@
                         <TextBlock x:Name="TxtDockProfile" Text="Balanced" Foreground="{DynamicResource AccentTextBrush}" FontSize="9.5" DockPanel.Dock="Right"/>
                         <TextBlock x:Name="TxtDockUl" Text="↑ 0 B/s" Foreground="{DynamicResource UploadBrush}" FontSize="10.5" FontWeight="SemiBold"/>
                     </DockPanel>
+                    <TextBlock x:Name="TxtDockFocus" Text="" Foreground="{DynamicResource SuccessBrush}" FontSize="9" FontWeight="SemiBold" Margin="0,2,0,0" Visibility="Collapsed"/>
                 </StackPanel>
             </Border>
 

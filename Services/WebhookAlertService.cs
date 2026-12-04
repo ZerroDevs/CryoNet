@@ -13,9 +13,34 @@ namespace CryoNet.Services
         private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(5) };
         private static readonly ConcurrentDictionary<string, DateTime> Cooldowns = new(StringComparer.OrdinalIgnoreCase);
 
-        public static string BuildPayloadJson(string eventType, string title, string detail, DateTime? nowUtc = null)
+        public static string BuildPayloadJson(string eventType, string title, string detail, DateTime? nowUtc = null, string format = "Discord")
         {
             var ts = (nowUtc ?? DateTime.UtcNow).ToString("O");
+            string normalized = (format ?? "Discord").Trim().ToLowerInvariant();
+            if (normalized == "slack")
+            {
+                var slackPayload = new
+                {
+                    text = $"*[CryoNet · {eventType}]* {title}\n{detail}",
+                    attachments = new[]
+                    {
+                        new { color = "#38BDF8", title, text = detail, footer = $"CryoNet · {ts}" }
+                    }
+                };
+                return JsonSerializer.Serialize(slackPayload);
+            }
+            if (normalized == "json")
+            {
+                var rawPayload = new
+                {
+                    source = "CryoNet",
+                    @event = eventType,
+                    title,
+                    detail,
+                    timestampUtc = ts
+                };
+                return JsonSerializer.Serialize(rawPayload);
+            }
             var payload = new
             {
                 content = $"**[CryoNet · {eventType}]** {title}\n{detail}",
@@ -57,7 +82,7 @@ namespace CryoNet.Services
             Cooldowns[dedupKey] = now.AddMinutes(5);
             try
             {
-                string json = BuildPayloadJson(eventType, title, detail, now);
+                string json = BuildPayloadJson(eventType, title, detail, now, settings.WebhookFormat);
                 using var content = new StringContent(json, Encoding.UTF8, "application/json");
                 using var resp = await Http.PostAsync(uri, content);
                 return resp.IsSuccessStatusCode

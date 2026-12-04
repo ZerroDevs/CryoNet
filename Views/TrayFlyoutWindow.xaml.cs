@@ -57,10 +57,21 @@ namespace CryoNet.Views
             BtnFlyFreeze.Content = settings.KillSwitchActive ? "Unfreeze Internet" : "Freeze Internet";
             BtnFlyFocus.Content = focus.IsActive ? $"Focus {focus.GetRemainingLabel()}" : "Focus 30m";
 
-            var top = apps
+            var activeHogs = apps
                 .Where(a => !string.IsNullOrWhiteSpace(a.ExePath) && a.TotalBytesPerSec > 0)
                 .OrderByDescending(a => a.TotalBytesPerSec)
                 .Take(3)
+                .ToList();
+            if (activeHogs.Count == 0)
+            {
+                activeHogs = apps
+                    .Where(a => !string.IsNullOrWhiteSpace(a.ExePath) && a.TotalSockets > 0)
+                    .OrderByDescending(a => a.TotalSockets)
+                    .Take(3)
+                    .ToList();
+            }
+
+            var top = activeHogs
                 .Select(a =>
                 {
                     bool isBlocked = settings.AppRules.TryGetValue(a.ExePath, out var r) && r.Action == NetRuleAction.Block;
@@ -74,6 +85,7 @@ namespace CryoNet.Views
                 })
                 .ToList();
             LstFlyoutApps.ItemsSource = top;
+            TxtFlyoutEmpty.Visibility = top.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         }
 
         private void RenderSparkline(IReadOnlyList<double> down, IReadOnlyList<double> up)

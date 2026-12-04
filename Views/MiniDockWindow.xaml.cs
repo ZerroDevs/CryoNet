@@ -50,6 +50,15 @@ namespace CryoNet.Views
             TxtDockPing.Text = snap.PingReachable ? $"{snap.PingMs} ms" : "TO";
             TxtDockProfile.Text = ShapingProfileService.DescribeProfile(s.ActiveShapingProfile);
             BtnDockKill.Content = s.KillSwitchActive ? "UNFREEZE Internet" : "Freeze Internet";
+            if (App.CurrentApp?.FocusMode.IsActive == true)
+            {
+                TxtDockFocus.Text = $"Focus Reserve · {App.CurrentApp.FocusMode.GetRemainingLabel()}";
+                TxtDockFocus.Visibility = Visibility.Visible;
+            }
+            else
+            {
+                TxtDockFocus.Visibility = Visibility.Collapsed;
+            }
 
             var apps = (App.CurrentApp?.LatestApps ?? Array.Empty<AppNetworkEntry>()).Take(4).Select(a => new MiniDockAppRowVm
             {

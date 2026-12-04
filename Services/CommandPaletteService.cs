@@ -54,14 +54,64 @@ namespace CryoNet.Services
             new PaletteSuggestion { CommandText = "tab dns", Description = "Jump to DNS & Wi-Fi" },
         };
 
-        public static List<PaletteSuggestion> FilterSuggestions(string query)
+        public static List<PaletteSuggestion> FilterSuggestions(
+            string query,
+            IReadOnlyList<string>? activeAppNames = null,
+            IReadOnlyList<string>? recentCommands = null)
         {
-            if (string.IsNullOrWhiteSpace(query)) return DefaultSuggestions.ToList();
-            string q = query.Trim();
-            return DefaultSuggestions
+            string q = (query ?? "").Trim();
+            var results = new List<PaletteSuggestion>();
+
+            if (string.IsNullOrEmpty(q))
+            {
+                if (recentCommands != null)
+                {
+                    foreach (var cmd in recentCommands.Where(c => !string.IsNullOrWhiteSpace(c)).Take(4))
+                    {
+                        results.Add(new PaletteSuggestion { CommandText = cmd, Description = "Recent command" });
+                    }
+                }
+                foreach (var s in DefaultSuggestions)
+                {
+                    if (!results.Any(r => r.CommandText.Equals(s.CommandText, StringComparison.OrdinalIgnoreCase)))
+                        results.Add(s);
+                }
+                return results;
+            }
+
+            if (activeAppNames != null && activeAppNames.Count > 0)
+            {
+                string lower = q.ToLowerInvariant();
+                string? verb = lower.StartsWith("cap ") ? "cap"
+                    : lower.StartsWith("block ") ? "block"
+                    : lower.StartsWith("allow ") ? "allow"
+                    : null;
+                if (verb != null)
+                {
+                    string appFrag = q[(verb.Length + 1)..].Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? "";
+                    foreach (var app in activeAppNames
+                        .Where(a => !string.IsNullOrWhiteSpace(a))
+                        .Distinct(StringComparer.OrdinalIgnoreCase)
+                        .Where(a => string.IsNullOrEmpty(appFrag) || a.Contains(appFrag, StringComparison.OrdinalIgnoreCase))
+                        .Take(6))
+                    {
+                        string cmdText = verb == "cap" ? $"cap {app} 250" : $"{verb} {app}";
+                        string desc = verb == "cap"
+                            ? $"Throttle running app {app} to 250 KB/s"
+                            : $"{(verb == "block" ? "Block" : "Allow")} running app {app}";
+                        results.Add(new PaletteSuggestion { CommandText = cmdText, Description = desc });
+                    }
+                }
+            }
+
+            foreach (var s in DefaultSuggestions
                 .Where(s => s.CommandText.Contains(q, StringComparison.OrdinalIgnoreCase) ||
-                            s.Description.Contains(q, StringComparison.OrdinalIgnoreCase))
-                .ToList();
+                            s.Description.Contains(q, StringComparison.OrdinalIgnoreCase)))
+            {
+                if (!results.Any(r => r.CommandText.Equals(s.CommandText, StringComparison.OrdinalIgnoreCase)))
+                    results.Add(s);
+            }
+            return results;
         }
 
         public static ParsedPaletteCommand ParseCommand(string input)

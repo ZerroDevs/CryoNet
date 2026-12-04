@@ -824,6 +824,7 @@
                                     </Grid>
 
                                     <WrapPanel Margin="0,2,0,6">
+                                        <Button x:Name="BtnInfoLanOnly" Content="LAN-Only" Style="{StaticResource SecondaryBtn}" Padding="7,3" FontSize="9.5" Click="BtnInfoLanOnly_Click" ToolTip="Allow LocalNetwork traffic while blocking Internet WAN" Margin="0,0,4,4"/>
                                         <Button Content="Traffic Stats" Style="{StaticResource SecondaryBtn}" Padding="7,3" FontSize="9.5" Click="BtnInfoToStats_Click" Margin="0,0,4,4"/>
                                         <Button Content="Conn History" Style="{StaticResource SecondaryBtn}" Padding="7,3" FontSize="9.5" Click="BtnInfoToHistory_Click" Margin="0,0,4,4"/>
                                         <Button Content="Add Quota" Style="{StaticResource SecondaryBtn}" Padding="7,3" FontSize="9.5" Click="BtnInfoAddQuota_Click" Margin="0,0,4,4"/>
@@ -1121,7 +1122,7 @@
                                     <Button Content="{DynamicResource Sec_ClearRadar}" Style="{StaticResource SecondaryBtn}" Padding="8,3" FontSize="9.5" DockPanel.Dock="Right" Click="BtnClearRadar_Click"/>
                                     <TextBlock Text="{DynamicResource Sec_RadarTitle}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"/>
                                 </DockPanel>
-                                <TextBlock x:Name="TxtEmptyRadar" Text="No security anomalies detected yet." Foreground="{DynamicResource TextMutedBrush}" FontSize="10"/>
+                                <TextBlock x:Name="TxtEmptyRadar" Text="All clear — no security alerts detected." Foreground="{DynamicResource TextMutedBrush}" FontSize="10"/>
                                 <ItemsControl x:Name="LstSecurityRadar">
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate>
@@ -1224,7 +1225,11 @@
                                     </StackPanel>
                                     <StackPanel Margin="0,0,5,4">
                                         <TextBlock Text="Trigger Exe" Foreground="{DynamicResource TextMutedBrush}" FontSize="9" Margin="0,0,0,2"/>
-                                        <TextBox x:Name="TxtBundleTrigger" Width="88" FontSize="10.5" Text="obs64"/>
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBox x:Name="TxtBundleTrigger" Width="88" FontSize="10.5" Text="obs64" Margin="0,0,3,0"/>
+                                            <ComboBox x:Name="CmbBundleRunningApp" Style="{StaticResource CryoComboBox}" Width="92" ToolTip="Pick from running apps" SelectionChanged="CmbBundleRunningApp_SelectionChanged" Margin="0,0,3,0"/>
+                                            <Button Content="..." Style="{StaticResource SecondaryBtn}" Padding="6,3" FontSize="10" ToolTip="Browse .exe" Click="BtnBrowseBundleExe_Click"/>
+                                        </StackPanel>
                                     </StackPanel>
                                     <StackPanel Margin="0,0,5,4">
                                         <TextBlock Text="Boost (CSV)" Foreground="{DynamicResource TextMutedBrush}" FontSize="9" Margin="0,0,0,2"/>
@@ -1441,23 +1446,52 @@
 
                     <!-- 4D. 24x7 ISP Congestion & Traffic Heatmap -->
                     <ScrollViewer Grid.Row="1" x:Name="SubPanelHeatmap" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
-                        <Border Style="{StaticResource BentoCard}">
-                            <StackPanel>
-                                <TextBlock Text="{DynamicResource Stats_HeatmapDesc}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="10.5" Margin="0,0,0,10" TextWrapping="Wrap"/>
-                                <ItemsControl x:Name="LstHeatmapCells">
-                                    <ItemsControl.ItemsPanel>
-                                        <ItemsPanelTemplate>
-                                            <UniformGrid Columns="24" Rows="7"/>
-                                        </ItemsPanelTemplate>
-                                    </ItemsControl.ItemsPanel>
-                                    <ItemsControl.ItemTemplate>
-                                        <DataTemplate>
-                                            <Border Background="{Binding CellBg}" CornerRadius="3" Margin="2" Height="24" ToolTip="{Binding TooltipText}"/>
-                                        </DataTemplate>
-                                    </ItemsControl.ItemTemplate>
-                                </ItemsControl>
-                            </StackPanel>
-                        </Border>
+                        <StackPanel>
+                            <Border Style="{StaticResource BentoCard}" Margin="0,0,0,10">
+                                <StackPanel>
+                                    <TextBlock Text="{DynamicResource Stats_HeatmapDesc}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="10.5" Margin="0,0,0,10" TextWrapping="Wrap"/>
+                                    <ItemsControl x:Name="LstHeatmapCells">
+                                        <ItemsControl.ItemsPanel>
+                                            <ItemsPanelTemplate>
+                                                <UniformGrid Columns="24" Rows="7"/>
+                                            </ItemsPanelTemplate>
+                                        </ItemsControl.ItemsPanel>
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Border Background="{Binding CellBg}" CornerRadius="3" Margin="2" Height="24" ToolTip="{Binding TooltipText}"/>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- Lag-Spike Micro-DVR Incident Snapshots -->
+                            <Border Style="{StaticResource BentoCard}">
+                                <StackPanel>
+                                    <DockPanel Margin="0,0,0,8">
+                                        <Button Content="Clear" Style="{StaticResource SecondaryBtn}" Padding="8,3" FontSize="9.5" DockPanel.Dock="Right" Click="BtnClearIncidents_Click"/>
+                                        <TextBlock Text="{DynamicResource Stats_MicroDvrTitle}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                    </DockPanel>
+                                    <TextBlock x:Name="TxtEmptyIncidents" Text="No lag-spike incidents recorded yet (&gt; 100ms or 2+ timeouts)." Foreground="{DynamicResource TextMutedBrush}" FontSize="10"/>
+                                    <ItemsControl x:Name="LstMicroDvrIncidents">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Border Background="{DynamicResource InsetBackgroundBrush}" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1" CornerRadius="5" Padding="8,6" Margin="0,0,0,4">
+                                                    <StackPanel>
+                                                        <DockPanel>
+                                                            <TextBlock Text="{Binding TimeDisplay}" Foreground="{DynamicResource TextMutedBrush}" FontFamily="Consolas" FontSize="9.5" DockPanel.Dock="Right"/>
+                                                            <TextBlock Text="{Binding TriggerReason}" Foreground="{DynamicResource WarnBannerTextBrush}" FontSize="10.5" FontWeight="SemiBold"/>
+                                                        </DockPanel>
+                                                        <TextBlock Text="{Binding PathDisplay}" Foreground="{DynamicResource AccentTextBrush}" FontSize="9.5" Margin="0,2,0,0"/>
+                                                        <TextBlock Text="{Binding TopHogsSummary}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="9.5" TextTrimming="CharacterEllipsis" Margin="0,2,0,0"/>
+                                                    </StackPanel>
+                                                </Border>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
                     </ScrollViewer>
 
                     <!-- 4C. Realtime Connection Log -->
@@ -1582,7 +1616,10 @@
                         <Border Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1" CornerRadius="4" Padding="10" Margin="0,0,0,10">
                             <StackPanel>
                                 <DockPanel Margin="0,0,0,6">
-                                    <Button x:Name="BtnScanLanDevices" Content="Scan LAN Devices" Style="{StaticResource PrimaryBtn}" Padding="9,3" FontSize="10" DockPanel.Dock="Right" Click="BtnScanLanDevices_Click"/>
+                                    <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
+                                        <Button x:Name="BtnTrustLanDevices" Content="{DynamicResource Lan_TrustAllBtn}" Style="{StaticResource SecondaryBtn}" Padding="8,3" FontSize="9.5" Click="BtnTrustLanDevices_Click" Margin="0,0,5,0"/>
+                                        <Button x:Name="BtnScanLanDevices" Content="Scan LAN Devices" Style="{StaticResource PrimaryBtn}" Padding="9,3" FontSize="10" Click="BtnScanLanDevices_Click"/>
+                                    </StackPanel>
                                     <TextBlock Text="{DynamicResource Lan_ScanTitle}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"/>
                                 </DockPanel>
                                 <TextBlock x:Name="TxtLanScanStatus" Text="Discovers devices on your local router subnet via ARP + MAC vendor lookup." Foreground="{DynamicResource TextMutedBrush}" FontSize="9.5" Margin="0,0,0,6" TextWrapping="Wrap"/>
@@ -1652,11 +1689,40 @@
                                 <TextBlock x:Name="TxtWifiDetails" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="10.5" TextWrapping="Wrap" Margin="0,0,0,8"/>
                                 <TextBlock Text="{DynamicResource Wifi_HistoryTitle}" Foreground="{DynamicResource TextMutedBrush}" FontSize="9.5" FontWeight="SemiBold" Margin="0,0,0,4"/>
                                 <Border Background="{DynamicResource ChartBackgroundBrush}" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1" CornerRadius="6" Padding="6">
-                                    <Canvas x:Name="WifiHistoryCanvas" Height="48" ClipToBounds="True">
-                                        <Polyline x:Name="LineWifiSignal" Stroke="{DynamicResource SuccessBrush}" StrokeThickness="1.8" StrokeLineJoin="Round"/>
-                                        <Polyline x:Name="LineWifiRate" Stroke="{DynamicResource DownloadBrush}" StrokeThickness="1.4" StrokeDashArray="2,2" StrokeLineJoin="Round"/>
-                                    </Canvas>
+                                    <Grid>
+                                        <Canvas x:Name="WifiHistoryCanvas" Height="48" ClipToBounds="True">
+                                            <Polyline x:Name="LineWifiSignal" Stroke="{DynamicResource SuccessBrush}" StrokeThickness="1.8" StrokeLineJoin="Round"/>
+                                            <Polyline x:Name="LineWifiRate" Stroke="{DynamicResource DownloadBrush}" StrokeThickness="1.4" StrokeDashArray="2,2" StrokeLineJoin="Round"/>
+                                        </Canvas>
+                                        <TextBlock x:Name="TxtWifiChartEmpty" Text="Ethernet active — Wi-Fi chart idle" Foreground="{DynamicResource TextMutedBrush}" FontSize="10" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed"/>
+                                    </Grid>
                                 </Border>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Live DNS Domain Tail + 1-Click Sinkhole -->
+                        <Border Style="{StaticResource BentoCard}" Margin="0,0,0,10">
+                            <StackPanel>
+                                <DockPanel Margin="0,0,0,6">
+                                    <Button Content="Refresh DNS Tail" Style="{StaticResource SecondaryBtn}" Padding="8,3" FontSize="9.5" DockPanel.Dock="Right" Click="BtnRefreshDnsTail_Click"/>
+                                    <TextBlock Text="{DynamicResource Dns_TailTitle}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                </DockPanel>
+                                <TextBlock x:Name="TxtEmptyDnsTail" Text="Click Refresh DNS Tail to inspect recently resolved domains from Windows DNS cache." Foreground="{DynamicResource TextMutedBrush}" FontSize="9.5" Margin="0,0,0,4"/>
+                                <ItemsControl x:Name="LstDnsTail">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border Background="{DynamicResource InsetBackgroundBrush}" CornerRadius="4" Padding="8,4" Margin="0,0,0,3">
+                                                <DockPanel>
+                                                    <Button Content="Sinkhole" Style="{StaticResource DangerBtn}" Padding="6,2" FontSize="9" Tag="{Binding Domain}" Click="BtnSinkholeDomain_Click" DockPanel.Dock="Right"/>
+                                                    <StackPanel Margin="0,0,8,0">
+                                                        <TextBlock Text="{Binding Domain}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="10.5" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                                                        <TextBlock Text="{Binding Summary}" Foreground="{DynamicResource TextMutedBrush}" FontSize="9"/>
+                                                    </StackPanel>
+                                                </DockPanel>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
                             </StackPanel>
                         </Border>
 
@@ -1772,7 +1838,13 @@
 
                 <!-- 7. SETTINGS PANEL (CryoUtils-Style Structured Sections + Full Updates + Zero RAM Trim UI) -->
                 <ScrollViewer x:Name="PanelSettings" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="12,10">
-                    <StackPanel>
+                    <StackPanel x:Name="PanelSettingsCards">
+                        <!-- Settings Filter Bar -->
+                        <Grid Margin="0,0,0,8">
+                            <TextBox x:Name="TxtSettingsSearch" Background="{DynamicResource InputBackgroundBrush}" Foreground="{DynamicResource TextPrimaryBrush}" BorderBrush="{DynamicResource InputBorderBrush}" Padding="8,5" FontSize="11" TextChanged="TxtSettingsSearch_TextChanged"/>
+                            <TextBlock x:Name="TxtSettingsSearchPlaceholder" Text="Filter settings (theme, webhook, windivert, hotkey, micro-dvr, backup)..." Foreground="{DynamicResource TextMutedBrush}" FontSize="10.5" IsHitTestVisible="False" VerticalAlignment="Center" Margin="10,0,0,0"/>
+                        </Grid>
+
                         <!-- Status Health Pills Strip -->
                         <Border BorderBrush="{DynamicResource DividerBrush}" BorderThickness="0,0,0,1" Padding="0,0,0,8" Margin="0,0,0,10">
                             <WrapPanel>
@@ -1882,10 +1954,20 @@
                                             <CheckBox x:Name="ChkAlertUpdate" Style="{StaticResource CryoCheckBox}" Content="Updates" FontSize="10.5" Checked="CfpsBehavior_Changed" Unchecked="CfpsBehavior_Changed" Margin="0,0,0,2"/>
                                         </WrapPanel>
                                         <CheckBox x:Name="ChkWebhookAlerts" Style="{StaticResource CryoToggleSwitch}" Content="{DynamicResource Set_WebhookAlerts}" Checked="CfpsBehavior_Changed" Unchecked="CfpsBehavior_Changed" Margin="0,0,0,6"/>
-                                        <DockPanel>
+                                        <DockPanel Margin="0,0,0,6">
                                             <Button Content="{DynamicResource Set_WebhookTest}" Style="{StaticResource SecondaryBtn}" Padding="9,4" FontSize="10" DockPanel.Dock="Right" Click="BtnTestWebhook_Click"/>
-                                            <TextBox x:Name="TxtWebhookUrl" FontSize="10.5" ToolTip="Discord or custom HTTPS webhook URL" Margin="0,0,6,0"/>
+                                            <ComboBox x:Name="CmbWebhookFormat" Style="{StaticResource CryoComboBox}" Width="92" DockPanel.Dock="Right" SelectionChanged="CfpsBehavior_Changed" Margin="0,0,6,0" ToolTip="Webhook JSON format">
+                                                <ComboBoxItem Tag="Discord" Content="Discord"/>
+                                                <ComboBoxItem Tag="Slack" Content="Slack"/>
+                                                <ComboBoxItem Tag="Json" Content="Generic JSON"/>
+                                            </ComboBox>
+                                            <TextBox x:Name="TxtWebhookUrl" FontSize="10.5" ToolTip="Discord, Slack, or custom HTTPS webhook URL" Margin="0,0,6,0"/>
                                         </DockPanel>
+                                        <WrapPanel Margin="22,0,0,8">
+                                            <CheckBox x:Name="ChkWebhookIspRestored" Style="{StaticResource CryoCheckBox}" Content="ISP Restored" FontSize="10" Checked="CfpsBehavior_Changed" Unchecked="CfpsBehavior_Changed" Margin="0,0,12,2"/>
+                                            <CheckBox x:Name="ChkWebhookLanIntruder" Style="{StaticResource CryoCheckBox}" Content="Unknown LAN MAC" FontSize="10" Checked="CfpsBehavior_Changed" Unchecked="CfpsBehavior_Changed" Margin="0,0,12,2"/>
+                                            <CheckBox x:Name="ChkMicroDvrEnabled" Style="{StaticResource CryoCheckBox}" Content="Lag-Spike Micro-DVR (&gt;100ms)" FontSize="10" Checked="CfpsBehavior_Changed" Unchecked="CfpsBehavior_Changed" Margin="0,0,0,2"/>
+                                        </WrapPanel>
                                     </StackPanel>
                                 </Border>
                             </StackPanel>

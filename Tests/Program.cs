@@ -705,6 +705,43 @@ namespace CryoNet.Tests
                 AssertTrue(json.Contains("ISP Outage") && json.Contains("WAN Timeout"));
             });
 
+            Test("Wave 10: LagMicroDvr, LanGuard/DnsTail, Webhook formats, and CommandPalette app autocomplete work", () =>
+            {
+                string tmpDir = Path.Combine(Path.GetTempPath(), "CryoNet_W10_" + Guid.NewGuid().ToString("N"));
+                Directory.CreateDirectory(tmpDir);
+                try
+                {
+                    var dvr = new LagMicroDvrService(Path.Combine(tmpDir, "incidents.json"));
+                    var t0 = DateTime.UtcNow;
+                    var hogs = new List<AppNetworkEntry> { new() { AppName = "steam", DownloadBytesPerSec = 900_000 } };
+                    AssertTrue(dvr.EvaluateAndRecord(true, 100, 2, true, 24, true, 85, hogs, t0) == null);
+                    var snap = dvr.EvaluateAndRecord(true, 100, 3, true, 165, true, 82, hogs, t0.AddSeconds(2));
+                    AssertTrue(snap != null && snap.WanPingMs == 165 && snap.TopHogsSummary.Contains("steam"));
+                    var dvrReloaded = new LagMicroDvrService(Path.Combine(tmpDir, "incidents.json"));
+                    AssertTrue(dvrReloaded.GetIncidents().Count == 1);
+
+                    var unknown = LanGuardAndDnsTailService.FindUnknownMacs(
+                        new[] { "AA-BB-CC-DD-EE-01" },
+                        new List<LanDeviceEntry>
+                        {
+                            new() { IpAddress = "192.168.1.1", MacAddress = "aa:bb:cc:dd:ee:01" },
+                            new() { IpAddress = "192.168.1.99", MacAddress = "11-22-33-44-55-66" }
+                        });
+                    AssertTrue(unknown.Count == 1 && unknown[0].IpAddress == "192.168.1.99");
+
+                    const string dnsOut = "Record Name . . . . . : api.example.com\r\nRecord Type . . . . . : 1\r\nTime To Live . . . . : 120\r\nA (Host) Record . . . : 93.184.216.34\r\n";
+                    var tail = LanGuardAndDnsTailService.ParseDisplayDnsTail(dnsOut);
+                    AssertTrue(tail.Count == 1 && tail[0].Domain == "api.example.com" && tail[0].TargetIp == "93.184.216.34");
+
+                    AssertTrue(WebhookAlertService.BuildPayloadJson("ISP Restored", "OK", "20ms", t0, "Slack").Contains("\"attachments\""));
+                    AssertTrue(WebhookAlertService.BuildPayloadJson("LAN", "Alert", "MAC", t0, "Json").Contains("\"source\":\"CryoNet\""));
+
+                    var sug = CommandPaletteService.FilterSuggestions("cap ch", new[] { "chrome", "steam" }, new[] { "focus 30" });
+                    AssertTrue(sug.Any(x => x.CommandText == "cap chrome 250"));
+                }
+                finally { try { Directory.Delete(tmpDir, true); } catch { } }
+            });
+
             Console.WriteLine($"CHECKS={_checks} FAILURES={_failures}");
             return _failures == 0 ? 0 : 1;
         }

@@ -348,5 +348,12 @@ namespace CryoNet.Models
         public List<AppAutomationBundle> AutomationBundles { get; set; } = new();
         public bool WebhookAlertsEnabled { get; set; } = false;
         public string WebhookUrl { get; set; } = "";
+        public string WebhookFormat { get; set; } = "Discord"; // Discord, Slack, Json
+        public bool WebhookNotifyIspRestored { get; set; } = true;
+        public bool WebhookNotifyLanIntruder { get; set; } = true;
+        public bool LanIntruderAlertEnabled { get; set; } = true;
+        public bool MicroDvrEnabled { get; set; } = true;
+        public int MicroDvrThresholdMs { get; set; } = 100;
+        public List<string> CommandPaletteHistory { get; set; } = new();
     }
 }

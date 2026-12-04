@@ -362,6 +362,10 @@ namespace CryoNet.Views
             ChkAlertUpdate.IsChecked = s.AlertOnUpdate;
             ChkWebhookAlerts.IsChecked = s.WebhookAlertsEnabled;
             TxtWebhookUrl.Text = s.WebhookUrl;
+            SelectTag(CmbWebhookFormat, s.WebhookFormat);
+            ChkWebhookIspRestored.IsChecked = s.WebhookNotifyIspRestored;
+            ChkWebhookLanIntruder.IsChecked = s.WebhookNotifyLanIntruder;
+            ChkMicroDvrEnabled.IsChecked = s.MicroDvrEnabled;
             SelectTag(CmbLedMode, s.KeyboardLedMode.ToString());
             SelectTag(CmbTheme, s.Theme);
             SelectTag(CmbAccent, s.AccentPreset);
@@ -1230,6 +1234,34 @@ namespace CryoNet.Views
             _ = RefreshAppsListAsync();
         }
 
+        private async void BtnInfoLanOnly_Click(object sender, RoutedEventArgs e)
+        {
+            if (string.IsNullOrWhiteSpace(_selectedAppExe) || !RequireUnlockedPin()) return;
+            var s = SettingsService.Instance.Current;
+            s.AppRules.TryGetValue(_selectedAppExe, out var rule);
+            rule ??= new AppNetworkRule { ExePath = _selectedAppExe, AppName = System.IO.Path.GetFileNameWithoutExtension(_selectedAppExe) };
+            bool isLanOnly = rule.Action == NetRuleAction.Block && rule.Zone == NetZone.Internet;
+            if (isLanOnly)
+            {
+                rule.Action = NetRuleAction.Allow;
+                rule.Zone = NetZone.Any;
+            }
+            else
+            {
+                rule.Action = NetRuleAction.Block;
+                rule.Zone = NetZone.Internet;
+            }
+            if (await FirewallAndQosService.ApplyRuleAsync(rule, s, includeQos: false))
+            {
+                s.AppRules[_selectedAppExe] = rule;
+                SettingsService.Instance.Save();
+                TxtFooterStatus.Text = isLanOnly
+                    ? $"{rule.AppName}: Internet access restored"
+                    : $"{rule.AppName}: LAN-Only active (WAN blocked)";
+                _ = RefreshAppsListAsync();
+            }
+        }
+
         private void BtnInfoToStats_Click(object sender, RoutedEventArgs e)
         {
             TabStats.IsChecked = true;
@@ -1972,6 +2004,20 @@ namespace CryoNet.Views
                 })
             }).ToList();
             LstHeatmapCells.ItemsSource = cells;
+            RefreshMicroDvrUi();
+        }
+
+        private void RefreshMicroDvrUi()
+        {
+            var incidents = App.CurrentApp?.LagMicroDvr.GetIncidents() ?? Array.Empty<IncidentSnapshot>();
+            LstMicroDvrIncidents.ItemsSource = incidents;
+            TxtEmptyIncidents.Visibility = incidents.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        private void BtnClearIncidents_Click(object sender, RoutedEventArgs e)
+        {
+            App.CurrentApp?.LagMicroDvr.ClearIncidents();
+            RefreshMicroDvrUi();
         }
 
         private void StatsRange_Changed(object sender, RoutedEventArgs e) { if (!_loading) RenderStatsAndHistory(); }
@@ -2833,6 +2879,10 @@ namespace CryoNet.Views
             s.AlertOnUpdate = ChkAlertUpdate.IsChecked == true;
             s.WebhookAlertsEnabled = ChkWebhookAlerts.IsChecked == true;
             s.WebhookUrl = TxtWebhookUrl.Text.Trim();
+            if (CmbWebhookFormat.SelectedItem is ComboBoxItem wf && wf.Tag is string fmt) s.WebhookFormat = fmt;
+            s.WebhookNotifyIspRestored = ChkWebhookIspRestored.IsChecked == true;
+            s.WebhookNotifyLanIntruder = ChkWebhookLanIntruder.IsChecked == true;
+            s.MicroDvrEnabled = ChkMicroDvrEnabled.IsChecked == true;
             SettingsService.Instance.Save();
             RefreshSettingsHealthPills();
         }
@@ -2840,12 +2890,42 @@ namespace CryoNet.Views
         private void RenderWifiHistoryChart()
         {
             var hist = App.CurrentApp?.GetWifiHistory();
-            if (hist == null || hist.Count < 2) return;
+            bool wifiUp = App.CurrentApp?.LatestWifi?.IsConnected == true;
+            if (!wifiUp || hist == null || hist.Count < 2)
+            {
+                LineWifiSignal.Points = new PointCollection();
+                LineWifiRate.Points = new PointCollection();
+                TxtWifiChartEmpty.Text = !wifiUp ? "Ethernet active — Wi-Fi chart idle" : "Collecting Wi-Fi signal samples...";
+                TxtWifiChartEmpty.Visibility = Visibility.Visible;
+                return;
+            }
+            TxtWifiChartEmpty.Visibility = Visibility.Collapsed;
             double w = WifiHistoryCanvas.ActualWidth > 10 ? WifiHistoryCanvas.ActualWidth : 540;
             double h = WifiHistoryCanvas.ActualHeight > 10 ? WifiHistoryCanvas.ActualHeight : 44;
             LineWifiSignal.Points = BuildPoints(hist.Select(x => (double)x.SignalPercent).ToArray(), w, h, 100);
             double maxRate = Math.Max(100, hist.Max(x => Math.Max(x.RxMbps, x.TxMbps)));
             LineWifiRate.Points = BuildPoints(hist.Select(x => x.RxMbps).ToArray(), w, h, maxRate);
+        }
+
+        private async void BtnRefreshDnsTail_Click(object sender, RoutedEventArgs e)
+        {
+            var entries = await LanGuardAndDnsTailService.FetchDisplayDnsTailAsync();
+            LstDnsTail.ItemsSource = entries;
+            TxtEmptyDnsTail.Visibility = entries.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        private async void BtnSinkholeDomain_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is not Button btn || btn.Tag is not string domain || string.IsNullOrWhiteSpace(domain)) return;
+            var s = SettingsService.Instance.Current;
+            string dom = domain.Trim().ToLowerInvariant();
+            if (!s.CustomBlockedDomains.Contains(dom, StringComparer.OrdinalIgnoreCase))
+                s.CustomBlockedDomains.Add(dom);
+            s.HostsBlockerEnabled = true;
+            _loading = true; ChkHostsEnabled.IsChecked = true; _loading = false;
+            SettingsService.Instance.Save(notify: false);
+            var res = await HostsBlockerService.ApplyHostsRulesAsync(s);
+            TxtFooterStatus.Text = $"Sinkholed {dom} · {res.Detail}";
         }
 
         private void BtnCommandPalette_Click(object sender, RoutedEventArgs e) => OpenCommandPalette();
@@ -2998,6 +3078,14 @@ namespace CryoNet.Views
 
         private void RefreshAutomationBundlesUi()
         {
+            var runningNames = (App.CurrentApp?.LatestApps ?? Array.Empty<AppNetworkEntry>())
+                .Select(a => a.AppName)
+                .Where(n => !string.IsNullOrWhiteSpace(n))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .OrderBy(n => n)
+                .ToList();
+            CmbBundleRunningApp.ItemsSource = runningNames;
+
             var list = SettingsService.Instance.Current.AutomationBundles;
             LstAutomationBundles.ItemsSource = list.Select(b => new
             {
@@ -3007,6 +3095,27 @@ namespace CryoNet.Views
                 ToggleText = b.Enabled ? "Disable" : "Enable"
             }).ToList();
             TxtEmptyBundles.Visibility = list.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        private void CmbBundleRunningApp_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (CmbBundleRunningApp.SelectedItem is string appName && !string.IsNullOrWhiteSpace(appName))
+            {
+                TxtBundleTrigger.Text = appName;
+            }
+        }
+
+        private void BtnBrowseBundleExe_Click(object sender, RoutedEventArgs e)
+        {
+            var dlg = new Microsoft.Win32.OpenFileDialog
+            {
+                Filter = "Executables (*.exe)|*.exe|All Files (*.*)|*.*",
+                Title = "Select Trigger Executable"
+            };
+            if (dlg.ShowDialog() == true)
+            {
+                TxtBundleTrigger.Text = System.IO.Path.GetFileNameWithoutExtension(dlg.FileName);
+            }
         }
 
         private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
@@ -4097,33 +4206,26 @@ namespace CryoNet.Views
                 var devices = await HotspotService.ScanLanDevicesAsync(SettingsService.Instance.Current.SelectedAdapterId);
                 var s = SettingsService.Instance.Current;
                 int intruders = 0;
-                if (devices.Count > 0)
+                if (devices.Count > 0 && s.KnownLanMacs.Count == 0)
                 {
-                    if (s.KnownLanMacs.Count == 0)
-                    {
-                        foreach (var d in devices) s.KnownLanMacs.Add(d.MacAddress);
-                    }
-                    else
-                    {
-                        foreach (var d in devices)
-                        {
-                            if (!s.KnownLanMacs.Contains(d.MacAddress, StringComparer.OrdinalIgnoreCase))
-                            {
-                                s.KnownLanMacs.Add(d.MacAddress);
-                                intruders++;
-                            }
-                        }
-                    }
+                    foreach (var d in devices) s.KnownLanMacs.Add(d.MacAddress);
                     SettingsService.Instance.Save(notify: false);
                 }
+                else if (devices.Count > 0)
+                {
+                    intruders = LanGuardAndDnsTailService.FindUnknownMacs(s.KnownLanMacs, devices).Count;
+                }
 
+                var trustedSet = new HashSet<string>(s.KnownLanMacs.Select(LanGuardAndDnsTailService.NormalizeMac), StringComparer.OrdinalIgnoreCase);
                 LstLanDevices.ItemsSource = devices.Select(d =>
                 {
                     string alias = s.LanDeviceAliases.TryGetValue(d.MacAddress, out var al) && !string.IsNullOrWhiteSpace(al) ? al + " · " : "";
+                    bool isUnknown = trustedSet.Count > 0 && !trustedSet.Contains(LanGuardAndDnsTailService.NormalizeMac(d.MacAddress));
+                    string unkTag = isUnknown ? "[UNKNOWN] " : "";
                     return new LanDeviceRowVm
                     {
                         MacAddress = d.MacAddress,
-                        Title = $"{alias}{d.IpAddress}{(d.IsGateway ? " (Gateway)" : "")}{(string.IsNullOrEmpty(d.HostName) ? "" : " · " + d.HostName)}",
+                        Title = $"{unkTag}{alias}{d.IpAddress}{(d.IsGateway ? " (Gateway)" : "")}{(string.IsNullOrEmpty(d.HostName) ? "" : " · " + d.HostName)}",
                         Subtitle = $"{d.MacAddress} · {d.Vendor}",
                         LatencyText = d.LatencyMs > 0 ? $"{d.LatencyMs} ms" : "ARP"
                     };
@@ -4270,6 +4372,65 @@ namespace CryoNet.Views
             SettingsService.Instance.Current.BorderColorPreset =
                 (CmbBorder.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "CryoBlue";
             SettingsService.Instance.Save();
+        }
+
+        private async void BtnTrustLanDevices_Click(object sender, RoutedEventArgs e)
+        {
+            BtnTrustLanDevices.IsEnabled = false;
+            try
+            {
+                var devices = await HotspotService.ScanLanDevicesAsync(SettingsService.Instance.Current.SelectedAdapterId);
+                var s = SettingsService.Instance.Current;
+                int added = 0;
+                foreach (var d in devices)
+                {
+                    if (!string.IsNullOrWhiteSpace(d.MacAddress) && !s.KnownLanMacs.Contains(d.MacAddress, StringComparer.OrdinalIgnoreCase))
+                    {
+                        s.KnownLanMacs.Add(d.MacAddress);
+                        added++;
+                    }
+                }
+                SettingsService.Instance.Save(notify: false);
+                TxtLanScanStatus.Text = $"Trusted {s.KnownLanMacs.Count} LAN MAC(s) (+{added} new). Unknown future MACs will trigger Security Radar.";
+                BtnScanLanDevices_Click(sender, e);
+            }
+            finally
+            {
+                BtnTrustLanDevices.IsEnabled = true;
+            }
+        }
+
+        private void TxtSettingsSearch_TextChanged(object sender, TextChangedEventArgs e)
+        {
+            string q = (TxtSettingsSearch.Text ?? "").Trim();
+            TxtSettingsSearchPlaceholder.Visibility = string.IsNullOrEmpty(q) ? Visibility.Visible : Visibility.Collapsed;
+            int childIdx = 0;
+            foreach (UIElement child in PanelSettingsCards.Children)
+            {
+                // Keep search bar (0), health pills (1), and update banner (2) untouched
+                if (childIdx++ < 3) continue;
+                if (string.IsNullOrEmpty(q))
+                {
+                    child.Visibility = Visibility.Visible;
+                    continue;
+                }
+                var sb = new System.Text.StringBuilder();
+                CollectUiStrings(child, sb);
+                child.Visibility = sb.ToString().Contains(q, StringComparison.OrdinalIgnoreCase)
+                    ? Visibility.Visible
+                    : Visibility.Collapsed;
+            }
+        }
+
+        private static void CollectUiStrings(DependencyObject root, System.Text.StringBuilder sb)
+        {
+            if (root is TextBlock tb && !string.IsNullOrWhiteSpace(tb.Text)) sb.Append(' ').Append(tb.Text);
+            else if (root is ContentControl cc && cc.Content is string s && !string.IsNullOrWhiteSpace(s)) sb.Append(' ').Append(s);
+            int count = System.Windows.Media.VisualTreeHelper.GetChildrenCount(root);
+            for (int i = 0; i < count; i++)
+            {
+                CollectUiStrings(System.Windows.Media.VisualTreeHelper.GetChild(root, i), sb);
+            }
         }
 
         private void CmbLanguage_SelectionChanged(object sender, SelectionChangedEventArgs e)

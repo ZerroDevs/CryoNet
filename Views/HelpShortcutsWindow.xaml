@@ -33,7 +33,7 @@
                         <StackPanel>
                             <TextBlock Text="Keyboard Shortcuts" Foreground="{DynamicResource AccentTextBrush}" FontSize="11.5" FontWeight="SemiBold" Margin="0,0,0,5"/>
                             <TextBlock Foreground="{DynamicResource TextSecondaryBrush}" FontSize="10.5" TextWrapping="Wrap">
-                                Ctrl+1 .. Ctrl+8 : Switch main tabs (Monitor through Settings)&#x0a;Ctrl+F : Focus active search box (Apps Tree / History / Log)&#x0a;Ctrl+Alt+N : Toggle Floating HUD Overlay (Global)&#x0a;Ctrl+Alt+K : Emergency Internet Freeze / Kill Switch (Global)&#x0a;F1 : Open this Quick Help &amp; Legend dialog&#x0a;Esc : Minimize window to system tray
+                                Ctrl+1 .. Ctrl+8 : Switch main tabs (Monitor through Settings)&#x0a;Ctrl+K : Open Command Palette (quick block, cap, focus, dns, theme)&#x0a;Ctrl+F : Focus active search box (Apps Tree / History / Log)&#x0a;Ctrl+Alt+N : Toggle Floating HUD Overlay (Global)&#x0a;Ctrl+Alt+K : Emergency Internet Freeze / Kill Switch (Global)&#x0a;Tray Left-Click : Open Tray Quick-Flyout (Live Graph, Focus 30m, Freeze)&#x0a;F1 : Open this Quick Help &amp; Legend dialog&#x0a;Esc : Minimize window to system tray
                             </TextBlock>
                         </StackPanel>
                     </Border>
@@ -42,7 +42,7 @@
                         <StackPanel>
                             <TextBlock Text="Apps &amp; Tree Rule Badges" Foreground="{DynamicResource AccentTextBrush}" FontSize="11.5" FontWeight="SemiBold" Margin="0,0,0,5"/>
                             <TextBlock Foreground="{DynamicResource TextSecondaryBrush}" FontSize="10.5" TextWrapping="Wrap">
-                                [B] : Blocked by Firewall Rule&#x0a;[L:xxxK] : Bandwidth / Download Watch Cap active&#x0a;[High / Highest / Low / Lowest] : DSCP Priority level&#x0a;[Q] / [Q!] : Data/Time Budget active / Triggered&#x0a;[S] : Time Schedule active&#x0a;[T!] : Binary Tamper Watch detected modified executable&#x0a;LISTEN badge : Open server/listening socket (0.0.0.0:*)
+                                [B] : Blocked by Firewall Rule · [LAN-Only] : Internet WAN blocked, Local LAN allowed&#x0a;[L:xxxK] : Bandwidth / Download Watch Cap active&#x0a;[High / Highest / Low / Lowest] : DSCP Priority level&#x0a;[Q] / [Q!] : Data/Time Budget active / Triggered&#x0a;[S] : Time Schedule active&#x0a;[T!] : Binary Tamper Watch detected modified executable&#x0a;LISTEN badge : Open server/listening socket (0.0.0.0:*)
                             </TextBlock>
                         </StackPanel>
                     </Border>
