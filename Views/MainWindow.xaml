@@ -748,31 +748,33 @@
                             <RowDefinition Height="*"/>
                         </Grid.RowDefinitions>
 
-                        <DockPanel Grid.Row="0" Margin="0,0,0,10">
-                            <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" HorizontalAlignment="Right">
-                                <Border Background="{DynamicResource SegmentBgBrush}" CornerRadius="6" Padding="2" Margin="0,0,6,0">
-                                    <StackPanel Orientation="Horizontal">
-                                        <RadioButton x:Name="FltrAppsAll" Content="All" GroupName="AppViewFltr" IsChecked="True" Checked="AppViewFilter_Changed" Style="{StaticResource SegmentedTabBtn}" Padding="8,4" FontSize="10"/>
-                                        <RadioButton x:Name="FltrAppsOnline" Content="Online" GroupName="AppViewFltr" Checked="AppViewFilter_Changed" Style="{StaticResource SegmentedTabBtn}" Padding="8,4" FontSize="10"/>
-                                        <RadioButton x:Name="FltrAppsListening" Content="{DynamicResource Apps_Listening}" GroupName="AppViewFltr" Checked="AppViewFilter_Changed" Style="{StaticResource SegmentedTabBtn}" Padding="8,4" FontSize="10"/>
-                                        <RadioButton x:Name="FltrAppsBlocked" Content="Blocked" GroupName="AppViewFltr" Checked="AppViewFilter_Changed" Style="{StaticResource SegmentedTabBtn}" Padding="8,4" FontSize="10"/>
-                                <RadioButton x:Name="FltrAppsBoosted" Content="Boosted" GroupName="AppViewFltr" Checked="AppViewFilter_Changed" Style="{StaticResource SegmentedTabBtn}" Padding="8,4" FontSize="10"/>
-                                <RadioButton x:Name="FltrAppsLanOnly" Content="LAN-Only" GroupName="AppViewFltr" Checked="AppViewFilter_Changed" Style="{StaticResource SegmentedTabBtn}" Padding="8,4" FontSize="10"/>
-                                    </StackPanel>
-                                </Border>
-                                <ComboBox x:Name="CmbAppSort" Style="{StaticResource CryoComboBox}" Width="82" SelectedIndex="0" SelectionChanged="AppViewFilter_Changed" Margin="0,0,6,0" ToolTip="Sort Apps List">
-                                    <ComboBoxItem Tag="Rate" Content="Rate"/>
-                                    <ComboBoxItem Tag="Session" Content="Session"/>
-                                    <ComboBoxItem Tag="Name" Content="Name"/>
-                                    <ComboBoxItem Tag="Listen" Content="Listen"/>
-                                </ComboBox>
-                                <Button Content="{DynamicResource Apps_Refresh}" Style="{StaticResource SecondaryBtn}" Click="BtnRefreshApps_Click" Padding="8,3" FontSize="10" Margin="5,0,0,0"/>
-                            </StackPanel>
-                            <Grid Margin="0,0,8,0">
-                                <TextBox x:Name="TxtAppFilter" Background="{DynamicResource InputBackgroundBrush}" Foreground="{DynamicResource TextPrimaryBrush}" BorderBrush="{DynamicResource InputBorderBrush}" BorderThickness="1" Padding="8,5" FontSize="11" TextChanged="TxtAppFilter_TextChanged"/>
-                                <TextBlock x:Name="TxtAppPlaceholder" Text="{DynamicResource Apps_SearchTip}" Foreground="{DynamicResource TextMutedBrush}" FontSize="11" IsHitTestVisible="False" VerticalAlignment="Center" Margin="9,0,0,0"/>
-                            </Grid>
-                        </DockPanel>
+                        <StackPanel Grid.Row="0" Margin="0,0,0,8">
+                            <DockPanel Margin="0,0,0,6">
+                                <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" HorizontalAlignment="Right">
+                                    <ComboBox x:Name="CmbAppSort" Style="{StaticResource CryoComboBox}" Width="82" SelectedIndex="0" SelectionChanged="AppViewFilter_Changed" Margin="0,0,6,0" ToolTip="Sort Apps List">
+                                        <ComboBoxItem Tag="Rate" Content="Rate"/>
+                                        <ComboBoxItem Tag="Session" Content="Session"/>
+                                        <ComboBoxItem Tag="Name" Content="Name"/>
+                                        <ComboBoxItem Tag="Listen" Content="Listen"/>
+                                    </ComboBox>
+                                    <Button Content="{DynamicResource Apps_Refresh}" Style="{StaticResource SecondaryBtn}" Click="BtnRefreshApps_Click" Padding="9,4" FontSize="10"/>
+                                </StackPanel>
+                                <Grid Margin="0,0,8,0">
+                                    <TextBox x:Name="TxtAppFilter" Background="{DynamicResource InputBackgroundBrush}" Foreground="{DynamicResource TextPrimaryBrush}" BorderBrush="{DynamicResource InputBorderBrush}" BorderThickness="1" Padding="8,5" FontSize="11" TextChanged="TxtAppFilter_TextChanged"/>
+                                    <TextBlock x:Name="TxtAppPlaceholder" Text="{DynamicResource Apps_SearchTip}" Foreground="{DynamicResource TextMutedBrush}" FontSize="11" IsHitTestVisible="False" VerticalAlignment="Center" Margin="9,0,0,0"/>
+                                </Grid>
+                            </DockPanel>
+                            <Border Background="{DynamicResource SegmentBgBrush}" CornerRadius="6" Padding="2" HorizontalAlignment="Left">
+                                <WrapPanel Orientation="Horizontal">
+                                    <RadioButton x:Name="FltrAppsAll" Content="All" GroupName="AppViewFltr" IsChecked="True" Checked="AppViewFilter_Changed" Style="{StaticResource SegmentedTabBtn}" Padding="8,3" FontSize="10"/>
+                                    <RadioButton x:Name="FltrAppsOnline" Content="Online" GroupName="AppViewFltr" Checked="AppViewFilter_Changed" Style="{StaticResource SegmentedTabBtn}" Padding="8,3" FontSize="10"/>
+                                    <RadioButton x:Name="FltrAppsListening" Content="{DynamicResource Apps_Listening}" GroupName="AppViewFltr" Checked="AppViewFilter_Changed" Style="{StaticResource SegmentedTabBtn}" Padding="8,3" FontSize="10"/>
+                                    <RadioButton x:Name="FltrAppsBlocked" Content="Blocked" GroupName="AppViewFltr" Checked="AppViewFilter_Changed" Style="{StaticResource SegmentedTabBtn}" Padding="8,3" FontSize="10"/>
+                                    <RadioButton x:Name="FltrAppsBoosted" Content="Boosted" GroupName="AppViewFltr" Checked="AppViewFilter_Changed" Style="{StaticResource SegmentedTabBtn}" Padding="8,3" FontSize="10"/>
+                                    <RadioButton x:Name="FltrAppsLanOnly" Content="LAN-Only" GroupName="AppViewFltr" Checked="AppViewFilter_Changed" Style="{StaticResource SegmentedTabBtn}" Padding="8,3" FontSize="10"/>
+                                </WrapPanel>
+                            </Border>
+                        </StackPanel>
 
                         <ScrollViewer x:Name="AppsTreeScroll" Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" ScrollChanged="AppsTreeScroll_ScrollChanged">
                             <StackPanel>
