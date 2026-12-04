@@ -370,6 +370,7 @@ namespace CryoNet.Models
         public bool SimpleUiMode { get; set; } = false;
         public bool AdaptiveBufferbloatEnabled { get; set; } = true;
         public string ConnectionMedium { get; set; } = "Auto"; // Auto, Fiber, PPPoE, Cable, WiFi, 5G
+        public bool HasCompletedOnboarding { get; set; } = false;
         public List<string> CommandPaletteHistory { get; set; } = new();
     }
 }

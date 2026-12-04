@@ -154,6 +154,22 @@
                                 </DockPanel>
                             </Border>
 
+                            <!-- First-Run 15-Second Welcome Card -->
+                            <Border x:Name="BannerOnboarding" Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource AccentBrush}" BorderThickness="1" CornerRadius="8" Padding="12,10" Margin="0,0,0,10" Visibility="Collapsed">
+                                <StackPanel>
+                                    <DockPanel Margin="0,0,0,6">
+                                        <Button Content="Skip" Style="{StaticResource SecondaryBtn}" Padding="8,3" FontSize="9.5" DockPanel.Dock="Right" Click="BtnOnboardingSkip_Click"/>
+                                        <TextBlock Text="{DynamicResource Onb_Title}" Foreground="{DynamicResource AccentTextBrush}" FontSize="12" FontWeight="Bold" VerticalAlignment="Center"/>
+                                    </DockPanel>
+                                    <TextBlock Text="{DynamicResource Onb_Desc}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="10.5" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                                    <WrapPanel>
+                                        <Button Content="1. Simple Mode" Style="{StaticResource SecondaryBtn}" Padding="8,4" FontSize="10" Click="BtnOnbSimple_Click" Margin="0,0,6,4"/>
+                                        <Button Content="2. Gaming Goal" Style="{StaticResource SecondaryBtn}" Padding="8,4" FontSize="10" Tag="Gaming" Click="BtnScenarioCard_Click" Margin="0,0,6,4"/>
+                                        <Button Content="3. Optimize &amp; Finish" Style="{StaticResource PrimaryBtn}" Padding="10,4" FontSize="10" Click="BtnOnboardingFinish_Click" Margin="0,0,0,4"/>
+                                    </WrapPanel>
+                                </StackPanel>
+                            </Border>
+
                             <Border Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1" CornerRadius="8" Margin="0,0,0,10" ClipToBounds="True">
                                 <Grid>
                                     <Grid.ColumnDefinitions>
@@ -287,63 +303,76 @@
                                 </StackPanel>
                             </Border>
 
-                            <!-- Live Protocol Share Bar (TCP / UDP / QUIC) -->
-                            <Border Style="{StaticResource BentoCard}" Margin="0,0,0,10">
-                                <StackPanel>
-                                    <DockPanel Margin="0,0,0,6">
-                                        <TextBlock x:Name="TxtProtocolShareSummary" Text="TCP 0 · UDP 0 · QUIC 0" Foreground="{DynamicResource TextMutedBrush}" FontSize="9.5" FontFamily="Consolas" DockPanel.Dock="Right"/>
-                                        <TextBlock Text="{DynamicResource Mon_ProtocolShareTitle}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="11.5" FontWeight="SemiBold"/>
-                                    </DockPanel>
-                                    <Border Background="{DynamicResource InsetBackgroundBrush}" CornerRadius="4" Height="8" ClipToBounds="True">
-                                        <Grid>
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition x:Name="ColProtoTcp" Width="*"/>
-                                                <ColumnDefinition x:Name="ColProtoUdp" Width="0"/>
-                                                <ColumnDefinition x:Name="ColProtoQuic" Width="0"/>
-                                            </Grid.ColumnDefinitions>
-                                            <Border Grid.Column="0" Background="{DynamicResource DownloadBrush}"/>
-                                            <Border Grid.Column="1" Background="{DynamicResource UploadBrush}"/>
-                                            <Border Grid.Column="2" Background="{DynamicResource SuccessBrush}"/>
-                                        </Grid>
-                                    </Border>
-                                </StackPanel>
-                            </Border>
+                            <!-- 2-Column Bento Row: Live Protocol Share + Live Shaping Queue -->
+                            <Grid Margin="0,0,0,10">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="10"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
 
-                            <!-- Live Shaping Queue Meter (High / Normal / Low) + 1-Click Scenario Cards -->
+                                <!-- Left: Live Protocol Share Bar (TCP / UDP / QUIC) -->
+                                <Border Grid.Column="0" Style="{StaticResource BentoCard}">
+                                    <StackPanel>
+                                        <DockPanel Margin="0,0,0,6">
+                                            <TextBlock x:Name="TxtProtocolShareSummary" Text="TCP 0 · UDP 0 · QUIC 0" Foreground="{DynamicResource TextMutedBrush}" FontSize="9" FontFamily="Consolas" DockPanel.Dock="Right"/>
+                                            <TextBlock Text="{DynamicResource Mon_ProtocolShareTitle}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="11" FontWeight="SemiBold"/>
+                                        </DockPanel>
+                                        <Border Background="{DynamicResource InsetBackgroundBrush}" CornerRadius="4" Height="8" ClipToBounds="True">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition x:Name="ColProtoTcp" Width="*"/>
+                                                    <ColumnDefinition x:Name="ColProtoUdp" Width="0"/>
+                                                    <ColumnDefinition x:Name="ColProtoQuic" Width="0"/>
+                                                </Grid.ColumnDefinitions>
+                                                <Border Grid.Column="0" Background="{DynamicResource DownloadBrush}"/>
+                                                <Border Grid.Column="1" Background="{DynamicResource UploadBrush}"/>
+                                                <Border Grid.Column="2" Background="{DynamicResource SuccessBrush}"/>
+                                            </Grid>
+                                        </Border>
+                                    </StackPanel>
+                                </Border>
+
+                                <!-- Right: Live Shaping Queue Meter (High / Normal / Low) -->
+                                <Border Grid.Column="2" Style="{StaticResource BentoCard}">
+                                    <StackPanel>
+                                        <DockPanel Margin="0,0,0,6">
+                                            <TextBlock x:Name="TxtQueueSummary" Text="High 0% · Normal 100% · Low 0%" Foreground="{DynamicResource TextMutedBrush}" FontSize="9" FontFamily="Consolas" DockPanel.Dock="Right"/>
+                                            <TextBlock Text="{DynamicResource Mon_ShapingQueueTitle}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="11" FontWeight="SemiBold"/>
+                                        </DockPanel>
+                                        <Border Background="{DynamicResource InsetBackgroundBrush}" CornerRadius="4" Height="8" ClipToBounds="True">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition x:Name="ColQueueHigh" Width="*"/>
+                                                    <ColumnDefinition x:Name="ColQueueNormal" Width="*"/>
+                                                    <ColumnDefinition x:Name="ColQueueLow" Width="0"/>
+                                                </Grid.ColumnDefinitions>
+                                                <Border Grid.Column="0" Background="{DynamicResource SuccessBrush}"/>
+                                                <Border Grid.Column="1" Background="{DynamicResource DownloadBrush}"/>
+                                                <Border Grid.Column="2" Background="{DynamicResource WarnBannerTextBrush}"/>
+                                            </Grid>
+                                        </Border>
+                                    </StackPanel>
+                                </Border>
+                            </Grid>
+
+                            <!-- 1-Click Scenario Cards -->
                             <Border Style="{StaticResource BentoCard}" Margin="0,0,0,10">
-                                <StackPanel>
-                                    <DockPanel Margin="0,0,0,6">
-                                        <TextBlock x:Name="TxtQueueSummary" Text="High 0% · Normal 100% · Low 0%" Foreground="{DynamicResource TextMutedBrush}" FontSize="9.5" FontFamily="Consolas" DockPanel.Dock="Right"/>
-                                        <TextBlock Text="{DynamicResource Mon_ShapingQueueTitle}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="11.5" FontWeight="SemiBold"/>
-                                    </DockPanel>
-                                    <Border Background="{DynamicResource InsetBackgroundBrush}" CornerRadius="4" Height="8" ClipToBounds="True" Margin="0,0,0,10">
-                                        <Grid>
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition x:Name="ColQueueHigh" Width="*"/>
-                                                <ColumnDefinition x:Name="ColQueueNormal" Width="*"/>
-                                                <ColumnDefinition x:Name="ColQueueLow" Width="0"/>
-                                            </Grid.ColumnDefinitions>
-                                            <Border Grid.Column="0" Background="{DynamicResource SuccessBrush}"/>
-                                            <Border Grid.Column="1" Background="{DynamicResource DownloadBrush}"/>
-                                            <Border Grid.Column="2" Background="{DynamicResource WarnBannerTextBrush}"/>
-                                        </Grid>
-                                    </Border>
-                                    <Grid>
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*"/>
-                                            <ColumnDefinition Width="6"/>
-                                            <ColumnDefinition Width="*"/>
-                                            <ColumnDefinition Width="6"/>
-                                            <ColumnDefinition Width="*"/>
-                                            <ColumnDefinition Width="6"/>
-                                            <ColumnDefinition Width="*"/>
-                                        </Grid.ColumnDefinitions>
-                                        <Button Grid.Column="0" Content="🎮 Gaming" Style="{StaticResource SecondaryBtn}" Padding="6,6" FontSize="10" Tag="Gaming" Click="BtnScenarioCard_Click" ToolTip="Prioritize game UDP + ACKs, enable Favor Ping &amp; Bufferbloat Guard"/>
-                                        <Button Grid.Column="2" Content="🎙 Calls" Style="{StaticResource SecondaryBtn}" Padding="6,6" FontSize="10" Tag="Calls" Click="BtnScenarioCard_Click" ToolTip="Protect Discord/Zoom/Teams voice &amp; cap background updaters"/>
-                                        <Button Grid.Column="4" Content="📺 Stream" Style="{StaticResource SecondaryBtn}" Padding="6,6" FontSize="10" Tag="Streaming" Click="BtnScenarioCard_Click" ToolTip="Prioritize OBS/upload stability &amp; smooth bitrate"/>
-                                        <Button Grid.Column="6" Content="⬇ Max DL" Style="{StaticResource SecondaryBtn}" Padding="6,6" FontSize="10" Tag="MaxDownload" Click="BtnScenarioCard_Click" ToolTip="Unlock full line speed for bulk downloads"/>
-                                    </Grid>
-                                </StackPanel>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="6"/>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="6"/>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="6"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <Button Grid.Column="0" Content="🎮 Gaming" Style="{StaticResource SecondaryBtn}" Padding="6,6" FontSize="10" Tag="Gaming" Click="BtnScenarioCard_Click" ToolTip="Prioritize game UDP + ACKs, enable Favor Ping &amp; Bufferbloat Guard"/>
+                                    <Button Grid.Column="2" Content="🎙 Calls" Style="{StaticResource SecondaryBtn}" Padding="6,6" FontSize="10" Tag="Calls" Click="BtnScenarioCard_Click" ToolTip="Protect Discord/Zoom/Teams voice &amp; cap background updaters"/>
+                                    <Button Grid.Column="4" Content="📺 Stream" Style="{StaticResource SecondaryBtn}" Padding="6,6" FontSize="10" Tag="Streaming" Click="BtnScenarioCard_Click" ToolTip="Prioritize OBS/upload stability &amp; smooth bitrate"/>
+                                    <Button Grid.Column="6" Content="⬇ Max DL" Style="{StaticResource SecondaryBtn}" Padding="6,6" FontSize="10" Tag="MaxDownload" Click="BtnScenarioCard_Click" ToolTip="Unlock full line speed for bulk downloads"/>
+                                </Grid>
                             </Border>
 
                         <Grid Margin="0,0,0,8">
@@ -518,6 +547,31 @@
                                 <TextBlock Text="GAME ANALYZER · 5M" Foreground="{DynamicResource AccentTextBrush}" FontSize="10" FontWeight="Bold" DockPanel.Dock="Right" VerticalAlignment="Center"/>
                                 <TextBlock x:Name="TxtGameDiag" Text="Collecting 5-minute game performance telemetry..." Foreground="{DynamicResource TextPrimaryBrush}" FontSize="11.5" FontWeight="SemiBold" TextWrapping="Wrap"/>
                             </DockPanel>
+                        </Border>
+
+                        <!-- Live Gaming & Voice Region Ping Strip -->
+                        <Border Style="{StaticResource BentoCard}" Margin="0,0,0,10">
+                            <StackPanel>
+                                <DockPanel Margin="0,0,0,6">
+                                    <Button x:Name="BtnProbeRegions" Content="Probe Regions" Style="{StaticResource PrimaryBtn}" Padding="9,3" FontSize="9.5" DockPanel.Dock="Right" Click="BtnProbeRegions_Click"/>
+                                    <TextBlock Text="{DynamicResource Game_RegionPingTitle}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="11.5" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                </DockPanel>
+                                <TextBlock x:Name="TxtRegionEmpty" Text="Click Probe Regions to test live RTT to EU, US East, Middle East &amp; Asia." Foreground="{DynamicResource TextMutedBrush}" FontSize="9.5"/>
+                                <ItemsControl x:Name="LstGamingRegions">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate>
+                                            <WrapPanel/>
+                                        </ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border Background="{DynamicResource InsetBackgroundBrush}" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1" CornerRadius="5" Padding="8,4" Margin="0,0,6,4">
+                                                <TextBlock Text="{Binding StatusLabel}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="10" FontFamily="Consolas" FontWeight="SemiBold"/>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
                         </Border>
 
                         <Border x:Name="BannerGaHover" Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1" CornerRadius="3" Padding="8,4" Margin="0,0,0,8" Visibility="Collapsed">
@@ -754,7 +808,12 @@
                                                             <TextBlock Text="{Binding UpBadge}" Foreground="{DynamicResource UploadBrush}" FontSize="10" FontWeight="SemiBold" Margin="5,1,0,0" VerticalAlignment="Center"/>
                                                             <TextBlock Text="{Binding RuleBadges}" Foreground="{DynamicResource AccentTextBrush}" FontSize="9" Margin="6,1,0,0" VerticalAlignment="Center"/>
                                                         </StackPanel>
-                                                        <Button Content="{Binding BlockBtnText}" Style="{Binding BlockBtnStyle}" Tag="{Binding ExePath}" Click="BtnToggleBlockApp_Click" Padding="8,2" FontSize="10" DockPanel.Dock="Right" HorizontalAlignment="Right"/>
+                                                        <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" HorizontalAlignment="Right">
+                                                            <Button Content="⚡" Style="{StaticResource SecondaryBtn}" Tag="{Binding ExePath}" Click="BtnRowQuickBoost_Click" Padding="6,2" FontSize="9.5" Margin="0,0,3,0" ToolTip="Boost to High DSCP Priority"/>
+                                                            <Button Content="250K" Style="{StaticResource SecondaryBtn}" Tag="{Binding ExePath}" Click="BtnRowQuickCap_Click" Padding="6,2" FontSize="9.5" Margin="0,0,3,0" ToolTip="Cap Download to 250 KB/s"/>
+                                                            <Button Content="LAN" Style="{StaticResource SecondaryBtn}" Tag="{Binding ExePath}" Click="BtnRowQuickLan_Click" Padding="6,2" FontSize="9.5" Margin="0,0,3,0" ToolTip="Toggle LAN-Only (Block Internet WAN)"/>
+                                                            <Button Content="{Binding BlockBtnText}" Style="{Binding BlockBtnStyle}" Tag="{Binding ExePath}" Click="BtnToggleBlockApp_Click" Padding="8,2" FontSize="10"/>
+                                                        </StackPanel>
                                                     </DockPanel>
 
                                                     <Grid Margin="27,4,0,0">

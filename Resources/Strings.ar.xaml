@@ -196,4 +196,7 @@
     <sys:String x:Key="Mon_AutopilotBtn">تحسين تلقائي</sys:String>
     <sys:String x:Key="Mon_ShapingQueueTitle">طابور الأولوية المباشر (عالي / عادي / منخفض)</sys:String>
     <sys:String x:Key="Dns_MediumMtuTitle">نوع الاتصال ومحسن MTU التلقائي</sys:String>
+    <sys:String x:Key="Onb_Title">مرحباً بك في CryoNet — إعداد سريع في 15 ثانية</sys:String>
+    <sys:String x:Key="Onb_Desc">اختر الوضع البسيط أو الاحترافي، وحدد هدفك، ودع التحسين التلقائي يضبط MTU و DNS وحماية البنق.</sys:String>
+    <sys:String x:Key="Game_RegionPingTitle">رادار بنق مناطق الألعاب والصوت المباشر</sys:String>
 </ResourceDictionary>

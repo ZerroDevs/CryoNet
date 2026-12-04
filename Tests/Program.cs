@@ -818,6 +818,16 @@ namespace CryoNet.Tests
                 AssertTrue(CfosPlusEngineService.GetRecommendedMtu("PPPoE") == 1492);
             });
 
+            Test("Wave 13: Onboarding defaults and Gaming Region Ping Radar definitions work", () =>
+            {
+                var s = new NetSettings();
+                AssertTrue(!s.HasCompletedOnboarding);
+                AssertTrue(CfosPlusEngineService.GamingRegions.Count >= 5);
+                AssertTrue(CfosPlusEngineService.ClassifyRegionSeverity(25, true) == "Good");
+                AssertTrue(CfosPlusEngineService.ClassifyRegionSeverity(85, true) == "Warn");
+                AssertTrue(CfosPlusEngineService.ClassifyRegionSeverity(0, false) == "High");
+            });
+
             Console.WriteLine($"CHECKS={_checks} FAILURES={_failures}");
             return _failures == 0 ? 0 : 1;
         }

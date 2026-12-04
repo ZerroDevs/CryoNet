@@ -196,4 +196,7 @@
     <sys:String x:Key="Mon_AutopilotBtn">Optimize Internet</sys:String>
     <sys:String x:Key="Mon_ShapingQueueTitle">Live Shaping Queue (High / Normal / Low)</sys:String>
     <sys:String x:Key="Dns_MediumMtuTitle">Connection Medium &amp; Auto-MTU Optimizer</sys:String>
+    <sys:String x:Key="Onb_Title">Welcome to CryoNet — 15-Second Setup</sys:String>
+    <sys:String x:Key="Onb_Desc">Pick Simple or Pro view, choose your priority goal, and let Autopilot tune MTU, DNS &amp; Bufferbloat automatically.</sys:String>
+    <sys:String x:Key="Game_RegionPingTitle">Live Gaming &amp; Voice Region Ping Radar</sys:String>
 </ResourceDictionary>

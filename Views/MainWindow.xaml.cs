@@ -371,6 +371,7 @@ namespace CryoNet.Views
             SelectTag(CmbConnectionMedium, s.ConnectionMedium);
             TxtMtuStatus.Text = $"Recommended MTU ({s.ConnectionMedium}): {CfosPlusEngineService.GetRecommendedMtu(s.ConnectionMedium)} bytes";
             ApplySimpleProUi(s.SimpleUiMode);
+            BannerOnboarding.Visibility = s.HasCompletedOnboarding ? Visibility.Collapsed : Visibility.Visible;
             SelectTag(CmbLedMode, s.KeyboardLedMode.ToString());
             SelectTag(CmbTheme, s.Theme);
             SelectTag(CmbAccent, s.AccentPreset);
@@ -693,10 +694,127 @@ namespace CryoNet.Views
             }
         }
 
-        private void BtnPacketEnginePill_Click(object sender, RoutedEventArgs e)
+        private async void BtnPacketEnginePill_Click(object sender, RoutedEventArgs e)
         {
-            TabSettings.IsChecked = true;
-            TxtSettingsSearch.Text = "WinDivert";
+            var s = SettingsService.Instance.Current;
+            BtnPacketEnginePill.IsEnabled = false;
+            try
+            {
+                if (!WinDivertShaperService.IsDriverAvailable)
+                {
+                    TxtFooterStatus.Text = "Downloading SHA-256 verified WinDivert 2.2 driver...";
+                    var dl = await WinDivertShaperService.DownloadAndInstallDriverAsync();
+                    TxtFooterStatus.Text = dl.Detail;
+                    if (!dl.Ok) return;
+                }
+                s.WinDivertEnabled = !s.WinDivertEnabled;
+                ChkWinDivertRx.IsChecked = s.WinDivertEnabled;
+                SettingsService.Instance.Save();
+                if (s.WinDivertEnabled) App.CurrentApp?.WinDivert.Start();
+                else App.CurrentApp?.WinDivert.Stop();
+                TxtFooterStatus.Text = s.WinDivertEnabled
+                    ? "WinDivert ACK/SYN/DNS Fast-Lane armed!"
+                    : "WinDivert Fast-Lane paused (Windows QoS active)";
+            }
+            finally
+            {
+                BtnPacketEnginePill.IsEnabled = true;
+            }
+        }
+
+        private void BtnOnboardingSkip_Click(object sender, RoutedEventArgs e)
+        {
+            SettingsService.Instance.Current.HasCompletedOnboarding = true;
+            SettingsService.Instance.Save(notify: false);
+            BannerOnboarding.Visibility = Visibility.Collapsed;
+        }
+
+        private void BtnOnbSimple_Click(object sender, RoutedEventArgs e)
+        {
+            var s = SettingsService.Instance.Current;
+            s.SimpleUiMode = true;
+            SettingsService.Instance.Save(notify: false);
+            ApplySimpleProUi(true);
+            TxtFooterStatus.Text = "Simple Mode selected — click Optimize & Finish next!";
+        }
+
+        private async void BtnOnboardingFinish_Click(object sender, RoutedEventArgs e)
+        {
+            SettingsService.Instance.Current.HasCompletedOnboarding = true;
+            SettingsService.Instance.Save(notify: false);
+            BannerOnboarding.Visibility = Visibility.Collapsed;
+            await Task.Run(() => { });
+            BtnAutopilotOptimize_Click(sender, e);
+        }
+
+        private async void BtnProbeRegions_Click(object sender, RoutedEventArgs e)
+        {
+            BtnProbeRegions.IsEnabled = false;
+            TxtRegionEmpty.Text = "Probing EU, US East, Middle East & Asia...";
+            TxtRegionEmpty.Visibility = Visibility.Visible;
+            try
+            {
+                var results = await CfosPlusEngineService.ProbeGamingRegionsAsync();
+                LstGamingRegions.ItemsSource = results;
+                TxtRegionEmpty.Visibility = results.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+            }
+            finally
+            {
+                BtnProbeRegions.IsEnabled = true;
+            }
+        }
+
+        private async void BtnRowQuickBoost_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is not Button btn || btn.Tag is not string exe || string.IsNullOrWhiteSpace(exe)) return;
+            var s = SettingsService.Instance.Current;
+            if (!s.AppRules.TryGetValue(exe, out var rule))
+            {
+                rule = new AppNetworkRule { ExePath = exe, AppName = System.IO.Path.GetFileNameWithoutExtension(exe) };
+                s.AppRules[exe] = rule;
+            }
+            rule.Action = NetRuleAction.Allow;
+            rule.Priority = NetPriorityLevel.High;
+            SettingsService.Instance.Save();
+            await FirewallAndQosService.ApplyRuleAsync(rule, s, includeQos: true);
+            TxtFooterStatus.Text = $"{rule.AppName}: Boosted to High DSCP Priority";
+            _ = RefreshAppsListAsync();
+        }
+
+        private async void BtnRowQuickCap_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is not Button btn || btn.Tag is not string exe || string.IsNullOrWhiteSpace(exe)) return;
+            var s = SettingsService.Instance.Current;
+            if (!s.AppRules.TryGetValue(exe, out var rule))
+            {
+                rule = new AppNetworkRule { ExePath = exe, AppName = System.IO.Path.GetFileNameWithoutExtension(exe) };
+                s.AppRules[exe] = rule;
+            }
+            rule.Action = NetRuleAction.Allow;
+            rule.ThrottleKbps = rule.ThrottleKbps == 250 ? 0 : 250;
+            rule.UploadThrottleKbps = rule.ThrottleKbps > 0 ? 128 : 0;
+            SettingsService.Instance.Save();
+            await FirewallAndQosService.ApplyRuleAsync(rule, s, includeQos: true);
+            TxtFooterStatus.Text = rule.ThrottleKbps > 0 ? $"{rule.AppName}: Capped to 250 KB/s" : $"{rule.AppName}: Speed cap removed";
+            _ = RefreshAppsListAsync();
+        }
+
+        private async void BtnRowQuickLan_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is not Button btn || btn.Tag is not string exe || string.IsNullOrWhiteSpace(exe)) return;
+            var s = SettingsService.Instance.Current;
+            if (!s.AppRules.TryGetValue(exe, out var rule))
+            {
+                rule = new AppNetworkRule { ExePath = exe, AppName = System.IO.Path.GetFileNameWithoutExtension(exe) };
+                s.AppRules[exe] = rule;
+            }
+            bool wasLanOnly = rule.Action == NetRuleAction.Block && rule.Zone == NetZone.Internet;
+            rule.Action = wasLanOnly ? NetRuleAction.Allow : NetRuleAction.Block;
+            rule.Zone = wasLanOnly ? NetZone.Any : NetZone.Internet;
+            SettingsService.Instance.Save();
+            await FirewallAndQosService.ApplyRuleAsync(rule, s, includeQos: false);
+            TxtFooterStatus.Text = wasLanOnly ? $"{rule.AppName}: Internet access restored" : $"{rule.AppName}: LAN-Only active (WAN blocked)";
+            _ = RefreshAppsListAsync();
         }
 
         private async void BtnScenarioCard_Click(object sender, RoutedEventArgs e)

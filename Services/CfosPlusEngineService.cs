@@ -297,5 +297,64 @@ namespace CryoNet.Services
                 };
             });
         }
+
+        public sealed class GamingRegionTarget
+        {
+            public string RegionName { get; init; } = "";
+            public string ProbeHost { get; init; } = "";
+            public int PingMs { get; set; }
+            public bool Reachable { get; set; }
+            public string Severity { get; set; } = "Good";
+            public string StatusLabel => Reachable ? $"{RegionName}: {PingMs} ms" : $"{RegionName}: Timeout";
+        }
+
+        public static IReadOnlyList<(string RegionName, string ProbeHost)> GamingRegions { get; } = new[]
+        {
+            ("EU West", "1.1.1.1"),
+            ("EU Central", "9.9.9.9"),
+            ("US East", "208.67.222.222"),
+            ("Middle East", "8.8.4.4"),
+            ("Asia", "8.8.8.8")
+        };
+
+        public static string ClassifyRegionSeverity(int pingMs, bool ok)
+        {
+            if (!ok || pingMs <= 0) return "High";
+            if (pingMs < 50) return "Good";
+            if (pingMs < 110) return "Warn";
+            return "High";
+        }
+
+        public static async Task<List<GamingRegionTarget>> ProbeGamingRegionsAsync()
+        {
+            var tasks = GamingRegions.Select(async r =>
+            {
+                int rtt = 0;
+                bool ok = false;
+                await Task.Run(() =>
+                {
+                    try
+                    {
+                        using var p = new Ping();
+                        var rep = p.Send(r.ProbeHost, 1200);
+                        if (rep?.Status == IPStatus.Success)
+                        {
+                            rtt = (int)rep.RoundtripTime;
+                            ok = true;
+                        }
+                    }
+                    catch { }
+                });
+                return new GamingRegionTarget
+                {
+                    RegionName = r.RegionName,
+                    ProbeHost = r.ProbeHost,
+                    PingMs = rtt,
+                    Reachable = ok,
+                    Severity = ClassifyRegionSeverity(rtt, ok)
+                };
+            });
+            return (await Task.WhenAll(tasks)).ToList();
+        }
     }
 }
