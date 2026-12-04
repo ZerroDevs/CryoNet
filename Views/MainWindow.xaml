@@ -868,6 +868,8 @@
                                                                         <ContextMenu>
                                                                             <MenuItem Header="Copy Remote IP:Port" Tag="{Binding ConnectionKey}" Click="CtxConnCopyRemote_Click"/>
                                                                             <MenuItem Header="Lookup IP Owner (RDAP)" Tag="{Binding ConnectionKey}" Click="CtxConnLookupRdap_Click"/>
+                                                                            <MenuItem Header="Prioritize Port (High DSCP)" Tag="{Binding ConnectionKey}" Click="CtxConnPrioritizePort_Click"/>
+                                                                            <MenuItem Header="Block Port" Tag="{Binding ConnectionKey}" Click="CtxConnBlockPort_Click"/>
                                                                             <MenuItem Header="Block Remote IP" Tag="{Binding ConnectionKey}" Click="CtxConnBlockIp_Click"/>
                                                                         </ContextMenu>
                                                                     </Border.ContextMenu>
@@ -1741,7 +1743,9 @@
                                 </DockPanel>
                                 <DockPanel Margin="0,0,0,8">
                                     <CheckBox x:Name="ChkEnableDoh" Style="{StaticResource CryoCheckBox}" Content="{DynamicResource Dns_EnableDoh}" IsChecked="True" DockPanel.Dock="Left"/>
-                                    <TextBlock x:Name="TxtDohStatus" Text="" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="10.5" FontWeight="SemiBold" DockPanel.Dock="Right" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                    <Border x:Name="PillDohStatus" Background="{DynamicResource InsetBackgroundBrush}" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1" CornerRadius="4" Padding="7,2" DockPanel.Dock="Right" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                        <TextBlock x:Name="TxtDohStatus" Text="Checking DoH..." Foreground="{DynamicResource TextSecondaryBrush}" FontSize="10" FontWeight="SemiBold"/>
+                                    </Border>
                                 </DockPanel>
 
                                 <ItemsControl x:Name="LstDnsPresets">
@@ -2162,7 +2166,8 @@
                                             <CheckBox x:Name="ChkWebhookIspRestored" Style="{StaticResource CryoCheckBox}" Content="ISP Restored" FontSize="10" Checked="CfpsBehavior_Changed" Unchecked="CfpsBehavior_Changed" Margin="0,0,12,2"/>
                                             <CheckBox x:Name="ChkWebhookLanIntruder" Style="{StaticResource CryoCheckBox}" Content="Unknown LAN MAC" FontSize="10" Checked="CfpsBehavior_Changed" Unchecked="CfpsBehavior_Changed" Margin="0,0,12,2"/>
                                             <CheckBox x:Name="ChkMicroDvrEnabled" Style="{StaticResource CryoCheckBox}" Content="Lag-Spike Micro-DVR (&gt;100ms)" FontSize="10" Checked="CfpsBehavior_Changed" Unchecked="CfpsBehavior_Changed" Margin="0,0,12,2"/>
-                                            <CheckBox x:Name="ChkBurstGuardEnabled" Style="{StaticResource CryoCheckBox}" Content="Download Burst Guard (&gt;5 Mbps updaters)" FontSize="10" Checked="CfpsBehavior_Changed" Unchecked="CfpsBehavior_Changed" Margin="0,0,0,2"/>
+                                            <CheckBox x:Name="ChkBurstGuardEnabled" Style="{StaticResource CryoCheckBox}" Content="Download Burst Guard (&gt;5 Mbps updaters)" FontSize="10" Checked="CfpsBehavior_Changed" Unchecked="CfpsBehavior_Changed" Margin="0,0,12,2"/>
+                                            <CheckBox x:Name="ChkNightlyMaxDl" Style="{StaticResource CryoCheckBox}" Content="{DynamicResource Set_NightlyMaxDl}" FontSize="10" Checked="CfpsBehavior_Changed" Unchecked="CfpsBehavior_Changed" Margin="0,0,0,2"/>
                                         </WrapPanel>
                                     </StackPanel>
                                 </Border>

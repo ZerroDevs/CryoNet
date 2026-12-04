@@ -48,6 +48,8 @@ namespace CryoNet.Services
     public sealed class CfosPlusEngineService
     {
         private DateTime _lastBloatTriggerUtc = DateTime.MinValue;
+        private bool _nightlyActive;
+        private ShapingProfile _preNightProfile = ShapingProfile.Balanced;
         private readonly Dictionary<string, (Queue<double> Down, Queue<double> Up, long SessionBytes)> _appHistory = new(StringComparer.OrdinalIgnoreCase);
         private readonly Queue<(bool Reachable, int JitterMs)> _pingWindow = new();
         private readonly object _telemetryLock = new();
@@ -426,6 +428,35 @@ namespace CryoNet.Services
                 int peakJitter = _pingWindow.Max(x => x.JitterMs);
                 return (lossPct, peakJitter, lossPct >= 2 || peakJitter >= 35);
             }
+        }
+
+        public static bool IsNightlyOffPeakWindow(DateTime localNow) => localNow.Hour >= 1 && localNow.Hour < 7;
+
+        public (bool Changed, ShapingProfile TargetProfile) EvaluateNightlyMaxDl(NetSettings settings, DateTime localNow)
+        {
+            if (!settings.NightlyMaxDlEnabled)
+            {
+                if (_nightlyActive)
+                {
+                    _nightlyActive = false;
+                    return (true, _preNightProfile);
+                }
+                return (false, settings.ActiveShapingProfile);
+            }
+
+            bool inWindow = IsNightlyOffPeakWindow(localNow);
+            if (inWindow && !_nightlyActive)
+            {
+                _preNightProfile = settings.ActiveShapingProfile;
+                _nightlyActive = true;
+                return (true, ShapingProfile.MaxDownload);
+            }
+            if (!inWindow && _nightlyActive)
+            {
+                _nightlyActive = false;
+                return (true, _preNightProfile);
+            }
+            return (false, settings.ActiveShapingProfile);
         }
     }
 }

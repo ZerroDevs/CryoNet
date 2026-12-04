@@ -200,4 +200,5 @@
     <sys:String x:Key="Onb_Desc">Pick Simple or Pro view, choose your priority goal, and let Autopilot tune MTU, DNS &amp; Bufferbloat automatically.</sys:String>
     <sys:String x:Key="Game_RegionPingTitle">Live Gaming &amp; Voice Region Ping Radar</sys:String>
     <sys:String x:Key="Dns_RepairKitTitle">1-Click Windows Network Repair Kit</sys:String>
+    <sys:String x:Key="Set_NightlyMaxDl">Nightly Off-Peak MaxDL (01:00–07:00)</sys:String>
 </ResourceDictionary>

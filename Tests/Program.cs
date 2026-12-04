@@ -847,6 +847,24 @@ namespace CryoNet.Tests
                 AssertTrue(lj.LossPct == 10 && lj.PeakJitterMs == 42 && lj.AlertActive);
             });
 
+            Test("Wave 15: Nightly Off-Peak MaxDL scheduler and CommandPalette new verbs work", () =>
+            {
+                var eng = new CfosPlusEngineService();
+                var s = new NetSettings { NightlyMaxDlEnabled = true, ActiveShapingProfile = ShapingProfile.Gaming };
+                var night = eng.EvaluateNightlyMaxDl(s, new DateTime(2026, 12, 4, 2, 30, 0));
+                AssertTrue(night.Changed && night.TargetProfile == ShapingProfile.MaxDownload);
+                var morning = eng.EvaluateNightlyMaxDl(s, new DateTime(2026, 12, 4, 7, 15, 0));
+                AssertTrue(morning.Changed && morning.TargetProfile == ShapingProfile.Gaming);
+
+                AssertTrue(CommandPaletteService.ParseCommand("repair").Kind == PaletteActionKind.RepairFlush);
+                AssertTrue(CommandPaletteService.ParseCommand("mtu").Kind == PaletteActionKind.DiscoverMtu);
+                AssertTrue(CommandPaletteService.ParseCommand("regions").Kind == PaletteActionKind.ProbeRegions);
+                var simp = CommandPaletteService.ParseCommand("simple");
+                var pro = CommandPaletteService.ParseCommand("pro");
+                AssertTrue(simp.Kind == PaletteActionKind.ToggleSimpleMode && simp.BoolArg);
+                AssertTrue(pro.Kind == PaletteActionKind.ToggleSimpleMode && !pro.BoolArg);
+            });
+
             Console.WriteLine($"CHECKS={_checks} FAILURES={_failures}");
             return _failures == 0 ? 0 : 1;
         }

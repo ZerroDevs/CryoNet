@@ -367,6 +367,7 @@ namespace CryoNet.Models
         public int MicroDvrThresholdMs { get; set; } = 100;
         public bool BurstGuardEnabled { get; set; } = false;
         public double BurstGuardThresholdMbps { get; set; } = 5.0;
+        public bool NightlyMaxDlEnabled { get; set; } = false;
         public bool SimpleUiMode { get; set; } = false;
         public bool AdaptiveBufferbloatEnabled { get; set; } = true;
         public string ConnectionMedium { get; set; } = "Auto"; // Auto, Fiber, PPPoE, Cable, WiFi, 5G

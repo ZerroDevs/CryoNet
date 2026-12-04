@@ -777,6 +777,17 @@ namespace CryoNet
                         }
                     }
 
+                    if (tick % 30 == 2)
+                    {
+                        var nm = CfosPlusEngine.EvaluateNightlyMaxDl(s, DateTime.Now);
+                        if (nm.Changed)
+                        {
+                            _ = ShapingProfileService.ApplyProfileAndSyncAsync(s, nm.TargetProfile);
+                            if (s.AlertsEnabled) _tray?.ShowNotification("CryoNet Nightly Off-Peak", $"Switched shaping profile to {nm.TargetProfile}.");
+                            _ = Dispatcher.BeginInvoke(() => RulesUpdatedExternally?.Invoke());
+                        }
+                    }
+
                     if (s.LanIntruderAlertEnabled && s.KnownLanMacs.Count > 0 && tick % 30 == 12)
                     {
                         _ = Task.Run(async () =>

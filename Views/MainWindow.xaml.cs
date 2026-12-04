@@ -368,6 +368,7 @@ namespace CryoNet.Views
             ChkWebhookLanIntruder.IsChecked = s.WebhookNotifyLanIntruder;
             ChkMicroDvrEnabled.IsChecked = s.MicroDvrEnabled;
             ChkBurstGuardEnabled.IsChecked = s.BurstGuardEnabled;
+            ChkNightlyMaxDl.IsChecked = s.NightlyMaxDlEnabled;
             SelectTag(CmbConnectionMedium, s.ConnectionMedium);
             TxtMtuStatus.Text = $"Recommended MTU ({s.ConnectionMedium}): {CfosPlusEngineService.GetRecommendedMtu(s.ConnectionMedium)} bytes";
             ApplySimpleProUi(s.SimpleUiMode);
@@ -1434,6 +1435,45 @@ namespace CryoNet.Views
                 UpdateInfoViewDrawer();
                 BtnInfoBlockRemoteIp_Click(sender, e);
             }
+        }
+
+        private async void CtxConnPrioritizePort_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is not MenuItem mi || mi.Tag is not string key) return;
+            var conn = _cachedApps.SelectMany(a => a.Connections).FirstOrDefault(c => c.ConnectionKey == key);
+            if (conn == null || conn.RemotePort <= 0) return;
+            var s = SettingsService.Instance.Current;
+            s.PortPriorityRules.Add(new NetPortPresetRule
+            {
+                Name = $"{conn.AppName} {conn.Protocol}:{conn.RemotePort}",
+                Protocol = conn.Protocol,
+                PortSpec = conn.RemotePort.ToString(),
+                Priority = NetPriorityLevel.High,
+                Enabled = true
+            });
+            SettingsService.Instance.Save();
+            await FirewallAndQosService.ApplyPortPriorityRulesAsync(s);
+            TxtFooterStatus.Text = $"Prioritized port {conn.Protocol}:{conn.RemotePort} (High DSCP)";
+        }
+
+        private async void CtxConnBlockPort_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is not MenuItem mi || mi.Tag is not string key) return;
+            var conn = _cachedApps.SelectMany(a => a.Connections).FirstOrDefault(c => c.ConnectionKey == key);
+            if (conn == null || conn.RemotePort <= 0) return;
+            var s = SettingsService.Instance.Current;
+            var filter = new CustomFilterRule
+            {
+                Name = $"Block {conn.Protocol}:{conn.RemotePort}",
+                Protocol = conn.Protocol,
+                Ports = conn.RemotePort.ToString(),
+                Action = NetRuleAction.Block,
+                Enabled = true
+            };
+            s.CustomFilters.Add(filter);
+            SettingsService.Instance.Save();
+            await FirewallAndQosService.ApplyFilterRuleAsync(filter, s);
+            TxtFooterStatus.Text = $"Blocked port {conn.Protocol}:{conn.RemotePort}";
         }
 
         private async void BtnInfoLookupRdap_Click(object sender, RoutedEventArgs e)
@@ -2615,7 +2655,10 @@ namespace CryoNet.Views
                 string primaryIp = SettingsService.Instance.Current.CustomDnsPrimary;
                 if (string.IsNullOrWhiteSpace(primaryIp)) primaryIp = "1.1.1.1";
                 bool active = await DnsService.IsDohActiveForIpAsync(primaryIp);
-                TxtDohStatus.Text = LocalizationService.Get(active ? "Dns_DohActive" : "Dns_DohPlain");
+                TxtDohStatus.Text = active ? "DoH Encrypted ✓" : "Plaintext UDP 53";
+                PillDohStatus.SetResourceReference(Border.BackgroundProperty, active ? "SuccessBannerBgBrush" : "WarnBannerBgBrush");
+                PillDohStatus.SetResourceReference(Border.BorderBrushProperty, active ? "SuccessBannerBorderBrush" : "WarnBannerBorderBrush");
+                TxtDohStatus.SetResourceReference(TextBlock.ForegroundProperty, active ? "SuccessBannerTextBrush" : "WarnBannerTextBrush");
             }
             catch { }
         }
@@ -3267,6 +3310,7 @@ namespace CryoNet.Views
             s.WebhookNotifyLanIntruder = ChkWebhookLanIntruder.IsChecked == true;
             s.MicroDvrEnabled = ChkMicroDvrEnabled.IsChecked == true;
             s.BurstGuardEnabled = ChkBurstGuardEnabled.IsChecked == true;
+            s.NightlyMaxDlEnabled = ChkNightlyMaxDl.IsChecked == true;
             SettingsService.Instance.Save();
             RefreshSettingsHealthPills();
         }
@@ -3371,6 +3415,24 @@ namespace CryoNet.Views
                     break;
                 case PaletteActionKind.ExportIspReport:
                     ExportIspSupportReport();
+                    break;
+                case PaletteActionKind.RepairFlush:
+                    bool flushed = await TcpTuningAndAdapterService.FlushDnsAndArpAsync();
+                    TxtFooterStatus.Text = flushed ? "Palette: Flushed DNS & ARP cache" : "DNS & ARP flush requires Admin";
+                    break;
+                case PaletteActionKind.DiscoverMtu:
+                    TabDns.IsChecked = true;
+                    BtnDiscoverMtu_Click(this, new RoutedEventArgs());
+                    break;
+                case PaletteActionKind.ProbeRegions:
+                    TabGame.IsChecked = true;
+                    BtnProbeRegions_Click(this, new RoutedEventArgs());
+                    break;
+                case PaletteActionKind.ToggleSimpleMode:
+                    s.SimpleUiMode = cmd.BoolArg;
+                    SettingsService.Instance.Save(notify: false);
+                    ApplySimpleProUi(s.SimpleUiMode);
+                    TxtFooterStatus.Text = s.SimpleUiMode ? "Palette: Simple Mode" : "Palette: Pro Mode";
                     break;
                 case PaletteActionKind.FocusMinutes:
                     if (App.CurrentApp != null) await App.CurrentApp.ToggleFocusReserveAsync(cmd.NumericArg);

@@ -18,7 +18,11 @@ namespace CryoNet.Services
         SwitchTab,
         SnoozeRules,
         LanOnlyApp,
-        ExportIspReport
+        ExportIspReport,
+        RepairFlush,
+        DiscoverMtu,
+        ProbeRegions,
+        ToggleSimpleMode
     }
 
     public sealed class ParsedPaletteCommand
@@ -43,6 +47,11 @@ namespace CryoNet.Services
             new PaletteSuggestion { CommandText = "snooze 15", Description = "Temporarily pause all blocks, caps & schedules for 15 min" },
             new PaletteSuggestion { CommandText = "lanonly chrome", Description = "Allow LocalNetwork only (block Internet WAN) for app" },
             new PaletteSuggestion { CommandText = "report", Description = "Export 1-click printable ISP Support Diagnostic HTML Report" },
+            new PaletteSuggestion { CommandText = "repair", Description = "Flush DNS & ARP cache (1-click network repair)" },
+            new PaletteSuggestion { CommandText = "mtu", Description = "Run Path MTU Discovery (eliminate fragmentation)" },
+            new PaletteSuggestion { CommandText = "regions", Description = "Probe live RTT to EU, US East, Middle East & Asia game regions" },
+            new PaletteSuggestion { CommandText = "simple", Description = "Switch to Simple Mode (clean essentials view)" },
+            new PaletteSuggestion { CommandText = "pro", Description = "Switch to Pro Mode (all advanced tools)" },
             new PaletteSuggestion { CommandText = "freeze", Description = "Toggle Emergency Internet Freeze (Kill-Switch)" },
             new PaletteSuggestion { CommandText = "dns cloudflare", Description = "Switch active adapter DNS to Cloudflare (1.1.1.1)" },
             new PaletteSuggestion { CommandText = "dns quad9", Description = "Switch active adapter DNS to Quad9 (9.9.9.9)" },
@@ -161,6 +170,16 @@ namespace CryoNet.Services
                     return new ParsedPaletteCommand { Kind = PaletteActionKind.LanOnlyApp, Target = arg1 };
                 case "report":
                     return new ParsedPaletteCommand { Kind = PaletteActionKind.ExportIspReport };
+                case "repair":
+                    return new ParsedPaletteCommand { Kind = PaletteActionKind.RepairFlush };
+                case "mtu":
+                    return new ParsedPaletteCommand { Kind = PaletteActionKind.DiscoverMtu };
+                case "regions":
+                    return new ParsedPaletteCommand { Kind = PaletteActionKind.ProbeRegions };
+                case "simple":
+                    return new ParsedPaletteCommand { Kind = PaletteActionKind.ToggleSimpleMode, BoolArg = true };
+                case "pro":
+                    return new ParsedPaletteCommand { Kind = PaletteActionKind.ToggleSimpleMode, BoolArg = false };
                 default:
                     return new ParsedPaletteCommand { Kind = PaletteActionKind.None };
             }
