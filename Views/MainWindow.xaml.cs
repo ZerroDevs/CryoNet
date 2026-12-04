@@ -373,6 +373,9 @@ namespace CryoNet.Views
             SelectTag(CmbConnectionMedium, s.ConnectionMedium);
             TxtMtuStatus.Text = $"Recommended MTU ({s.ConnectionMedium}): {CfosPlusEngineService.GetRecommendedMtu(s.ConnectionMedium)} bytes";
             ApplySimpleProUi(s.SimpleUiMode);
+            if (s.MainWindowWidth >= 600 && s.MainWindowWidth <= 2400) Width = s.MainWindowWidth;
+            if (s.MainWindowHeight >= 480 && s.MainWindowHeight <= 1600) Height = s.MainWindowHeight;
+            SetSidebarCollapsed(s.SidebarCollapsed);
             BannerOnboarding.Visibility = s.HasCompletedOnboarding ? Visibility.Collapsed : Visibility.Visible;
             if (!string.IsNullOrWhiteSpace(s.AutopilotLastGainSummary))
             {
@@ -1053,6 +1056,9 @@ namespace CryoNet.Views
             bool onlyOnline = FltrAppsOnline.IsChecked == true;
             bool onlyListening = FltrAppsListening.IsChecked == true;
             bool onlyBlocked = FltrAppsBlocked.IsChecked == true;
+            bool onlyBoosted = FltrAppsBoosted.IsChecked == true;
+            bool onlyLanOnly = FltrAppsLanOnly.IsChecked == true;
+            var curRules = SettingsService.Instance.Current.AppRules;
             string sortMode = (CmbAppSort?.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "Rate";
 
             IEnumerable<AppNetworkEntry> orderedApps = sortMode switch
@@ -1071,6 +1077,8 @@ namespace CryoNet.Views
                 if (onlyOnline && app.ProcessId == 0) continue;
                 if (onlyListening && !app.Connections.Any(c => c.RawTcpState == 2)) continue;
                 if (onlyBlocked && app.RuleAction != NetRuleAction.Block) continue;
+                if (onlyBoosted && !(curRules.TryGetValue(app.ExePath, out var br) && br.Priority is (NetPriorityLevel.High or NetPriorityLevel.Highest))) continue;
+                if (onlyLanOnly && !(curRules.TryGetValue(app.ExePath, out var lr) && lr.Action == NetRuleAction.Block && lr.Zone == NetZone.Internet)) continue;
 
                 if (!string.IsNullOrEmpty(q) &&
                     !app.AppName.Contains(q, StringComparison.OrdinalIgnoreCase) &&
@@ -2913,6 +2921,11 @@ namespace CryoNet.Views
             TxtRailUp.FontSize = collapsed ? 9 : 10.5;
             TxtRailDown.HorizontalAlignment = collapsed ? HorizontalAlignment.Center : HorizontalAlignment.Right;
             TxtRailUp.HorizontalAlignment = collapsed ? HorizontalAlignment.Center : HorizontalAlignment.Right;
+            if (!_loading)
+            {
+                SettingsService.Instance.Current.SidebarCollapsed = collapsed;
+                SettingsService.Instance.Save(notify: false);
+            }
         }
 
         private void BtnToggleSidebar_Click(object sender, RoutedEventArgs e)
@@ -5036,6 +5049,12 @@ namespace CryoNet.Views
 
         protected override void OnClosing(System.ComponentModel.CancelEventArgs e)
         {
+            if (Width >= 600 && Height >= 480)
+            {
+                SettingsService.Instance.Current.MainWindowWidth = Width;
+                SettingsService.Instance.Current.MainWindowHeight = Height;
+                SettingsService.Instance.Save(notify: false);
+            }
             if (App.CurrentApp?.IsExiting != true)
             {
                 e.Cancel = true;

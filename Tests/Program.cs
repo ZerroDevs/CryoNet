@@ -885,6 +885,9 @@ namespace CryoNet.Tests
                 var map = WinDivertShaperService.BuildAppPortLimits(s, apps);
                 AssertTrue(map.TryGetValue(51001, out int c1) && c1 == 300);
                 AssertTrue(map.TryGetValue(51002, out int c2) && c2 == 500);
+
+                var defLayout = new NetSettings();
+                AssertTrue(!defLayout.SidebarCollapsed && defLayout.MainWindowWidth == 980 && defLayout.MainWindowHeight == 680);
             });
 
             Console.WriteLine($"CHECKS={_checks} FAILURES={_failures}");

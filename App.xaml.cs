@@ -980,7 +980,20 @@ namespace CryoNet
                     }
                 }
 
-                string tip = $"CryoNet · ↓ {NetworkMonitorService.FormatSpeed(LatestSnapshot.DownloadBytesPerSec, s.RateUnitMode)} · ↑ {NetworkMonitorService.FormatSpeed(LatestSnapshot.UploadBytesPerSec, s.RateUnitMode)}";
+                var diagTip = CfosPlusEngineService.DiagnoseLatencyAndGrade(
+                    LatestPingStats.MinMs,
+                    LatestSnapshot.PingMs,
+                    LatestSnapshot.JitterMs,
+                    LatestSnapshot.LossPercent,
+                    GatewayWatchdog.CurrentState,
+                    GatewayWatchdog.LastGatewayMs,
+                    LatestApps);
+                var tipExtras = new List<string> { $"[{diagTip.Grade}]" };
+                if (FocusMode.IsActive) tipExtras.Add($"Focus {FocusMode.GetRemainingLabel()}");
+                if (RuleSnooze.IsActive) tipExtras.Add($"Snooze {RuleSnooze.GetRemainingLabel()}");
+                if (WinDivert.IsRunning) tipExtras.Add("FL");
+                string tip = $"CryoNet {string.Join(" · ", tipExtras)} | ↓ {NetworkMonitorService.FormatSpeed(LatestSnapshot.DownloadBytesPerSec, s.RateUnitMode)} ↑ {NetworkMonitorService.FormatSpeed(LatestSnapshot.UploadBytesPerSec, s.RateUnitMode)}";
+                if (tip.Length > 127) tip = tip[..127];
                 _tray?.UpdateLiveStatus(
                     LatestSnapshot.DownloadBytesPerSec,
                     LatestSnapshot.UploadBytesPerSec,

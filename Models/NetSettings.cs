@@ -372,6 +372,9 @@ namespace CryoNet.Models
         public bool AdaptiveBufferbloatEnabled { get; set; } = true;
         public string ConnectionMedium { get; set; } = "Auto"; // Auto, Fiber, PPPoE, Cable, WiFi, 5G
         public bool HasCompletedOnboarding { get; set; } = false;
+        public bool SidebarCollapsed { get; set; } = false;
+        public double MainWindowWidth { get; set; } = 980;
+        public double MainWindowHeight { get; set; } = 680;
         public int AutopilotBeforeLoadedPingMs { get; set; }
         public int AutopilotAfterLoadedPingMs { get; set; }
         public string AutopilotBeforeGrade { get; set; } = "";
